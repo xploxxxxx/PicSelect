@@ -58,6 +58,9 @@ ask SSH_PUB  "Öffentlicher SSH-Schlüssel für den Zugang (leer = neuen anlegen
 
 [[ "$VMID" =~ ^[0-9]+$ ]] || die "VM-ID muss eine Zahl sein"
 qm status "$VMID" >/dev/null 2>&1 && die "VM $VMID gibt es schon."
+if ping -c 1 -W 1 "${VM_IP%/*}" >/dev/null 2>&1; then
+  die "Die IP ${VM_IP%/*} antwortet schon – läuft die alte VM noch? (qm list, dann qm stop <ID> && qm destroy <ID> --purge)"
+fi
 [[ "$VM_IP" =~ ^[0-9.]+/[0-9]+$ ]] || die "IP bitte mit Netzmaske angeben, z. B. 192.168.1.50/24"
 [[ -n "$VM_GW" ]] || die "Gateway fehlt"
 [[ -n "$PROXY_IP" ]] || die "IP des Reverse-Proxys fehlt"
@@ -106,11 +109,17 @@ qm start "$VMID"
 
 # ---- 3. Installation in der VM ------------------------------------------------------------
 IP=${VM_IP%/*}
-SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/root/.ssh/known_hosts_picselect -o ConnectTimeout=5 -o BatchMode=yes "picselect@$IP")
-say "Warten, bis die VM per SSH erreichbar ist ($IP)"
+KNOWN=/root/.ssh/known_hosts_picselect
+# Eine neu angelegte VM hat einen neuen SSH-Hostschlüssel: alten Eintrag derselben IP entfernen,
+# sonst verweigert ssh die Verbindung und das Skript wartet vergeblich.
+[[ -f $KNOWN ]] && ssh-keygen -q -R "$IP" -f "$KNOWN" >/dev/null 2>&1 || true
+rm -f "$KNOWN.old"
+SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$KNOWN" -o ConnectTimeout=5 -o BatchMode=yes "picselect@$IP")
+say "Warten, bis die VM per SSH erreichbar ist ($IP) – beim ersten Start mit Updates bis zu 5 Minuten"
 for i in $(seq 1 60); do
-  if "${SSH[@]}" true 2>/dev/null; then break; fi
-  [[ $i -eq 60 ]] && die "VM nicht erreichbar. Konsole prüfen: qm terminal $VMID"
+  if err=$("${SSH[@]}" true 2>&1); then break; fi
+  (( i % 6 == 0 )) && printf '   noch nicht erreichbar: %s\n' "$(tail -n1 <<<"$err")"
+  [[ $i -eq 60 ]] && die "VM nicht erreichbar ($(tail -n1 <<<"$err")). Konsole prüfen: qm terminal $VMID"
   sleep 5
 done
 "${SSH[@]}" "cloud-init status --wait >/dev/null 2>&1 || true"
@@ -119,7 +128,7 @@ say "PicSelect in die VM kopieren"
 tar -C "$BUNDLE_DIR" --exclude='./proxmox' --exclude='./.env' -czf - . | "${SSH[@]}" "rm -rf ~/picselect-install && mkdir -p ~/picselect-install && tar -xzf - -C ~/picselect-install"
 
 say "Installation starten"
-ssh -t -i "$KEY" -o UserKnownHostsFile=/root/.ssh/known_hosts_picselect "picselect@$IP" \
+ssh -t -i "$KEY" -o UserKnownHostsFile="$KNOWN" "picselect@$IP" \
   "sudo bash ~/picselect-install/server/install.sh --domain '$DOMAIN' --proxy-ip '$PROXY_IP' --admin-net '$ADMIN_NET' --yes"
 
 cat <<INFO

@@ -1,0 +1,673 @@
+<?php
+declare(strict_types=1);
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne 0/O, 1/I
+
+function h($s): string
+{
+    return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+}
+
+function setting(string $k, string $default = ''): string
+{
+    if (!isset($GLOBALS['KF_SETTINGS'])) {
+        $GLOBALS['KF_SETTINGS'] = [];
+        foreach (rows('SELECT k, v FROM settings') as $r) {
+            $GLOBALS['KF_SETTINGS'][$r['k']] = (string)$r['v'];
+        }
+    }
+    return $GLOBALS['KF_SETTINGS'][$k] ?? $default;
+}
+
+function set_setting(string $k, string $v): void
+{
+    q('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', [$k, $v]);
+    if (isset($GLOBALS['KF_SETTINGS'])) {
+        $GLOBALS['KF_SETTINGS'][$k] = $v;
+    }
+}
+
+/** Einstellungen neu laden (der Hintergrunddienst läuft dauerhaft). */
+function settings_reload(): void
+{
+    unset($GLOBALS['KF_SETTINGS']);
+}
+
+function base_url(): string
+{
+    global $CONFIG;
+    $saved = setting('base_url');
+    if ($saved !== '') {
+        return rtrim($saved, '/');
+    }
+    if (!empty($CONFIG['base_url'])) {
+        return $CONFIG['base_url'];
+    }
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $dir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+    return ($https ? 'https' : 'http') . '://' . $host . $dir;
+}
+
+function money(int $cents): string
+{
+    return number_format($cents / 100, 2, ',', '.') . ' €';
+}
+
+function parse_money(string $s): int
+{
+    $s = trim(str_replace(['€', ' '], '', $s));
+    if (strpos($s, ',') !== false) {
+        $s = str_replace('.', '', $s);
+        $s = str_replace(',', '.', $s);
+    }
+    return (int)round(((float)$s) * 100);
+}
+
+function gen_code(): string
+{
+    do {
+        $c = '';
+        for ($i = 0; $i < 8; $i++) {
+            $c .= CODE_ALPHABET[random_int(0, strlen(CODE_ALPHABET) - 1)];
+        }
+        $exists = val('SELECT 1 FROM children WHERE code = ? UNION SELECT 1 FROM groups_ WHERE code = ?', [$c, $c]);
+    } while ($exists);
+    return $c;
+}
+
+function fmt_code(string $c): string
+{
+    return substr($c, 0, 4) . '-' . substr($c, 4);
+}
+
+function norm_code(string $c): string
+{
+    return strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $c));
+}
+
+function csrf_token(): string
+{
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(16));
+    }
+    return $_SESSION['csrf'];
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">';
+}
+
+function check_csrf(): void
+{
+    $t = $_POST['csrf'] ?? ($_SERVER['HTTP_X_CSRF'] ?? '');
+    if (!hash_equals(csrf_token(), (string)$t)) {
+        http_response_code(400);
+        exit('Ungültiges Formular-Token. Bitte Seite neu laden.');
+    }
+}
+
+function redirect(string $url): void
+{
+    header('Location: ' . $url);
+    exit;
+}
+
+function flash(?string $msg = null, string $type = 'ok')
+{
+    if ($msg !== null) {
+        $_SESSION['flash'][] = [$type, $msg];
+        return null;
+    }
+    $f = $_SESSION['flash'] ?? [];
+    unset($_SESSION['flash']);
+    return $f;
+}
+
+function render_flash(): string
+{
+    $out = '';
+    foreach (flash() as [$t, $m]) {
+        $out .= '<div class="flash flash-' . h($t) . '">' . h($m) . '</div>';
+    }
+    return $out;
+}
+
+function client_ip(): string
+{
+    return (string)($GLOBALS['KF_CLIENT_IP'] ?? ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'));
+}
+
+function is_admin(): bool
+{
+    return !empty($_SESSION['admin_id']);
+}
+
+function child_name(array $c): string
+{
+    $n = trim(($c['first_name'] ?? '') . ' ' . ($c['last_name'] ?? ''));
+    return $n !== '' ? $n : 'Karte ' . fmt_code($c['code']);
+}
+
+function date_de(?string $d): string
+{
+    if (!$d) {
+        return '';
+    }
+    $t = strtotime($d);
+    return $t ? date('d.m.Y', $t) : $d;
+}
+
+function ordering_open(array $kg): bool
+{
+    if (!(int)$kg['active']) {
+        return false;
+    }
+    if (!empty($kg['order_deadline'])) {
+        return time() <= strtotime($kg['order_deadline'] . ' 23:59:59');
+    }
+    return true;
+}
+
+function gallery_open(array $kg): bool
+{
+    if (!(int)$kg['active']) {
+        return false;
+    }
+    if (!empty($kg['gallery_until'])) {
+        return time() <= strtotime($kg['gallery_until'] . ' 23:59:59');
+    }
+    return true;
+}
+
+function photo_path(array $p): string
+{
+    return DATA_DIR . '/photos/' . $p['file'];
+}
+
+/**
+ * Liefert den Pfad einer (gecachten) Bildvariante.
+ * $size: 't' = Vorschau 480px, 'm' = Großansicht 1600px, beide mit Wasserzeichen.
+ *        'a' = Admin-Vorschau 480px ohne Wasserzeichen.
+ */
+function photo_variant(array $p, string $size): ?string
+{
+    $src = photo_path($p);
+    if (!is_file($src)) {
+        return null;
+    }
+    $max = $size === 'm' ? 1600 : 480;
+    $wm = $size !== 'a';
+    $ver = setting('wm_version', '1');
+    $cache = DATA_DIR . '/cache/' . $p['id'] . '_' . $size . ($wm ? '_v' . $ver : '') . '.jpg';
+    if (is_file($cache)) {
+        return $cache;
+    }
+    $img = @imagecreatefromjpeg($src);
+    if (!$img) {
+        return null;
+    }
+    $w = imagesx($img);
+    $hgt = imagesy($img);
+    $scale = min(1, $max / max($w, $hgt));
+    $nw = max(1, (int)round($w * $scale));
+    $nh = max(1, (int)round($hgt * $scale));
+    $dst = imagecreatetruecolor($nw, $nh);
+    imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $hgt);
+    imagedestroy($img);
+    if ($wm) {
+        apply_watermark($dst);
+    }
+    imagejpeg($dst, $cache, 82);
+    imagedestroy($dst);
+    return $cache;
+}
+
+function apply_watermark($img): void
+{
+    $w = imagesx($img);
+    $hgt = imagesy($img);
+    imagealphablending($img, true);
+    $logo = DATA_DIR . '/watermark.png';
+    if (is_file($logo) && ($wm = @imagecreatefrompng($logo))) {
+        // Logo zentriert, ca. 60 % der Bildbreite
+        $lw = imagesx($wm);
+        $lh = imagesy($wm);
+        $tw = (int)($w * 0.6);
+        $th = (int)($lh * $tw / max(1, $lw));
+        $tmp = imagecreatetruecolor($tw, $th);
+        imagealphablending($tmp, false);
+        imagesavealpha($tmp, true);
+        imagecopyresampled($tmp, $wm, 0, 0, 0, 0, $tw, $th, $lw, $lh);
+        imagecopy($img, $tmp, (int)(($w - $tw) / 2), (int)(($hgt - $th) / 2), 0, 0, $tw, $th);
+        imagedestroy($tmp);
+        imagedestroy($wm);
+    }
+    $text = setting('watermark_text', 'MUSTER');
+    if ($text === '') {
+        return;
+    }
+    $font = APP_DIR . '/fonts/DejaVuSans-Bold.ttf';
+    $size = max(10, (int)(min($w, $hgt) / 12));
+    $white = imagecolorallocatealpha($img, 255, 255, 255, 80);
+    $dark = imagecolorallocatealpha($img, 0, 0, 0, 105);
+    if (function_exists('imagettftext') && is_file($font)) {
+        $stepX = (int)($size * (mb_strlen($text) * 0.9 + 3));
+        $stepY = (int)($size * 4);
+        for ($y = -$hgt; $y < $hgt * 2; $y += $stepY) {
+            for ($x = -$w; $x < $w * 2; $x += $stepX) {
+                $ox = $x + (intdiv($y, $stepY) % 2 ? intdiv($stepX, 2) : 0);
+                imagettftext($img, $size, 30, $ox + 2, $y + 2, $dark, $font, $text);
+                imagettftext($img, $size, 30, $ox, $y, $white, $font, $text);
+            }
+        }
+    } else {
+        for ($y = 10; $y < $hgt; $y += 60) {
+            for ($x = 10; $x < $w; $x += 140) {
+                imagestring($img, 5, $x, $y, $text, $white);
+            }
+        }
+    }
+}
+
+function clear_variant_cache(): void
+{
+    foreach (glob(DATA_DIR . '/cache/*.jpg') ?: [] as $f) {
+        @unlink($f);
+    }
+}
+
+// ---- Pakete ---------------------------------------------------------------------
+
+/** "1x 20x30, 2x 13x18" → [[1, '20x30'], [2, '13x18']] */
+function parse_pkg_items(?string $s): array
+{
+    $out = [];
+    foreach (preg_split('/[,;\n]+/', (string)$s) as $part) {
+        $part = trim($part);
+        if ($part === '') {
+            continue;
+        }
+        // "2x 13x18" = 2 Stück 13x18; ein bloßes Format wie "20x30" ist keine Mengenangabe
+        if (preg_match('/^(\d+)\s*[x×*]\s*(.+)$/iu', $part, $m) && !preg_match('/^\d+([.,]\d+)?\s*(cm|mm)?$/iu', trim($m[2]))) {
+            $out[] = [max(1, (int)$m[1]), trim($m[2])];
+        } else {
+            $out[] = [1, $part];
+        }
+    }
+    return $out;
+}
+
+function fmt_pkg_items(?string $s): string
+{
+    return implode(', ', array_map(fn($i) => $i[0] . '× ' . str_replace('x', '×', $i[1]), parse_pkg_items($s)));
+}
+
+/** Aktive Pakete einer Gruppe; ohne Gruppe die Vorlagen. */
+function packages_for(?int $groupId): array
+{
+    if ($groupId) {
+        return rows('SELECT * FROM packages WHERE active = 1 AND group_id = ? ORDER BY sort, price_cents, id', [$groupId]);
+    }
+    return rows('SELECT * FROM packages WHERE active = 1 AND group_id IS NULL ORDER BY sort, price_cents, id');
+}
+
+/** Pakete einer Gruppe aus einer Vorlage (null = Paket-Vorlagen) oder einer anderen Gruppe kopieren. */
+function copy_packages(int $toGroup, ?int $fromGroup = null): int
+{
+    $src = $fromGroup
+        ? rows('SELECT * FROM packages WHERE group_id = ? ORDER BY sort, id', [$fromGroup])
+        : rows('SELECT * FROM packages WHERE group_id IS NULL ORDER BY sort, id');
+    foreach ($src as $t) {
+        q('INSERT INTO packages (name, description, price_cents, n_photos, with_group, portrait_items, group_items, active, sort, digital_price_cents, digital_group, group_id)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [$t['name'], $t['description'], $t['price_cents'], $t['n_photos'], $t['with_group'],
+            $t['portrait_items'], $t['group_items'], $t['active'], $t['sort'], $t['digital_price_cents'], $t['digital_group'], $toGroup]);
+    }
+    return count($src);
+}
+
+function package_required(?array $child = null): bool
+{
+    if (setting('require_package', '1') !== '1') {
+        return false;
+    }
+    if ($child !== null) {
+        return (bool)packages_for(isset($child['group_id']) ? (int)$child['group_id'] : null);
+    }
+    return (int)val('SELECT COUNT(*) FROM packages WHERE active = 1') > 0;
+}
+
+/** Name des bereits bestellten Pakets dieses Kindes (nicht stornierte Bestellungen) oder null. */
+function child_ordered_package(int $childId): ?string
+{
+    $n = val("SELECT i.product_name FROM order_items i JOIN orders o ON o.id = i.order_id
+        WHERE o.child_id = ? AND o.status <> 'storniert' AND i.kind = 'package' ORDER BY o.id LIMIT 1", [$childId]);
+    return $n === false ? null : (string)$n;
+}
+
+/**
+ * Verbindlich gewähltes, aber noch nicht bestelltes Paket eines Kindes (oder null).
+ * Gilt auch, wenn das Paket inzwischen deaktiviert wurde – die Wahl bleibt bestehen.
+ */
+function pending_package(array $c): ?array
+{
+    if (empty($c['package_id']) || child_ordered_package((int)$c['id']) !== null) {
+        return null;
+    }
+    return row('SELECT * FROM packages WHERE id = ?', [$c['package_id']]);
+}
+
+function is_digital_code(string $code): bool
+{
+    return mb_strtolower(trim($code)) === 'digital';
+}
+
+/** Preis des Datei-Upgrades für dieses Paket in Cent – oder null, wenn es keines gibt (kein Preis oder Dateien sind schon im Paket). */
+function digital_offer(array $pkg): ?int
+{
+    if ((int)($pkg['digital_price_cents'] ?? 0) <= 0) {
+        return null;
+    }
+    foreach (parse_pkg_items($pkg['portrait_items']) as [$q, $code]) {
+        if (is_digital_code($code)) {
+            return null;
+        }
+    }
+    return (int)$pkg['digital_price_cents'];
+}
+
+/** Wortlaut, welche Fotos das Datei-Upgrade umfasst. */
+function digital_label(int $n, bool $withGroup): string
+{
+    if ($withGroup) {
+        return $n === 1 ? 'dein Paket-Foto' : 'alle ' . $n . ' Fotos deines Pakets';
+    }
+    return $n === 1 ? 'dein Wunschfoto' : 'deine ' . $n . ' Wunschfotos';
+}
+
+/** Das bereits bestellte Paket eines Kindes mit den dafür gewählten Fotos (für das nachträgliche Datei-Upgrade). */
+function ordered_package_info(int $childId): ?array
+{
+    $o = row("SELECT o.id AS order_id, i.package_id FROM order_items i JOIN orders o ON o.id = i.order_id
+        WHERE o.child_id = ? AND o.status <> 'storniert' AND i.kind = 'package' ORDER BY o.id LIMIT 1", [$childId]);
+    $pkg = $o ? row('SELECT * FROM packages WHERE id = ?', [$o['package_id']]) : null;
+    if (!$pkg) {
+        return null;
+    }
+    $photos = [];
+    foreach (rows("SELECT DISTINCT i.photo_id, p.group_id FROM order_items i JOIN photos p ON p.id = i.photo_id
+        WHERE i.order_id = ? AND i.kind = 'pkg_photo' ORDER BY i.id", [$o['order_id']]) as $r) {
+        if (!$r['group_id'] || (int)$pkg['digital_group']) {
+            $photos[] = (int)$r['photo_id'];
+        }
+    }
+    $has = (bool)val("SELECT 1 FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.child_id = ? AND o.status <> 'storniert'
+        AND (i.kind = 'addon' OR (i.kind = 'pkg_photo' AND lower(i.lab_code) = 'digital')) LIMIT 1", [$childId]);
+    return ['pkg' => $pkg, 'photos' => $photos, 'has_digital' => $has];
+}
+
+/**
+ * Labor-Positionen eines Kindergartens: je Bestellung, Format und Datei eine Zeile.
+ * Pakete und Kombi-Produkte ("13x18, digital") sind in einzelne Formate aufgelöst, gleiche Positionen zusammengezählt.
+ */
+function lab_rows(int $kgId, array $statuses): array
+{
+    $ph = implode(',', array_fill(0, count($statuses), '?'));
+    $items = rows("SELECT o.id AS order_id, o.order_no, o.status, i.photo_id, c.first_name, c.last_name, c.code AS child_code, g.name AS group_name,
+            i.product_name, i.lab_code, i.qty, i.photo_orig_name, i.kind
+        FROM order_items i JOIN orders o ON o.id = i.order_id
+        LEFT JOIN children c ON c.id = o.child_id LEFT JOIN groups_ g ON g.id = c.group_id
+        WHERE o.kg_id = ? AND o.status IN ($ph) AND i.kind <> 'package' AND i.photo_orig_name IS NOT NULL
+        ORDER BY g.name, c.last_name, c.first_name, o.order_no, i.id", array_merge([$kgId], $statuses));
+    $out = [];
+    foreach ($items as $r) {
+        $parts = parse_pkg_items($r['lab_code']) ?: [[1, $r['product_name']]];
+        foreach ($parts as [$q, $code]) {
+            $key = $r['order_id'] . '|' . mb_strtolower($code) . '|' . ($r['photo_id'] ?: $r['photo_orig_name']);
+            if (!isset($out[$key])) {
+                $out[$key] = $r + ['code' => $code, 'n' => 0, 'names' => [], 'kinds' => []];
+            }
+            $out[$key]['n'] += (int)$r['qty'] * $q;
+            $out[$key]['names'][$r['product_name']] = true;
+            $out[$key]['kinds'][$r['kind'] === 'extra' ? 'Einzeln' : 'Paket'] = true;
+        }
+    }
+    return array_values($out);
+}
+
+/** Paket anhand des Namens finden, z. B. aus der Paket-Spalte einer Liste ("Premium" → Premium-Paket). */
+function match_package(string $name, ?int $groupId = null): ?int
+{
+    $name = mb_strtolower(trim($name));
+    if ($name === '') {
+        return null;
+    }
+    $hits = [];
+    $list = $groupId ? rows('SELECT id, name FROM packages WHERE group_id = ? ORDER BY sort, id', [$groupId])
+        : rows('SELECT id, name FROM packages WHERE group_id IS NULL ORDER BY sort, id');
+    foreach ($list as $pk) {
+        $pn = mb_strtolower($pk['name']);
+        if ($pn === $name) {
+            return (int)$pk['id'];
+        }
+        if (mb_strpos($pn, $name) !== false || mb_strpos($name, $pn) !== false) {
+            $hits[] = (int)$pk['id'];
+        }
+    }
+    return count($hits) === 1 ? $hits[0] : null;
+}
+
+/** Anmelde-Code eines Kindergartens (für den Online-Fragebogen); wird bei Bedarf erzeugt. */
+function kg_reg_code(array $kg): string
+{
+    if (!empty($kg['reg_code'])) {
+        return $kg['reg_code'];
+    }
+    do {
+        $c = '';
+        for ($i = 0; $i < 10; $i++) {
+            $c .= CODE_ALPHABET[random_int(0, strlen(CODE_ALPHABET) - 1)];
+        }
+    } while (val('SELECT 1 FROM kindergartens WHERE reg_code = ?', [$c]));
+    q('UPDATE kindergartens SET reg_code = ? WHERE id = ?', [$c, $kg['id']]);
+    return $c;
+}
+
+function registration_open(array $kg): bool
+{
+    if (!(int)$kg['reg_open']) {
+        return false;
+    }
+    return empty($kg['reg_deadline']) || time() <= strtotime($kg['reg_deadline'] . ' 23:59:59');
+}
+
+/** Größere Pakete, auf die noch gewechselt werden darf (nur teurer als das gewählte). */
+function package_upgrades(array $current): array
+{
+    if (!empty($current['group_id'])) {
+        return rows('SELECT * FROM packages WHERE active = 1 AND group_id = ? AND price_cents > ? ORDER BY price_cents, sort, id',
+            [$current['group_id'], $current['price_cents']]);
+    }
+    return rows('SELECT * FROM packages WHERE active = 1 AND group_id IS NULL AND price_cents > ? ORDER BY price_cents, sort, id', [$current['price_cents']]);
+}
+
+/** Was im Paket steckt, als Satz für Eltern. */
+function package_contents(array $pkg): string
+{
+    $parts = [];
+    $n = (int)$pkg['n_photos'];
+    if ($n > 0) {
+        $items = fmt_pkg_items($pkg['portrait_items']);
+        $parts[] = ($n === 1 ? '1 Wunschfoto' : $n . ' Wunschfotos') . ($items ? ' (' . ($n > 1 ? 'je ' : '') . $items . ')' : '');
+    }
+    if ((int)$pkg['with_group']) {
+        $items = fmt_pkg_items($pkg['group_items']);
+        $parts[] = 'Gruppenfoto' . ($items ? ' (' . $items . ')' : '');
+    }
+    return implode(' + ', $parts);
+}
+
+const ORDER_STATUS = [
+    'offen' => 'Offen (nicht bezahlt)',
+    'bezahlt' => 'Bezahlt',
+    'in_produktion' => 'Beim Labor',
+    'ausgeliefert' => 'Ausgeliefert',
+    'storniert' => 'Storniert',
+];
+
+/**
+ * Alle bestellten Fotos eines Kindergartens, jedes Foto nur einmal (für die Bildbearbeitung).
+ * Stornierte Bestellungen zählen nicht.
+ */
+function ordered_photos(int $kgId): array
+{
+    $rows = rows("SELECT i.photo_id, i.photo_orig_name, i.product_name, i.qty, i.kind, o.order_no,
+            p.child_id AS p_child, p.group_id AS p_group,
+            pc.first_name, pc.last_name, pc.code, pg.name AS child_group, gg.name AS photo_group,
+            oc.first_name AS o_first, oc.last_name AS o_last, oc.code AS o_code, og.name AS o_group
+        FROM order_items i JOIN orders o ON o.id = i.order_id
+        LEFT JOIN photos p ON p.id = i.photo_id
+        LEFT JOIN children pc ON pc.id = p.child_id LEFT JOIN groups_ pg ON pg.id = pc.group_id
+        LEFT JOIN groups_ gg ON gg.id = p.group_id
+        LEFT JOIN children oc ON oc.id = o.child_id LEFT JOIN groups_ og ON og.id = oc.group_id
+        WHERE o.kg_id = ? AND o.status <> 'storniert' AND i.kind <> 'package' AND i.photo_orig_name IS NOT NULL
+        ORDER BY i.id", [$kgId]);
+    $out = [];
+    foreach ($rows as $r) {
+        $isGroup = !empty($r['p_group']);
+        $key = $r['photo_id'] ? 'id' . $r['photo_id'] : 'f' . $r['photo_orig_name'];
+        if (!isset($out[$key])) {
+            if ($isGroup) {
+                $group = (string)$r['photo_group'];
+                $child = 'Gruppenfoto';
+                $code = '';
+            } elseif ($r['p_child']) {
+                $group = (string)$r['child_group'];
+                $child = child_name($r);
+                $code = fmt_code($r['code']);
+            } else { // Foto inzwischen gelöscht → Besteller verwenden
+                $group = (string)$r['o_group'];
+                $child = trim($r['o_first'] . ' ' . $r['o_last']);
+                $code = $r['o_code'] ? fmt_code($r['o_code']) : '';
+            }
+            $out[$key] = ['photo_id' => $r['photo_id'], 'file' => $r['photo_orig_name'], 'is_group' => $isGroup,
+                'group' => $group, 'child' => $child, 'code' => $code, 'use' => [], 'orders' => []];
+        }
+        $out[$key]['use'][$r['product_name']] = ($out[$key]['use'][$r['product_name']] ?? 0) + (int)$r['qty'];
+        $out[$key]['orders'][$r['order_no']] = true;
+    }
+    foreach ($out as &$o) {
+        $o['uses'] = [];
+        foreach ($o['use'] as $name => $n) {
+            $o['uses'][] = $n . '× ' . $name;
+        }
+        $o['orders'] = array_keys($o['orders']);
+    }
+    unset($o);
+    usort($out, fn($a, $b) => [$a['group'], !$a['is_group'], $a['child'], $a['file']] <=> [$b['group'], !$b['is_group'], $b['child'], $b['file']]);
+    return $out;
+}
+
+// ---- Kunden, Karten, Lieblingsfotos ------------------------------------------------
+
+const CUSTOMER_KINDS = ['Kindergarten', 'Schule', 'Krabbelstube', 'Verein', 'Sonstiges'];
+
+/** Kartentext eines Kunden (mit Standardwerten). */
+function kg_card_cfg(array $kg): array
+{
+    $place = ['Schule' => 'in der Schule', 'Verein' => '', 'Sonstiges' => ''][$kg['kind'] ?? ''] ?? 'im Kindergarten';
+    $def = [
+        'studio' => setting('studio_name', 'Fotostudio'),
+        'show_kg' => 1,
+        'intro' => 'Fotos ansehen und bestellen: QR-Code scannen oder die Seite öffnen und den Code eingeben.',
+        'addr' => preg_replace('#^https?://#', '', base_url()),
+        'pay' => 'Bezahlung bar bei Abholung' . ($place ? ' ' . $place : ''),
+        'extra' => '',
+        'name_line' => 1,
+        'size' => 'a6',
+    ];
+    $cfg = json_decode((string)($kg['card_cfg'] ?? ''), true);
+    return is_array($cfg) ? array_merge($def, array_intersect_key($cfg, $def)) : $def;
+}
+
+/** Ordnername eines Kunden im Austausch-Ordner, z. B. "Kindergarten-Sonnenschein-2026_k3". */
+function kg_folder(array $kg): string
+{
+    return slug($kg['name']) . '_k' . (int)$kg['id'];
+}
+
+function slug(string $s, int $max = 60): string
+{
+    $s = strtr($s, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss']);
+    $s = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s) ?: $s;
+    $s = trim(preg_replace('/[^A-Za-z0-9]+/', '-', $s), '-');
+    return substr($s !== '' ? $s : 'ohne-Namen', 0, $max);
+}
+
+/** Karte ohne Namen, die noch niemand eingetragen hat? */
+function card_unclaimed(array $c): bool
+{
+    return ($c['card_type'] ?? 'named') === 'anon' && empty($c['claimed_at']) && trim(($c['first_name'] ?? '') . ($c['last_name'] ?? '')) === '';
+}
+
+/** Status einer Karte für die Übersicht. */
+function card_status(array $c): string
+{
+    if ((int)val("SELECT COUNT(*) FROM orders WHERE child_id = ? AND status <> 'storniert'", [$c['id']])) {
+        return 'bestellt';
+    }
+    if (!card_unclaimed($c)) {
+        return 'eingetragen';
+    }
+    if ((int)val('SELECT COUNT(*) FROM photos WHERE child_id = ?', [$c['id']])) {
+        return 'fotografiert';
+    }
+    return 'frei';
+}
+
+function favorites_of(int $childId): array
+{
+    return array_map('intval', array_column(rows('SELECT f.photo_id FROM favorites f JOIN photos p ON p.id = f.photo_id
+        WHERE f.child_id = ? AND p.hidden = 0 ORDER BY p.sort, p.id', [$childId]), 'photo_id'));
+}
+
+/** Produkte, die beim Überhang angeboten werden (laut Einstellung, z. B. Abzug 13×18, Datei, Abzug + Datei). */
+function overflow_products(): array
+{
+    $codes = array_filter(array_map(fn($c) => mb_strtolower(trim($c)), explode('|', setting('overflow_codes', '13x18|digital|13x18, digital'))));
+    $out = [];
+    foreach (rows('SELECT * FROM products WHERE active = 1 ORDER BY sort, id') as $pr) {
+        $code = mb_strtolower(preg_replace('/\s+/', ' ', trim((string)$pr['lab_code'])));
+        $pos = array_search($code, array_map(fn($c) => preg_replace('/\s+/', ' ', $c), $codes), true);
+        if ($pos !== false) {
+            $out[$pos] = $pr;
+        }
+    }
+    ksort($out);
+    return array_values($out) ?: rows('SELECT * FROM products WHERE active = 1 ORDER BY sort, id LIMIT 3');
+}
+
+/** Kurzer Name eines Produkts für Knöpfe ("Foto 13×18" → "Abzug 13×18"). */
+function product_short(array $pr): string
+{
+    $codes = array_map(fn($i) => mb_strtolower($i[1]), parse_pkg_items($pr['lab_code']));
+    if ($codes === ['digital']) {
+        return 'Datei';
+    }
+    if (count($codes) === 2 && in_array('digital', $codes, true)) {
+        return 'Abzug + Datei';
+    }
+    if (count($codes) === 1) {
+        return 'Abzug ' . str_replace('x', '×', $codes[0]);
+    }
+    return $pr['name'];
+}
+
+function worker_log(string $msg, string $level = 'info'): void
+{
+    q('INSERT INTO worker_log (level, msg) VALUES (?, ?)', [$level, mb_substr($msg, 0, 2000)]);
+    if (IS_CLI) {
+        fwrite(STDERR, date('H:i:s') . " [$level] $msg\n");
+    }
+}

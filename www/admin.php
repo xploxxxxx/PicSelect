@@ -1,0 +1,751 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/app/bootstrap.php';
+require __DIR__ . '/app/admin_views.php';
+
+$a = $_GET['a'] ?? 'dash';
+$post = $_SERVER['REQUEST_METHOD'] === 'POST';
+
+// ---- Ersteinrichtung --------------------------------------------------------
+$hasAdmin = (int)val('SELECT COUNT(*) FROM admins') > 0;
+if (!$hasAdmin) {
+    if ($post) {
+        check_csrf();
+        $u = trim($_POST['username'] ?? '');
+        $p = (string)($_POST['password'] ?? '');
+        if ($u === '' || strlen($p) < 8) {
+            flash('Benutzername und ein Passwort mit mind. 8 Zeichen angeben.', 'err');
+            redirect('admin.php');
+        }
+        q('INSERT INTO admins (username, pass_hash) VALUES (?, ?)', [$u, password_hash($p, PASSWORD_DEFAULT)]);
+        set_setting('studio_name', trim($_POST['studio_name'] ?? '') ?: 'Fotostudio');
+        set_setting('base_url', rtrim(trim($_POST['base_url'] ?? ''), '/'));
+        session_regenerate_id(true);
+        $_SESSION['admin_id'] = (int)db()->lastInsertId();
+        flash('Eingerichtet! Lege jetzt deinen ersten Kindergarten an.');
+        redirect('admin.php');
+    }
+    view_setup();
+    exit;
+}
+
+// ---- Login -----------------------------------------------------------------
+if ($a === 'logout') {
+    unset($_SESSION['admin_id']);
+    redirect('admin.php');
+}
+if (!is_admin()) {
+    if ($post && $a === 'login') {
+        check_csrf();
+        $ad = row('SELECT * FROM admins WHERE username = ?', [trim($_POST['username'] ?? '')]);
+        usleep(300000);
+        if ($ad && password_verify((string)($_POST['password'] ?? ''), $ad['pass_hash'])) {
+            session_regenerate_id(true);
+            $_SESSION['admin_id'] = (int)$ad['id'];
+            redirect('admin.php');
+        }
+        flash('Login fehlgeschlagen.', 'err');
+        redirect('admin.php');
+    }
+    view_login();
+    exit;
+}
+
+if ($post) {
+    check_csrf();
+}
+
+function kg_or_404(int $id): array
+{
+    $kg = row('SELECT * FROM kindergartens WHERE id = ?', [$id]);
+    if (!$kg) {
+        http_response_code(404);
+        exit('Kindergarten nicht gefunden');
+    }
+    return $kg;
+}
+
+function json_out($data, int $status = 200): void
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function delete_photo_files(array $p): void
+{
+    @unlink(photo_path($p));
+    foreach (glob(DATA_DIR . '/cache/' . $p['id'] . '_*.jpg') ?: [] as $f) {
+        @unlink($f);
+    }
+}
+
+function find_or_create_group(int $kgId, string $name, ?int $fromGroup = null): ?int
+{
+    $name = trim($name);
+    if ($name === '') {
+        return null;
+    }
+    $g = row('SELECT id FROM groups_ WHERE kg_id = ? AND lower(name) = lower(?)', [$kgId, $name]);
+    if ($g) {
+        return (int)$g['id'];
+    }
+    q('INSERT INTO groups_ (kg_id, name, code) VALUES (?, ?, ?)', [$kgId, $name, gen_code()]);
+    $gid = (int)db()->lastInsertId();
+    copy_packages($gid, $fromGroup);
+    return $gid;
+}
+
+function kg_tab(int $id, string $tab, string $extra = ''): void
+{
+    redirect('admin.php?a=kg&id=' . $id . '&tab=' . $tab . $extra);
+}
+
+$id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
+
+switch ($a) {
+
+// ---- Kindergärten ------------------------------------------------------------
+case 'dash':
+    view_dashboard();
+    break;
+
+case 'kg_new':
+    if ($post) {
+        $name = trim($_POST['name'] ?? '');
+        if ($name === '') {
+            flash('Name fehlt.', 'err');
+            redirect('admin.php');
+        }
+        $kind = in_array($_POST['kind'] ?? '', CUSTOMER_KINDS, true) ? $_POST['kind'] : 'Kindergarten';
+        q('INSERT INTO kindergartens (name, kind, shoot_date, order_deadline) VALUES (?, ?, ?, ?)',
+            [$name, $kind, $_POST['shoot_date'] ?: null, $_POST['order_deadline'] ?: null]);
+        $nid = (int)db()->lastInsertId();
+        flash('Kunde angelegt. Leg jetzt die Gruppen an.');
+        kg_tab($nid, 'groups');
+    }
+    redirect('admin.php');
+
+case 'kg':
+    view_kg(kg_or_404($id), $_GET['tab'] ?? 'overview');
+    break;
+
+case 'kg_save':
+    $old = kg_or_404($id);
+    q('UPDATE kindergartens SET name = ?, kind = ?, shoot_date = ?, order_deadline = ?, gallery_until = ?, active = ?, notes = ? WHERE id = ?', [
+        trim($_POST['name'] ?? '') ?: 'Ohne Namen',
+        in_array($_POST['kind'] ?? '', CUSTOMER_KINDS, true) ? $_POST['kind'] : 'Kindergarten',
+        $_POST['shoot_date'] ?: null,
+        $_POST['order_deadline'] ?: null,
+        $_POST['gallery_until'] ?: null,
+        isset($_POST['active']) ? 1 : 0,
+        trim($_POST['notes'] ?? ''),
+        $id,
+    ]);
+    if (($old['order_deadline'] ?? '') !== ($_POST['order_deadline'] ?? '')) {
+        q('UPDATE kindergartens SET closed_at = NULL WHERE id = ?', [$id]); // neuer Bestellschluss: Abschluss wieder offen
+    }
+    flash('Gespeichert.');
+    redirect('admin.php?a=kg&id=' . $id);
+
+case 'kg_delete':
+    kg_or_404($id);
+    if (($_POST['confirm'] ?? '') !== 'LÖSCHEN') {
+        flash('Zum Löschen bitte LÖSCHEN eintippen.', 'err');
+        redirect('admin.php?a=kg&id=' . $id);
+    }
+    foreach (rows('SELECT * FROM photos WHERE kg_id = ?', [$id]) as $p) {
+        delete_photo_files($p);
+    }
+    @rmdir(DATA_DIR . '/photos/' . $id);
+    q('DELETE FROM kindergartens WHERE id = ?', [$id]);
+    foreach (glob(DATA_DIR . '/finals/' . $id . '/*') ?: [] as $f) {
+        @unlink($f);
+    }
+    @rmdir(DATA_DIR . '/finals/' . $id);
+    flash('Kunde inkl. aller Fotos und Bestellungen gelöscht. Die Ordner im Austausch-Ordner bitte bei Bedarf selbst löschen.');
+    redirect('admin.php');
+
+// ---- Gruppen & Kinder ----------------------------------------------------------
+case 'group_add':
+    kg_or_404($id);
+    $name = trim($_POST['name'] ?? '');
+    if ($name === '') {
+        flash('Bitte einen Namen für die Gruppe eingeben.', 'err');
+    } elseif (val('SELECT 1 FROM groups_ WHERE kg_id = ? AND lower(name) = lower(?)', [$id, $name])) {
+        flash('Die Gruppe „' . $name . '“ gibt es bei diesem Kunden schon.', 'warn');
+    } else {
+        $from = (int)($_POST['from_group'] ?? 0) ?: null;
+        $gid = find_or_create_group($id, $name, $from);
+        flash('Gruppe „' . $name . '“ angelegt, mit ' . (int)val('SELECT COUNT(*) FROM packages WHERE group_id = ?', [$gid]) . ' Paketen.');
+    }
+    kg_tab($id, 'groups');
+
+case 'group_rename':
+    $g = row('SELECT * FROM groups_ WHERE id = ?', [(int)$_POST['group_id']]);
+    if ($g && trim($_POST['name'] ?? '') !== '') {
+        q('UPDATE groups_ SET name = ? WHERE id = ?', [trim($_POST['name']), $g['id']]);
+    }
+    kg_tab((int)($g['kg_id'] ?? 0), 'groups');
+
+case 'group_delete':
+    $g = row('SELECT * FROM groups_ WHERE id = ?', [(int)$_POST['group_id']]);
+    if ($g && val('SELECT 1 FROM children WHERE group_id = ?', [$g['id']])) {
+        flash('Die Gruppe hat schon Kinder bzw. Karten und kann nicht gelöscht werden.', 'err');
+    } elseif ($g) {
+        foreach (rows('SELECT * FROM photos WHERE group_id = ?', [$g['id']]) as $p) {
+            delete_photo_files($p);
+        }
+        q('DELETE FROM groups_ WHERE id = ?', [$g['id']]);
+        flash('Gruppe „' . $g['name'] . '“ entfernt.');
+    }
+    kg_tab((int)($g['kg_id'] ?? 0), 'groups');
+
+case 'children_add':
+    kg_or_404($id);
+    $n = 0;
+    $unknown = [];
+    $lines = preg_split('/\r\n|\r|\n/', (string)($_POST['csv'] ?? ''));
+    db()->beginTransaction();
+    foreach ($lines as $line) {
+        if (trim($line) === '') {
+            continue;
+        }
+        $parts = array_map('trim', preg_split('/[;\t,]/', $line));
+        if (count($parts) === 1) {
+            $parts = [$_POST['default_group'] ?? '', $parts[0], ''];
+        } elseif (count($parts) === 2) {
+            $parts = [$_POST['default_group'] ?? '', $parts[0], $parts[1]];
+        }
+        [$grp, $fn, $ln, $pkgName] = [$parts[0], $parts[1] ?? '', $parts[2] ?? '', $parts[3] ?? ''];
+        if (mb_strtolower($fn) === 'vorname') {
+            continue; // Kopfzeile
+        }
+        $gid = find_or_create_group($id, $grp);
+        $pkgId = match_package($pkgName, $gid); // Paket laut Fragebogen
+        if ($pkgName !== '' && !$pkgId) {
+            $unknown[$pkgName] = true;
+        }
+        q('INSERT INTO children (kg_id, group_id, first_name, last_name, code, package_id, package_chosen_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$id, $gid, $fn, $ln, gen_code(), $pkgId, $pkgId ? gmdate('Y-m-d H:i:s') : null]);
+        $n++;
+    }
+    db()->commit();
+    flash("$n Kinder angelegt.");
+    if (!empty($unknown)) {
+        flash('Paket nicht erkannt: ' . implode(', ', array_keys($unknown)) . ' – bitte bei diesen Kindern von Hand setzen.', 'warn');
+    }
+    redirect('admin.php?a=kg&tab=children&id=' . $id);
+
+case 'child':
+    $c = row('SELECT * FROM children WHERE id = ?', [$id]);
+    if (!$c) {
+        exit('Kind nicht gefunden');
+    }
+    view_child($c, kg_or_404((int)$c['kg_id']));
+    break;
+
+case 'child_save':
+    $c = row('SELECT * FROM children WHERE id = ?', [$id]);
+    if ($c) {
+        q('UPDATE children SET first_name = ?, last_name = ?, group_id = ? WHERE id = ?', [
+            trim($_POST['first_name'] ?? ''), trim($_POST['last_name'] ?? ''),
+            (int)($_POST['group_id'] ?? 0) ?: null, $id,
+        ]);
+        flash('Gespeichert.');
+    }
+    redirect('admin.php?a=child&id=' . $id);
+
+case 'child_package':
+    // Paketwahl korrigieren oder zurücksetzen (z. B. wenn sich Eltern verklickt haben)
+    $c = row('SELECT * FROM children WHERE id = ?', [$id]);
+    if ($c) {
+        $pk = (int)($_POST['package_id'] ?? 0);
+        if ($pk && !val('SELECT 1 FROM packages WHERE id = ? AND IFNULL(group_id, 0) = ?', [$pk, (int)$c['group_id']])) {
+            $pk = 0;
+        }
+        q('UPDATE children SET package_id = ?, package_chosen_at = ? WHERE id = ?', [$pk ?: null, $pk ? gmdate('Y-m-d H:i:s') : null, $id]);
+        flash($pk ? 'Paketwahl geändert.' : 'Paketwahl zurückgesetzt – die Eltern können neu wählen.');
+    }
+    redirect('admin.php?a=child&id=' . $id);
+
+case 'child_delete':
+    $c = row('SELECT * FROM children WHERE id = ?', [$id]);
+    if ($c) {
+        foreach (rows('SELECT * FROM photos WHERE child_id = ?', [$id]) as $p) {
+            delete_photo_files($p);
+        }
+        q('DELETE FROM children WHERE id = ?', [$id]);
+        flash('Kind und zugehörige Fotos gelöscht.');
+    }
+    redirect('admin.php?a=kg&tab=children&id=' . ($c['kg_id'] ?? 0));
+
+// ---- Online-Fragebogen ---------------------------------------------------------
+case 'kg_reg_save':
+    $kg = kg_or_404($id);
+    kg_reg_code($kg);
+    q('UPDATE kindergartens SET reg_open = ?, reg_deadline = ? WHERE id = ?', [isset($_POST['reg_open']) ? 1 : 0, $_POST['reg_deadline'] ?: null, $id]);
+    flash(isset($_POST['reg_open']) ? 'Anmeldung ist geöffnet.' : 'Anmeldung ist geschlossen.');
+    redirect('admin.php?a=kg&tab=reg&id=' . $id);
+
+case 'reg_poster':
+    view_reg_poster(kg_or_404($id));
+    break;
+
+case 'print_shoot':
+    view_print_shoot(kg_or_404($id));
+    break;
+
+// ---- QR-Karten ---------------------------------------------------------------
+case 'cards':
+    view_cards(kg_or_404($id));
+    break;
+
+case 'cards_create': // Karten ohne Namen je Paket für eine Gruppe
+    $kg = kg_or_404($id);
+    $g = row('SELECT * FROM groups_ WHERE id = ? AND kg_id = ?', [(int)($_POST['group_id'] ?? 0), $id]);
+    if (!$g) {
+        kg_tab($id, 'cards');
+    }
+    $made = [];
+    db()->beginTransaction();
+    q('INSERT INTO card_batches (kg_id, group_id) VALUES (?, ?)', [$id, $g['id']]);
+    $bid = (int)db()->lastInsertId();
+    foreach ((array)($_POST['n'] ?? []) as $pkId => $n) {
+        $n = max(0, min(200, (int)$n));
+        $pk = row('SELECT * FROM packages WHERE id = ? AND group_id = ?', [(int)$pkId, $g['id']]);
+        if (!$pk || !$n) {
+            continue;
+        }
+        for ($i = 0; $i < $n; $i++) {
+            q("INSERT INTO children (kg_id, group_id, code, card_type, package_id, package_chosen_at, batch_id) VALUES (?, ?, ?, 'anon', ?, CURRENT_TIMESTAMP, ?)",
+                [$id, $g['id'], gen_code(), $pk['id'], $bid]);
+        }
+        $made[] = $n . '× ' . $pk['name'];
+    }
+    if (!$made) {
+        db()->rollBack();
+        flash('Bitte bei mindestens einem Paket eine Anzahl eintragen.', 'warn');
+        kg_tab($id, 'cards', '&g=' . $g['id']);
+    }
+    $total = array_sum(array_map('intval', $made));
+    q('UPDATE card_batches SET n = ?, summary = ? WHERE id = ?', [$total, implode(', ', $made), $bid]);
+    db()->commit();
+    flash($total . ' Karten für ' . $g['name'] . ' erzeugt. Jede hat einen eigenen Code.');
+    kg_tab($id, 'cards', '&g=' . $g['id'] . '&batch=' . $bid . '#batches');
+
+case 'card_cfg_save':
+    $kg = kg_or_404($id);
+    $cfg = kg_card_cfg($kg);
+    foreach (['studio', 'intro', 'addr', 'pay', 'extra'] as $k) {
+        $cfg[$k] = trim((string)($_POST[$k] ?? ''));
+    }
+    $cfg['show_kg'] = isset($_POST['show_kg']) ? 1 : 0;
+    $cfg['name_line'] = isset($_POST['name_line']) ? 1 : 0;
+    $cfg['size'] = ($_POST['size'] ?? '') === 'a7' ? 'a7' : 'a6';
+    q('UPDATE kindergartens SET card_cfg = ? WHERE id = ?', [json_encode($cfg, JSON_UNESCAPED_UNICODE), $id]);
+    if (!empty($_POST['deadline']) && $_POST['deadline'] !== ($kg['order_deadline'] ?? '')) {
+        q('UPDATE kindergartens SET order_deadline = ?, closed_at = NULL WHERE id = ?', [$_POST['deadline'], $id]); // neuer Bestellschluss: Abschluss wieder offen
+    }
+    flash('Kartentext gespeichert.');
+    kg_tab($id, 'cards', '&g=' . (int)($_POST['g'] ?? 0) . '#text');
+
+// ---- Pakete je Gruppe ------------------------------------------------------------
+case 'package':
+    $pk = row('SELECT * FROM packages WHERE id = ?', [$id]);
+    if (!$pk) {
+        redirect('admin.php');
+    }
+    view_package($pk);
+    break;
+
+case 'package_new':
+    $g = row('SELECT * FROM groups_ WHERE id = ?', [(int)($_POST['group_id'] ?? 0)]);
+    if (!$g) {
+        redirect('admin.php');
+    }
+    q("INSERT INTO packages (name, description, price_cents, n_photos, with_group, portrait_items, group_items, sort, digital_price_cents, group_id)
+        VALUES ('Neues Paket', '', 3900, 2, 1, '1x 20x30, 1x 13x18', '1x 20x30', 9, 2900, ?)", [$g['id']]);
+    redirect('admin.php?a=package&id=' . (int)db()->lastInsertId());
+
+// ---- Import ------------------------------------------------------------------
+case 'upload':
+    $kg = row('SELECT * FROM kindergartens WHERE id = ?', [$id]);
+    if (!$kg) {
+        json_out(['error' => 'Kindergarten fehlt'], 404);
+    }
+    [$type, $tid] = array_pad(explode(':', (string)($_POST['target'] ?? '')), 2, '0');
+    $tid = (int)$tid;
+    $childId = $groupId = null;
+    if ($type === 'child' && val('SELECT 1 FROM children WHERE id = ? AND kg_id = ?', [$tid, $id])) {
+        $childId = $tid;
+    } elseif ($type === 'group' && val('SELECT 1 FROM groups_ WHERE id = ? AND kg_id = ?', [$tid, $id])) {
+        $groupId = $tid;
+    } else {
+        json_out(['error' => 'Ungültiges Ziel'], 400);
+    }
+    $orig = basename(str_replace('\\', '/', (string)($_POST['orig_name'] ?? 'bild.jpg')));
+    $dup = val('SELECT id FROM photos WHERE kg_id = ? AND orig_name = ? AND IFNULL(child_id,0) = ? AND IFNULL(group_id,0) = ?',
+        [$id, $orig, $childId ?? 0, $groupId ?? 0]);
+    if ($dup) {
+        json_out(['ok' => true, 'skipped' => true, 'id' => (int)$dup]);
+    }
+    $f = $_FILES['file'] ?? null;
+    if (!$f || $f['error'] !== UPLOAD_ERR_OK) {
+        json_out(['error' => 'Upload-Fehler ' . ($f['error'] ?? '?')], 400);
+    }
+    $info = @getimagesize($f['tmp_name']);
+    if (!$info || $info[2] !== IMAGETYPE_JPEG) {
+        json_out(['error' => 'Keine JPEG-Datei'], 400);
+    }
+    $dir = DATA_DIR . '/photos/' . $id;
+    if (!is_dir($dir)) {
+        mkdir($dir, 0775, true);
+    }
+    $file = $id . '/' . bin2hex(random_bytes(10)) . '.jpg';
+    if (!move_uploaded_file($f['tmp_name'], DATA_DIR . '/photos/' . $file)) {
+        json_out(['error' => 'Speichern fehlgeschlagen'], 500);
+    }
+    q('INSERT INTO photos (kg_id, child_id, group_id, orig_name, file, width, height, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [$id, $childId, $groupId, $orig, $file, $info[0], $info[1], (int)($_POST['seq'] ?? 0)]);
+    json_out(['ok' => true, 'id' => (int)db()->lastInsertId()]);
+
+// ---- Fotos verwalten ---------------------------------------------------------
+case 'photos_action':
+    $ids = array_map('intval', (array)($_POST['photo'] ?? []));
+    $back = $_POST['back'] ?? 'admin.php';
+    if (!$ids) {
+        flash('Keine Fotos ausgewählt.', 'warn');
+        redirect($back);
+    }
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $sel = rows("SELECT * FROM photos WHERE id IN ($ph)", $ids);
+    $do = $_POST['do'] ?? '';
+    if ($do === 'delete') {
+        foreach ($sel as $p) {
+            delete_photo_files($p);
+        }
+        q("DELETE FROM photos WHERE id IN ($ph)", $ids);
+        flash(count($sel) . ' Fotos gelöscht.');
+    } elseif ($do === 'hide' || $do === 'show') {
+        q("UPDATE photos SET hidden = ? WHERE id IN ($ph)", array_merge([$do === 'hide' ? 1 : 0], $ids));
+        flash(count($sel) . ' Fotos ' . ($do === 'hide' ? 'ausgeblendet' : 'eingeblendet') . '.');
+    } elseif ($do === 'move') {
+        [$type, $tid] = array_pad(explode(':', (string)($_POST['target'] ?? '')), 2, '0');
+        $tid = (int)$tid;
+        if ($type === 'child') {
+            q("UPDATE photos SET child_id = ?, group_id = NULL WHERE id IN ($ph)", array_merge([$tid], $ids));
+        } elseif ($type === 'group') {
+            q("UPDATE photos SET group_id = ?, child_id = NULL WHERE id IN ($ph)", array_merge([$tid], $ids));
+        }
+        flash(count($sel) . ' Fotos verschoben.');
+    }
+    redirect($back);
+
+// ---- Bestellungen ------------------------------------------------------------
+case 'order':
+    $o = row('SELECT * FROM orders WHERE id = ?', [$id]);
+    if (!$o) {
+        exit('Bestellung nicht gefunden');
+    }
+    view_order($o);
+    break;
+
+case 'order_status':
+    $ids = array_map('intval', (array)($_POST['order'] ?? [$id]));
+    $st = $_POST['status'] ?? '';
+    if (isset(ORDER_STATUS[$st]) && $ids) {
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        q("UPDATE orders SET status = ?, paid_at = CASE WHEN ? = 'bezahlt' AND paid_at IS NULL THEN CURRENT_TIMESTAMP ELSE paid_at END WHERE id IN ($ph)",
+            array_merge([$st, $st], $ids));
+        flash(count($ids) . ' Bestellung(en): ' . ORDER_STATUS[$st]);
+    }
+    redirect($_POST['back'] ?? 'admin.php');
+
+case 'order_note':
+    q('UPDATE orders SET note = ? WHERE id = ?', [trim($_POST['note'] ?? ''), $id]);
+    flash('Notiz gespeichert.');
+    redirect('admin.php?a=order&id=' . $id);
+
+case 'print_orders':
+    view_print_orders(kg_or_404($id), $_GET['mode'] ?? 'list');
+    break;
+
+case 'export_lab':
+    $kg = kg_or_404($id);
+    $statuses = (array)($_GET['st'] ?? ['offen', 'bezahlt', 'in_produktion']);
+    $statuses = array_values(array_intersect($statuses, array_keys(ORDER_STATUS)));
+    if (!$statuses) {
+        $statuses = ['offen', 'bezahlt', 'in_produktion'];
+    }
+    $ph = implode(',', array_fill(0, count($statuses), '?'));
+    $items = lab_rows($id, $statuses);
+    $clean = fn($s) => trim(str_replace([';', "\n", "\r", '"'], [',', ' ', ' ', ''], (string)$s));
+    $fn = 'labor_' . preg_replace('/[^A-Za-z0-9]+/', '_', $kg['name']) . '_' . date('Y-m-d') . '.csv';
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $fn . '"');
+    echo "\xEF\xBB\xBF";
+    echo "Bestellnr;Kindergarten;Gruppe;Kind;Code;Produkt;Laborcode;Menge;Datei;Status;Art\n";
+    foreach ($items as $r) {
+        echo implode(';', array_map($clean, [
+            $r['order_no'], $kg['name'], $r['group_name'], trim($r['first_name'] . ' ' . $r['last_name']),
+            $r['child_code'] ? fmt_code($r['child_code']) : '', implode(' + ', array_keys($r['names'])), $r['code'],
+            $r['n'], $r['photo_orig_name'], $r['status'], implode('+', array_keys($r['kinds'])),
+        ])) . "\n";
+    }
+    exit;
+
+case 'ordered_photos':
+    view_ordered_photos(kg_or_404($id));
+    break;
+
+case 'export_edit':
+    $kg = kg_or_404($id);
+    $clean = fn($s) => trim(str_replace([';', "\n", "\r", '"'], [',', ' ', ' ', ''], (string)$s));
+    $fn = 'bearbeitung_' . preg_replace('/[^A-Za-z0-9]+/', '_', $kg['name']) . '_' . date('Y-m-d') . '.csv';
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $fn . '"');
+    echo "\xEF\xBB\xBF";
+    echo "Gruppe;Kind;Code;Art;Datei;Verwendung;Bestellungen\n";
+    foreach (ordered_photos($id) as $r) {
+        echo implode(';', array_map($clean, [
+            $r['group'], $r['child'], $r['code'], $r['is_group'] ? 'Gruppenfoto' : 'Portrait', $r['file'],
+            implode(' | ', $r['uses']), implode(' ', $r['orders']),
+        ])) . "\n";
+    }
+    exit;
+
+// ---- Produkte ----------------------------------------------------------------
+case 'products':
+    view_products();
+    break;
+
+case 'product_save':
+    $data = [
+        trim($_POST['name'] ?? ''), trim($_POST['description'] ?? ''), trim($_POST['lab_code'] ?? ''),
+        parse_money((string)($_POST['price'] ?? '0')), isset($_POST['active']) ? 1 : 0, (int)($_POST['sort'] ?? 0),
+    ];
+    if ($data[0] === '') {
+        flash('Name fehlt.', 'err');
+    } elseif ($id) {
+        q('UPDATE products SET name=?, description=?, lab_code=?, price_cents=?, active=?, sort=? WHERE id=?', array_merge($data, [$id]));
+        flash('Produkt gespeichert.');
+    } else {
+        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort) VALUES (?,?,?,?,?,?)', $data);
+        flash('Produkt angelegt.');
+    }
+    redirect('admin.php?a=products');
+
+case 'product_delete':
+    q('DELETE FROM products WHERE id = ?', [$id]);
+    flash('Produkt gelöscht (bestehende Bestellungen bleiben unverändert).');
+    redirect('admin.php?a=products');
+
+// ---- Pakete ------------------------------------------------------------------
+case 'package_save':
+    $data = [
+        trim($_POST['name'] ?? ''), trim($_POST['description'] ?? ''), parse_money((string)($_POST['price'] ?? '0')),
+        max(0, min(20, (int)($_POST['n_photos'] ?? 0))), isset($_POST['with_group']) ? 1 : 0,
+        trim($_POST['portrait_items'] ?? ''), trim($_POST['group_items'] ?? ''),
+        isset($_POST['active']) ? 1 : 0, (int)($_POST['sort'] ?? 0),
+        max(0, parse_money((string)($_POST['digital_price'] ?? '0'))), isset($_POST['digital_group']) ? 1 : 0,
+    ];
+    if ($data[0] === '') {
+        flash('Name fehlt.', 'err');
+    } elseif ($data[3] === 0 && !$data[4]) {
+        flash('Ein Paket braucht mindestens ein Wunschfoto oder das Gruppenfoto.', 'err');
+    } elseif ($id) {
+        $old = row('SELECT * FROM packages WHERE id = ?', [$id]);
+        if ($old && (int)$old['n_photos'] !== $data[3] && val('SELECT 1 FROM children WHERE package_id = ?', [$id])) {
+            $data[3] = (int)$old['n_photos']; // Karten/Kinder hängen daran: Anzahl Wunschfotos bleibt
+            flash('Die Anzahl der Wunschfotos bleibt, weil es schon Karten bzw. Kinder mit diesem Paket gibt.', 'warn');
+        }
+        q('UPDATE packages SET name=?, description=?, price_cents=?, n_photos=?, with_group=?, portrait_items=?, group_items=?, active=?, sort=?, digital_price_cents=?, digital_group=? WHERE id=?', array_merge($data, [$id]));
+        flash('Paket gespeichert.');
+        if ($old && $old['group_id']) {
+            $g = row('SELECT * FROM groups_ WHERE id = ?', [$old['group_id']]);
+            kg_tab((int)$g['kg_id'], 'groups', '#g' . $g['id']);
+        }
+    } else {
+        q('INSERT INTO packages (name, description, price_cents, n_photos, with_group, portrait_items, group_items, active, sort, digital_price_cents, digital_group) VALUES (?,?,?,?,?,?,?,?,?,?,?)', $data);
+        flash('Vorlage angelegt.');
+    }
+    redirect('admin.php?a=products');
+
+case 'package_delete':
+    $pk = row('SELECT * FROM packages WHERE id = ?', [$id]);
+    if ($pk && val('SELECT 1 FROM children WHERE package_id = ?', [$id])) {
+        flash('Das Paket ist schon Kindern bzw. Karten zugeordnet. Setz es auf „inaktiv“, statt es zu löschen.', 'err');
+    } elseif ($pk) {
+        q('DELETE FROM packages WHERE id = ?', [$id]);
+        flash('Paket „' . $pk['name'] . '“ gelöscht (bestehende Bestellungen bleiben unverändert).');
+    }
+    if ($pk && $pk['group_id']) {
+        $g = row('SELECT * FROM groups_ WHERE id = ?', [$pk['group_id']]);
+        kg_tab((int)$g['kg_id'], 'groups', '#g' . $g['id']);
+    }
+    redirect('admin.php?a=products');
+
+case 'package_setting':
+    set_setting('require_package', isset($_POST['require_package']) ? '1' : '0');
+    flash('Gespeichert.');
+    redirect('admin.php?a=products');
+
+// ---- Einstellungen -----------------------------------------------------------
+case 'settings':
+    view_settings();
+    break;
+
+case 'settings_save':
+    $oldWm = setting('watermark_text');
+    foreach (['studio_name', 'base_url', 'gallery_intro', 'contact', 'privacy_text', 'terms_text', 'consent_text', 'watermark_text'] as $k) {
+        set_setting($k, trim((string)($_POST[$k] ?? '')));
+    }
+    set_setting('base_url', rtrim(trim((string)($_POST['base_url'] ?? '')), '/'));
+    $wmChanged = $oldWm !== trim((string)($_POST['watermark_text'] ?? ''));
+    if (!empty($_FILES['watermark']['tmp_name']) && $_FILES['watermark']['error'] === UPLOAD_ERR_OK) {
+        $info = @getimagesize($_FILES['watermark']['tmp_name']);
+        if ($info && $info[2] === IMAGETYPE_PNG) {
+            move_uploaded_file($_FILES['watermark']['tmp_name'], DATA_DIR . '/watermark.png');
+            $wmChanged = true;
+        } else {
+            flash('Wasserzeichen-Logo muss eine PNG-Datei (mit Transparenz) sein.', 'err');
+        }
+    }
+    if (isset($_POST['remove_watermark'])) {
+        @unlink(DATA_DIR . '/watermark.png');
+        $wmChanged = true;
+    }
+    if ($wmChanged) {
+        set_setting('wm_version', (string)((int)setting('wm_version', '1') + 1));
+        clear_variant_cache();
+    }
+    flash('Einstellungen gespeichert.');
+    redirect('admin.php?a=settings');
+
+case 'password':
+    $ad = row('SELECT * FROM admins WHERE id = ?', [$_SESSION['admin_id']]);
+    if (!$ad || !password_verify((string)$_POST['old'], $ad['pass_hash'])) {
+        flash('Altes Passwort falsch.', 'err');
+    } elseif (strlen((string)$_POST['new']) < 8) {
+        flash('Neues Passwort: mind. 8 Zeichen.', 'err');
+    } else {
+        q('UPDATE admins SET pass_hash = ? WHERE id = ?', [password_hash((string)$_POST['new'], PASSWORD_DEFAULT), $ad['id']]);
+        flash('Passwort geändert.');
+    }
+    redirect('admin.php?a=settings');
+
+// ---- Import am Server -------------------------------------------------------------
+case 'imports':
+    view_imports();
+    break;
+
+case 'import_job':
+    $job = row('SELECT * FROM import_jobs WHERE id = ?', [$id]);
+    if (!$job) {
+        redirect('admin.php?a=imports');
+    }
+    view_import_job($job);
+    break;
+
+case 'import_job_save':
+    $job = row('SELECT * FROM import_jobs WHERE id = ?', [$id]);
+    if (!$job || !in_array($job['status'], ['pruefen', 'fertig'], true)) {
+        redirect('admin.php?a=imports');
+    }
+    // Ziel je Abschnitt (alle Bilder bis zur nächsten Karte)
+    foreach ((array)($_POST['seg'] ?? []) as $firstSeq => $target) {
+        $target = (string)$target;
+        if ($target !== '' && !preg_match('/^(child|group):\d+$/', $target)) {
+            continue;
+        }
+        $lastSeq = (int)($_POST['seg_end'][$firstSeq] ?? $firstSeq);
+        q("UPDATE import_files SET target = ? WHERE job_id = ? AND seq BETWEEN ? AND ? AND card_kind IS NULL AND photo_id IS NULL",
+            [$target, $id, (int)$firstSeq, $lastSeq]);
+    }
+    if (($_POST['do'] ?? '') === 'publish') {
+        q("UPDATE import_jobs SET status = 'freigegeben', n_assigned = (SELECT COUNT(*) FROM import_files WHERE job_id = ? AND target LIKE '%:%'), updated_at = CURRENT_TIMESTAMP WHERE id = ?", [$id, $id]);
+        flash('Freigegeben. Der Server übernimmt die Fotos jetzt in die Galerien (dauert je nach Menge ein paar Minuten).');
+    } else {
+        flash('Zuordnung gespeichert.');
+    }
+    redirect('admin.php?a=import_job&id=' . $id);
+
+case 'import_job_delete':
+    q('DELETE FROM import_jobs WHERE id = ? AND status IN (\'pruefen\', \'fertig\')', [$id]);
+    flash('Import-Auftrag entfernt. Bereits übernommene Fotos bleiben in den Galerien; die Dateien im Import-Ordner werden nicht noch einmal eingelesen.');
+    redirect('admin.php?a=imports');
+
+case 'import_rescan':
+    // Dateien eines Auftrags vergessen, damit der Ordner neu eingelesen wird
+    q("DELETE FROM import_jobs WHERE id = ? AND status IN ('pruefen', 'fertig') AND NOT EXISTS (SELECT 1 FROM import_files WHERE job_id = ? AND photo_id IS NOT NULL)", [$id, $id]);
+    flash('Der Ordner wird beim nächsten Durchlauf neu eingelesen.');
+    redirect('admin.php?a=imports');
+
+// ---- Automatik -------------------------------------------------------------------
+case 'auto':
+    view_auto();
+    break;
+
+case 'auto_save':
+    foreach (['import_auto_publish', 'auto_close', 'auto_lab', 'auto_deliver', 'notify_online', 'mail_enabled'] as $k) {
+        set_setting($k, isset($_POST[$k]) ? '1' : '0');
+    }
+    set_setting('import_sort', ($_POST['import_sort'] ?? '') === 'name' ? 'name' : 'exif');
+    set_setting('reminder_days', implode(',', array_filter(array_map('intval', preg_split('/[^\d]+/', (string)($_POST['reminder_days'] ?? ''))))));
+    set_setting('delivery_days', (string)max(1, (int)($_POST['delivery_days'] ?? 60)));
+    foreach (['admin_email', 'mail_from_name', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_from'] as $k) {
+        set_setting($k, trim((string)($_POST[$k] ?? '')));
+    }
+    if (trim((string)($_POST['smtp_pass'] ?? '')) !== '') {
+        set_setting('smtp_pass', (string)$_POST['smtp_pass']);
+    }
+    flash('Gespeichert.');
+    redirect('admin.php?a=auto');
+
+case 'mail_tpl_save':
+    foreach (array_keys(MAIL_TEMPLATES) as $k) {
+        $subj = trim((string)($_POST['subj'][$k] ?? ''));
+        $body = str_replace("\r\n", "\n", trim((string)($_POST['body'][$k] ?? '')));
+        set_setting('mail_subj_' . $k, $subj === MAIL_TEMPLATES[$k][0] ? '' : $subj);
+        set_setting('mail_body_' . $k, $body === MAIL_TEMPLATES[$k][1] ? '' : $body);
+    }
+    flash('Mailtexte gespeichert.');
+    redirect('admin.php?a=auto#texte');
+
+case 'mail_test':
+    $to = trim((string)($_POST['to'] ?? ''));
+    [$ok, $err] = smtp_send($to, 'KitaFoto Testmail', "Der Mailversand funktioniert.\n");
+    q('INSERT INTO mail_log (to_addr, subject, kind, ok, error) VALUES (?, ?, ?, ?, ?)', [$to, 'KitaFoto Testmail', 'test', $ok ? 1 : 0, $err ?: null]);
+    flash($ok ? 'Testmail an ' . $to . ' verschickt.' : 'Testmail fehlgeschlagen: ' . $err, $ok ? 'ok' : 'err');
+    redirect('admin.php?a=auto');
+
+case 'kg_run': // Schritte nach dem Bestellschluss von Hand auslösen
+    $kg = kg_or_404($id);
+    $step = $_POST['step'] ?? '';
+    @set_time_limit(600);
+    if ($step === 'edit') {
+        $r = export_edit($kg);
+        flash($r['msg'], $r['ok'] ? 'ok' : 'err');
+    } elseif ($step === 'finals') {
+        finals_scan($id);
+        $st = finals_status($id);
+        flash($st['done'] . ' von ' . $st['ordered'] . ' bestellten Fotos liegen fertig bearbeitet vor.');
+    } elseif ($step === 'lab') {
+        finals_scan($id);
+        $r = build_lab(kg_or_404($id));
+        flash($r['msg'], $r['ok'] && !$r['missing'] ? 'ok' : 'warn');
+    } elseif ($step === 'deliver') {
+        finals_scan($id);
+        $r = deliveries_run(kg_or_404($id));
+        flash('Download-Links: ' . $r['created'] . ' neu, ' . $r['sent'] . ' per Mail verschickt' . ($r['waiting'] ? ', ' . $r['waiting'] . ' Bestellungen warten noch auf bearbeitete Dateien' : '') . '.');
+    } elseif ($step === 'reopen') {
+        q('UPDATE kindergartens SET closed_at = NULL WHERE id = ?', [$id]);
+        flash('Abschluss zurückgesetzt.');
+    }
+    kg_tab($id, 'orders', '#ablauf');
+
+default:
+    redirect('admin.php');
+}

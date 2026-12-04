@@ -1,0 +1,102 @@
+# KitaFoto – Prüfliste
+
+Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigste: ein kompletter Durchgang mit einem Probe-Kunden, bevor der erste echte Kindergarten kommt.
+
+## A. Vor der Installation
+
+- [ ] Proxmox-Version 8 oder 9 (`pveversion`)
+- [ ] Freier Speicher für ca. 250 GB, Name des Speichers notiert (`pvesm status`)
+- [ ] IP 10.2.0.10 auf vmbr1 frei (`ping 10.2.0.10` antwortet nicht), Gateway 10.2.0.1 erreichbar
+- [ ] IP des nginx-Proxys im LAN notiert
+- [ ] DNS: A-Record `galerie.lotharprokop.com` zeigt auf die feste IP (`dig galerie.lotharprokop.com`)
+- [ ] Router: Port 22000 TCP und UDP kann auf die VM weitergeleitet werden
+- [ ] SMTP-Zugangsdaten für die Absenderadresse vorhanden
+- [ ] Am Mac: Syncthing installiert, Capture One aktuell
+
+## B. Installation (Proxmox und VM)
+
+- [ ] Installation von GitHub (`install-von-github.sh`) ohne Fehler durchgelaufen
+- [ ] VM startet automatisch mit dem Host (Option „Beim Booten starten“ ist gesetzt)
+- [ ] `sudo /opt/kitafoto/server/status.sh`: alle drei Container „running“, Hintergrunddienst „läuft“, Firewall „aktiv“
+- [ ] Syncthing-Geräte-ID des Servers notiert
+- [ ] `/opt/kitafoto/.env`: `KF_BASE_URL` (https!) und `KF_TRUSTED_PROXIES` stimmen
+
+## C. Proxy, Zertifikat, Firewall
+
+- [ ] nginx-Konfiguration eingespielt, `nginx -t` ok
+- [ ] `certbot --nginx -d galerie.lotharprokop.com --redirect` erfolgreich
+- [ ] `https://galerie.lotharprokop.com` lädt mit gültigem Zertifikat, `http://` leitet auf https um
+- [ ] **Von außen nicht erreichbar**: `http://<feste IP>:8080` und `http://<VM-IP>:8080` von einem anderen Rechner → Zeitüberschreitung
+- [ ] SSH auf die VM nur aus dem erlaubten Netz und nur mit Schlüssel
+- [ ] `https://galerie.lotharprokop.com/app/` und `/config.php` → „Forbidden“
+- [ ] Am Handy einen falschen Code eingeben → Fehlermeldung; nach mehr als 20 Fehlversuchen Sperre nur für dieses Handy, nicht für alle (prüft `KF_TRUSTED_PROXIES`)
+
+## D. Admin-Bereich
+
+- [ ] Admin-Zugang mit starkem Passwort angelegt
+- [ ] Einstellungen: Studio-Name, **Galerie-Adresse (https)**, Kontakt, Datenschutz, AGB, Einwilligung, Wasserzeichen
+- [ ] Automatik: E-Mail an, SMTP eingetragen, **Testmail angekommen** (auch nicht im Spam)
+- [ ] Automatik: Erinnerungstage, Abläufe nach Bestellschluss, Gültigkeit der Download-Links
+- [ ] Mailtexte gelesen und bei Bedarf angepasst
+- [ ] Vorlagen & Produkte: Paketpreise, Inhalte (Laborcodes), Datei-Upgrade, Einzelprodukte (13x18, Datei, Abzug + Datei)
+- [ ] Automatik-Seite zeigt Import-Ordner und Austausch-Ordner „bereit“
+
+## E. Syncthing und Mac
+
+- [ ] `mac-verbinden.sh` mit der Geräte-ID des Mac ausgeführt
+- [ ] Am Mac: Server als Gerät hinzugefügt (Adresse `tcp://<feste IP>:22000`), Status „Verbunden“
+- [ ] KitaFoto Import → `~/KitaFoto/Import`, Ordnertyp **Nur senden**
+- [ ] KitaFoto Austausch → `~/KitaFoto/Austausch`, Senden & Empfangen
+- [ ] Im Austausch-Ordner am Mac erscheinen `Bearbeitung`, `Fertig`, `Labor`
+- [ ] Syncthing-Oberfläche am Server per SSH-Tunnel geöffnet und Passwort gesetzt
+- [ ] Capture-One-Vorgaben „KitaFoto Import“ (2500 px, Dateiname = Bildname, EXIF ja, GPS nein) und „KitaFoto Fertig“ angelegt
+- [ ] `KitaFoto Bearbeitung holen.command` abgelegt und einmal per Rechtsklick → Öffnen gestartet
+
+## F. Testlauf mit Probe-Kunde
+
+- [ ] Kunde „Test“ mit Bestellschluss in einer Woche anlegen, zwei Gruppen
+- [ ] In einer Gruppe einen Paketpreis ändern – andere Gruppe bleibt unverändert
+- [ ] Karten erzeugen: je Paket 1–2 Karten, Druckbogen drucken (A6)
+- [ ] Online-Fragebogen öffnen und ein Kind mit eigener E-Mail anmelden → Bestätigungsmail kommt
+- [ ] Gruppen- und Pause-Karte drucken
+- [ ] Probe-Shooting (z. B. Kuscheltiere): Testbild, Gruppenkarte, Gruppenfoto, je Kinderkarte 3–5 Fotos, Pause-Karte, ein Bild
+- [ ] Mit „KitaFoto Import“ exportieren → unter Admin → Import erscheint der Auftrag, alle Karten erkannt
+- [ ] Zuordnung stimmt (Kind, Gruppe, Anzahl), Fotos sind online
+- [ ] Nach ca. 10 Minuten: das online angemeldete Kind bekommt „Fotos sind online“
+- [ ] Am Handy: QR-Code einer Karte ohne Namen scannen → Eintragen → Galerie
+- [ ] Herzen setzen, Großansicht, Paket füllen, Überhang (Upgrade-Empfehlung erscheint, wenn Einzelkauf teurer wäre)
+- [ ] Warenkorb: Datei-Upgrade, „Noch ein Abzug“, Summe nachrechnen
+- [ ] Bestellen → Bestätigungsmail an Eltern, Benachrichtigung an dich
+- [ ] Geschwisterkind über „+ Geschwisterkind“ hinzufügen und gemeinsam bestellen
+- [ ] Nachbestellung nach der ersten Bestellung (ohne Paket)
+- [ ] Gruppenbild-Karte: nur Gruppenfoto, kein Einzelfoto, Bestellung möglich
+- [ ] Erinnerung testen: Bestellschluss auf morgen setzen, ein Kind mit E-Mail ohne Bestellung → Erinnerung kommt zwischen 9 und 20 Uhr
+- [ ] Bestellschluss auf gestern setzen → binnen 10 Minuten `Austausch/Bearbeitung/<Kunde>/bearbeitung.csv` am Mac, Mail an dich
+- [ ] Galerie zeigt „Bestellfrist abgelaufen“, Bestellen nicht mehr möglich
+- [ ] „KitaFoto Bearbeitung holen“: richtige Originale in `~/Pictures/KitaFoto Bearbeitung/Test/…`
+- [ ] Bearbeitet mit „KitaFoto Fertig“ exportieren → unter Bestellungen „x von x“ fertig
+- [ ] `Austausch/Labor/<Kunde>/` mit Format-Ordnern, Mengen im Dateinamen, `LIESMICH.txt` stimmt mit den Bestellungen überein
+- [ ] Download-Link-Mail kommt an, Einzel-Download und ZIP funktionieren am Handy und am PC
+- [ ] Kassaliste und Kuvert-Zettel drucken (QR-Code des Download-Links auf dem Zettel scannbar)
+- [ ] Bestellung als bezahlt markieren
+- [ ] Probe-Kunde löschen
+
+## G. Sicherung
+
+- [ ] Proxmox-Backup-Job für die VM angelegt, erster Lauf erfolgreich
+- [ ] `/srv/kitafoto/backup/` enthält die tägliche Datenbanksicherung
+- [ ] Wiederherstellung einmal getestet (z. B. Sicherung als neue VM mit anderer ID starten, Netzwerk getrennt)
+
+## H. Vor jedem Fototag
+
+- [ ] Gruppen und Pakete des Kunden stimmen, Preise geprüft
+- [ ] Bestellschluss gesetzt
+- [ ] Genug Karten je Gruppe und Paket (plus Reserve), Gruppenkarten, Pause-Karte, Shooting-Liste gedruckt
+- [ ] Kamera-Uhrzeit gestellt (bei zwei Kameras abgeglichen)
+- [ ] Am Mac genug Platz, Syncthing läuft
+
+## I. Nach jedem Auftrag
+
+- [ ] Alle Bestellungen bezahlt bzw. Restbeträge geklärt
+- [ ] Alle Download-Links verschickt (Bestellungen → Nach dem Bestellschluss)
+- [ ] Nach Ablauf der Download-Links: Kunde im Admin löschen, Ordner in `~/KitaFoto/Import` und `Austausch` aufräumen

@@ -1,0 +1,334 @@
+<?php
+declare(strict_types=1);
+
+function db(): PDO
+{
+    static $pdo = null;
+    if ($pdo) {
+        return $pdo;
+    }
+    $pdo = new PDO('sqlite:' . DATA_DIR . '/kitafoto.sqlite');
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    $pdo->exec('PRAGMA foreign_keys = ON');
+    $pdo->exec('PRAGMA journal_mode = WAL');
+    $pdo->exec('PRAGMA busy_timeout = 5000');
+    migrate($pdo);
+    return $pdo;
+}
+
+function migrate(PDO $pdo): void
+{
+    $v = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
+    if ($v < 1) {
+        $pdo->exec(<<<SQL
+CREATE TABLE settings (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE admins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT UNIQUE NOT NULL,
+  pass_hash TEXT NOT NULL
+);
+CREATE TABLE kindergartens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  shoot_date TEXT,
+  order_deadline TEXT,
+  gallery_until TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE groups_ (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kg_id INTEGER NOT NULL REFERENCES kindergartens(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  code TEXT UNIQUE NOT NULL
+);
+CREATE TABLE children (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kg_id INTEGER NOT NULL REFERENCES kindergartens(id) ON DELETE CASCADE,
+  group_id INTEGER REFERENCES groups_(id) ON DELETE SET NULL,
+  first_name TEXT NOT NULL DEFAULT '',
+  last_name TEXT NOT NULL DEFAULT '',
+  code TEXT UNIQUE NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE photos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kg_id INTEGER NOT NULL REFERENCES kindergartens(id) ON DELETE CASCADE,
+  child_id INTEGER REFERENCES children(id) ON DELETE CASCADE,
+  group_id INTEGER REFERENCES groups_(id) ON DELETE CASCADE,
+  orig_name TEXT NOT NULL,
+  file TEXT NOT NULL,
+  width INTEGER, height INTEGER,
+  sort INTEGER NOT NULL DEFAULT 0,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX photos_child ON photos(child_id);
+CREATE INDEX photos_group ON photos(group_id);
+CREATE TABLE products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  description TEXT,
+  lab_code TEXT,
+  price_cents INTEGER NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  sort INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_no TEXT UNIQUE,
+  kg_id INTEGER NOT NULL REFERENCES kindergartens(id) ON DELETE CASCADE,
+  child_id INTEGER REFERENCES children(id) ON DELETE SET NULL,
+  parent_name TEXT NOT NULL,
+  email TEXT, phone TEXT, note TEXT,
+  total_cents INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'offen',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  paid_at TEXT
+);
+CREATE TABLE order_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  photo_id INTEGER REFERENCES photos(id) ON DELETE SET NULL,
+  photo_orig_name TEXT,
+  product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+  product_name TEXT NOT NULL,
+  lab_code TEXT,
+  unit_cents INTEGER NOT NULL,
+  qty INTEGER NOT NULL
+);
+CREATE TABLE code_attempts (ip TEXT NOT NULL, ts INTEGER NOT NULL);
+
+INSERT INTO products (name, description, lab_code, price_cents, sort) VALUES
+ ('Foto 10×15', 'Abzug matt', '10x15', 500, 1),
+ ('Foto 13×18', 'Abzug matt', '13x18', 800, 2),
+ ('Foto 20×30', 'Abzug matt', '20x30', 1500, 3),
+ ('Digitale Datei', 'Hochauflösend, per Mail/Download', 'digital', 1200, 4);
+INSERT INTO settings (k, v) VALUES
+ ('studio_name', 'Fotostudio'),
+ ('gallery_intro', 'Willkommen in der Online-Galerie! Wähle deine Lieblingsfotos und das gewünschte Format. Bezahlt wird bar im Kindergarten bei der Ausgabe.'),
+ ('contact', ''),
+ ('privacy_text', 'Die Fotos sind nur mit dem persönlichen Zugangscode sichtbar. Bitte gib den Code nicht weiter.'),
+ ('watermark_text', 'MUSTER'),
+ ('mail_enabled', '0'),
+ ('admin_email', '');
+PRAGMA user_version = 1;
+SQL);
+    }
+    if ($v < 2) {
+        // Pakete: Eltern wählen bei der Erstbestellung ein Paket und dafür ihre Wunschfotos
+        $pdo->exec(<<<SQL
+CREATE TABLE packages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  description TEXT,
+  price_cents INTEGER NOT NULL,
+  n_photos INTEGER NOT NULL DEFAULT 1,
+  with_group INTEGER NOT NULL DEFAULT 1,
+  portrait_items TEXT,
+  group_items TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  sort INTEGER NOT NULL DEFAULT 0
+);
+ALTER TABLE order_items ADD COLUMN kind TEXT NOT NULL DEFAULT 'extra';
+ALTER TABLE order_items ADD COLUMN package_id INTEGER;
+INSERT INTO packages (name, description, price_cents, n_photos, with_group, portrait_items, group_items, sort) VALUES
+ ('Gruppenbild', 'Nur das Gruppenfoto als Abzug.', 1200, 0, 1, '', '1x 20x30', 1),
+ ('Standard-Paket', '1 Wunschfoto in mehreren Größen und das Gruppenfoto.', 2900, 1, 1, '1x 20x30, 2x 13x18, 4x 10x15', '1x 20x30', 2),
+ ('Premium-Paket', '3 Wunschfotos in mehreren Größen, dazu die digitalen Dateien und das Gruppenfoto.', 4900, 3, 1, '1x 20x30, 2x 13x18, 1x digital', '1x 20x30', 3);
+INSERT OR IGNORE INTO settings (k, v) VALUES ('require_package', '1');
+PRAGMA user_version = 2;
+SQL);
+    }
+    if ($v < 3) {
+        // Paketwahl wird je Kind dauerhaft gespeichert und ist verbindlich (kein Wechsel auf ein kleineres Paket)
+        $pdo->exec(<<<SQL
+ALTER TABLE children ADD COLUMN package_id INTEGER;
+ALTER TABLE children ADD COLUMN package_chosen_at TEXT;
+UPDATE children SET package_id = (
+    SELECT i.package_id FROM order_items i JOIN orders o ON o.id = i.order_id
+    WHERE o.child_id = children.id AND o.status <> 'storniert' AND i.kind = 'package' ORDER BY o.id LIMIT 1);
+PRAGMA user_version = 3;
+SQL);
+    }
+    if ($v < 4) {
+        // Online-Fragebogen vor dem Shooting: Anmeldung je Kindergarten, Elternkontakt und AGB-Zustimmung je Kind
+        $pdo->exec(<<<SQL
+ALTER TABLE kindergartens ADD COLUMN reg_code TEXT;
+ALTER TABLE kindergartens ADD COLUMN reg_open INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE kindergartens ADD COLUMN reg_deadline TEXT;
+ALTER TABLE children ADD COLUMN parent_name TEXT;
+ALTER TABLE children ADD COLUMN parent_email TEXT;
+ALTER TABLE children ADD COLUMN parent_phone TEXT;
+ALTER TABLE children ADD COLUMN registered_at TEXT;
+ALTER TABLE children ADD COLUMN terms_accepted_at TEXT;
+INSERT OR IGNORE INTO settings (k, v) VALUES
+ ('terms_text', 'Hier stehen deine AGB (unter Einstellungen anpassen): Preise, Zahlungsweise, Lieferung, Rückgabe.'),
+ ('consent_text', 'Ich bin erziehungsberechtigt und willige ein, dass mein Kind im Kindergarten fotografiert wird und die Fotos in einer passwortgeschützten Online-Galerie zur Bestellung bereitgestellt werden.');
+PRAGMA user_version = 4;
+SQL);
+    }
+    if ($v < 5) {
+        // Datei-Upgrade je Paket: alle fürs Paket gewählten Fotos zusätzlich als Datei
+        $pdo->exec(<<<SQL
+ALTER TABLE packages ADD COLUMN digital_price_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE packages ADD COLUMN digital_group INTEGER NOT NULL DEFAULT 0;
+PRAGMA user_version = 5;
+SQL);
+        if ((int)$pdo->query('SELECT COUNT(*) FROM admins')->fetchColumn() === 0) {
+            // Neuinstallation: Beispielwerte so setzen, dass Dateien nicht billiger sind als Abzüge
+            $pdo->exec(<<<SQL
+UPDATE packages SET digital_price_cents = 1900 WHERE name = 'Standard-Paket';
+UPDATE packages SET digital_price_cents = 3900, portrait_items = '1x 20x30, 2x 13x18',
+    description = '3 Wunschfotos in mehreren Größen und das Gruppenfoto.' WHERE name = 'Premium-Paket';
+UPDATE products SET name = 'Datei (ohne Abzug)', description = 'Hochauflösend, für den privaten Gebrauch', price_cents = 2500 WHERE lab_code = 'digital';
+INSERT INTO products (name, description, lab_code, price_cents, sort) VALUES
+ ('Foto 13×18 + Datei', 'Abzug matt und die Datei dazu', '13x18, digital', 2900, 5);
+SQL);
+        }
+    }
+    if ($v < 6) {
+        // Server-Version: Kunden mit Art, Pakete je Gruppe, Karten ohne Namen, Lieblingsfotos,
+        // Import am Server, Mail-Protokoll, Erinnerungen, Bearbeitung/Fertig/Labor, Download-Links
+        $pdo->beginTransaction();
+        $pdo->exec(<<<SQL
+ALTER TABLE kindergartens ADD COLUMN kind TEXT NOT NULL DEFAULT 'Kindergarten';
+ALTER TABLE kindergartens ADD COLUMN card_cfg TEXT;
+ALTER TABLE kindergartens ADD COLUMN closed_at TEXT;
+ALTER TABLE kindergartens ADD COLUMN edit_exported_at TEXT;
+ALTER TABLE kindergartens ADD COLUMN lab_built_at TEXT;
+ALTER TABLE packages ADD COLUMN group_id INTEGER REFERENCES groups_(id) ON DELETE CASCADE;
+ALTER TABLE children ADD COLUMN card_type TEXT NOT NULL DEFAULT 'named';
+ALTER TABLE children ADD COLUMN batch_id INTEGER;
+ALTER TABLE children ADD COLUMN claimed_at TEXT;
+ALTER TABLE photos ADD COLUMN taken_at TEXT;
+ALTER TABLE photos ADD COLUMN import_job INTEGER;
+ALTER TABLE photos ADD COLUMN final_file TEXT;
+ALTER TABLE photos ADD COLUMN final_src_mtime INTEGER;
+ALTER TABLE photos ADD COLUMN final_at TEXT;
+CREATE TABLE card_batches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kg_id INTEGER NOT NULL REFERENCES kindergartens(id) ON DELETE CASCADE,
+  group_id INTEGER REFERENCES groups_(id) ON DELETE SET NULL,
+  n INTEGER NOT NULL DEFAULT 0,
+  summary TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE favorites (
+  child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+  photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (child_id, photo_id)
+);
+CREATE TABLE import_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  folder TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'neu',
+  n_files INTEGER NOT NULL DEFAULT 0,
+  n_cards INTEGER NOT NULL DEFAULT 0,
+  n_assigned INTEGER NOT NULL DEFAULT 0,
+  n_warn INTEGER NOT NULL DEFAULT 0,
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE import_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE,
+  rel_path TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  mtime INTEGER NOT NULL,
+  seq INTEGER NOT NULL DEFAULT 0,
+  taken_at TEXT,
+  qr TEXT,
+  card_kind TEXT,
+  card_ref INTEGER,
+  target TEXT,
+  note TEXT,
+  photo_id INTEGER,
+  UNIQUE (rel_path, size, mtime)
+);
+CREATE INDEX import_files_job ON import_files(job_id, seq);
+CREATE TABLE mail_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  to_addr TEXT, subject TEXT, kind TEXT, ref TEXT,
+  ok INTEGER NOT NULL DEFAULT 0, error TEXT
+);
+CREATE TABLE reminders (
+  child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (child_id, kind)
+);
+CREATE TABLE deliveries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  sent_at TEXT,
+  expires_at TEXT,
+  downloads INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE worker_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  level TEXT NOT NULL DEFAULT 'info',
+  msg TEXT NOT NULL
+);
+UPDATE children SET card_type = 'anon' WHERE first_name = '' AND last_name = '';
+UPDATE children SET claimed_at = registered_at WHERE registered_at IS NOT NULL;
+INSERT OR IGNORE INTO settings (k, v) VALUES
+ ('import_auto_publish', '1'),
+ ('import_sort', 'exif'),
+ ('reminder_days', '7,1'),
+ ('auto_close', '1'),
+ ('auto_lab', '1'),
+ ('auto_deliver', '1'),
+ ('delivery_days', '60'),
+ ('notify_online', '1'),
+ ('overflow_codes', '13x18|digital|13x18, digital'),
+ ('mail_from_name', ''),
+ ('smtp_host', ''), ('smtp_port', '587'), ('smtp_secure', 'tls'), ('smtp_user', ''), ('smtp_pass', ''), ('smtp_from', '');
+SQL);
+        // Pakete je Gruppe: die bisherigen Pakete werden zur Vorlage und in jede Gruppe kopiert
+        $tpl = $pdo->query('SELECT * FROM packages WHERE group_id IS NULL ORDER BY sort, id')->fetchAll();
+        $ins = $pdo->prepare('INSERT INTO packages (name, description, price_cents, n_photos, with_group, portrait_items, group_items, active, sort, digital_price_cents, digital_group, group_id)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+        $remap = $pdo->prepare('UPDATE children SET package_id = ? WHERE group_id = ? AND package_id = ?');
+        foreach ($pdo->query('SELECT id FROM groups_')->fetchAll() as $g) {
+            foreach ($tpl as $t) {
+                $ins->execute([$t['name'], $t['description'], $t['price_cents'], $t['n_photos'], $t['with_group'], $t['portrait_items'],
+                    $t['group_items'], $t['active'], $t['sort'], $t['digital_price_cents'], $t['digital_group'], $g['id']]);
+                $remap->execute([(int)$pdo->lastInsertId(), $g['id'], $t['id']]);
+            }
+        }
+        $pdo->exec('PRAGMA user_version = 6');
+        $pdo->commit();
+    }
+}
+
+function q(string $sql, array $params = []): PDOStatement
+{
+    $st = db()->prepare($sql);
+    $st->execute($params);
+    return $st;
+}
+
+function row(string $sql, array $params = []): ?array
+{
+    $r = q($sql, $params)->fetch();
+    return $r === false ? null : $r;
+}
+
+function rows(string $sql, array $params = []): array
+{
+    return q($sql, $params)->fetchAll();
+}
+
+function val(string $sql, array $params = [])
+{
+    return q($sql, $params)->fetchColumn();
+}

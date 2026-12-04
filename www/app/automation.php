@@ -1,0 +1,752 @@
+<?php
+declare(strict_types=1);
+// Automatik: läuft im Hintergrunddienst (worker.php), einzelne Schritte auch per Knopf im Admin-Bereich.
+//
+// Ordner (Syncthing):
+//   Import/                 vom Mac: Capture-One-Export, je Shooting ein Unterordner (Server liest nur)
+//   Austausch/Bearbeitung/<Kunde>/   Liste der bestellten Fotos (Server schreibt)
+//   Austausch/Fertig/<Kunde>/        bearbeitete Fotos vom Mac, gleicher Dateiname wie beim Import
+//   Austausch/Labor/<Kunde>/<Format>/ Dateien fürs Labor (Server schreibt)
+
+const IMPORT_EXT = ['jpg', 'jpeg'];
+const STABLE_SECONDS = 90;   // so lange darf sich in einem Ordner nichts mehr ändern, bevor er verarbeitet wird
+
+function tool_path(string $name): ?string
+{
+    static $cache = [];
+    if (!array_key_exists($name, $cache)) {
+        $p = trim((string)@shell_exec('command -v ' . escapeshellarg($name) . ' 2>/dev/null'));
+        $cache[$name] = $p !== '' ? $p : null;
+    }
+    return $cache[$name];
+}
+
+function exchange_dir(string $sub, ?array $kg = null, bool $create = true): ?string
+{
+    if (SYNC_EXCHANGE === '' || !is_dir(SYNC_EXCHANGE)) {
+        return null;
+    }
+    $dir = SYNC_EXCHANGE . '/' . $sub . ($kg ? '/' . kg_folder($kg) : '');
+    if ($create && !is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
+    return $dir;
+}
+
+function is_temp_name(string $name): bool
+{
+    return $name === '' || $name[0] === '.' || $name[0] === '~' || str_contains($name, '.syncthing.') || str_ends_with($name, '.tmp');
+}
+
+/** Alle Dateien unterhalb $dir (rekursiv), versteckte und Syncthing-Ordner ausgelassen. */
+function list_files(string $dir): array
+{
+    $out = [];
+    if (!is_dir($dir)) {
+        return $out;
+    }
+    $it = new RecursiveIteratorIterator(
+        new RecursiveCallbackFilterIterator(
+            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+            fn($f) => !is_temp_name($f->getFilename()) && !in_array($f->getFilename(), ['.stfolder', '.stversions'], true)
+        ),
+        RecursiveIteratorIterator::LEAVES_ONLY
+    );
+    foreach ($it as $f) {
+        if ($f->isFile()) {
+            $out[] = $f->getPathname();
+        }
+    }
+    return $out;
+}
+
+/** Gibt es im Ordner noch Syncthing-Temporärdateien oder frische Änderungen? */
+function folder_busy(string $dir): bool
+{
+    if (!is_dir($dir)) {
+        return false;
+    }
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+    $limit = time() - STABLE_SECONDS;
+    foreach ($it as $f) {
+        $n = $f->getFilename();
+        if (str_contains($n, '.syncthing.') && str_ends_with($n, '.tmp')) {
+            return true;
+        }
+        if ($f->isFile() && $f->getMTime() > $limit && !str_starts_with($n, '.')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// ---- Bilder --------------------------------------------------------------------------
+
+/** Verkleinerte Vorschau (max. $max px, Metadaten entfernt). */
+function make_preview(string $src, string $dst, int $max = 2000, int $quality = 88): bool
+{
+    @mkdir(dirname($dst), 0775, true);
+    if ($vips = tool_path('vipsthumbnail')) {
+        $cmd = escapeshellarg($vips) . ' ' . escapeshellarg($src) . ' --size ' . $max . 'x' . $max . '\>'
+            . ' -o ' . escapeshellarg($dst . '[Q=' . $quality . ',strip,optimize_coding]') . ' 2>&1';
+        exec($cmd, $out, $rc);
+        if ($rc === 0 && is_file($dst)) {
+            return true;
+        }
+    }
+    $img = @imagecreatefromjpeg($src);
+    if (!$img) {
+        return false;
+    }
+    $w = imagesx($img);
+    $h = imagesy($img);
+    $s = min(1, $max / max($w, $h));
+    $dstImg = imagecreatetruecolor(max(1, (int)round($w * $s)), max(1, (int)round($h * $s)));
+    imagecopyresampled($dstImg, $img, 0, 0, 0, 0, imagesx($dstImg), imagesy($dstImg), $w, $h);
+    $ok = imagejpeg($dstImg, $dst, $quality);
+    imagedestroy($img);
+    imagedestroy($dstImg);
+    return $ok;
+}
+
+/** QR-Code in einem Foto suchen (zbar). Gibt den Text oder null zurück. */
+function qr_decode(string $path): ?string
+{
+    $zbar = tool_path('zbarimg');
+    if (!$zbar) {
+        return null;
+    }
+    $tmp = DATA_DIR . '/tmp/qr_' . getmypid() . '.jpg';
+    foreach ([1600, 900] as $size) {
+        if (!make_preview($path, $tmp, $size, 92)) {
+            return null;
+        }
+        $out = [];
+        exec(escapeshellarg($zbar) . ' -q --raw -Sdisable -Sqrcode.enable ' . escapeshellarg($tmp) . ' 2>/dev/null', $out, $rc);
+        @unlink($tmp);
+        if ($rc === 0 && isset($out[0]) && trim($out[0]) !== '') {
+            return trim($out[0]);
+        }
+        // Zweiter Versuch nur, wenn das Bild überhaupt nach einer Karte aussieht, wäre teurer zu prüfen –
+        // die kleinere Stufe hilft bei unscharfen oder sehr großen Karten.
+    }
+    return null;
+}
+
+/** Aufnahmezeit aus EXIF (für die Sortierung). */
+function exif_taken(string $path): ?string
+{
+    if (!function_exists('exif_read_data')) {
+        return null;
+    }
+    $e = @exif_read_data($path, 'EXIF', true);
+    $dt = $e['EXIF']['DateTimeOriginal'] ?? ($e['IFD0']['DateTime'] ?? null);
+    if (!$dt || !preg_match('/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/', $dt, $m)) {
+        return null;
+    }
+    $sub = preg_replace('/\D/', '', (string)($e['EXIF']['SubSecTimeOriginal'] ?? ''));
+    return "$m[1]-$m[2]-$m[3] $m[4]:$m[5]:$m[6]." . str_pad(substr($sub, 0, 3), 3, '0');
+}
+
+/** QR-Text auswerten: Kind-, Gruppen- oder Pause-Karte. */
+function parse_card(?string $text): array
+{
+    if ($text === null || $text === '') {
+        return ['kind' => null];
+    }
+    if (stripos($text, 'KITAFOTO:PAUSE') !== false) {
+        return ['kind' => 'pause'];
+    }
+    if (preg_match('/KITAFOTO:G:([A-Z2-9]{8})/i', $text, $m)) {
+        $g = row('SELECT * FROM groups_ WHERE code = ?', [strtoupper($m[1])]);
+        return $g ? ['kind' => 'group', 'ref' => (int)$g['id'], 'kg' => (int)$g['kg_id']] : ['kind' => 'unknown', 'note' => 'Unbekannte Gruppenkarte ' . $m[1]];
+    }
+    if (preg_match('/(?:[?&]c=|KITAFOTO:C:)([A-Z2-9]{8})/i', $text, $m)) {
+        $c = row('SELECT c.*, pk.n_photos FROM children c LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.code = ?', [strtoupper($m[1])]);
+        return $c ? ['kind' => 'child', 'ref' => (int)$c['id'], 'kg' => (int)$c['kg_id'], 'nosolo' => $c['n_photos'] !== null && (int)$c['n_photos'] === 0]
+            : ['kind' => 'unknown', 'note' => 'Unbekannter Code ' . strtoupper($m[1])];
+    }
+    return ['kind' => 'unknown', 'note' => 'Fremder QR-Code: ' . mb_substr($text, 0, 40)];
+}
+
+// ---- Import am Server ------------------------------------------------------------------
+
+/** Neue, fertig synchronisierte Ordner im Import finden und als Import-Auftrag anlegen. */
+function import_scan(): int
+{
+    if (SYNC_IMPORT === '' || !is_dir(SYNC_IMPORT)) {
+        return 0;
+    }
+    $byFolder = [];
+    foreach (list_files(SYNC_IMPORT) as $path) {
+        if (!in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), IMPORT_EXT, true)) {
+            continue;
+        }
+        $rel = ltrim(substr($path, strlen(SYNC_IMPORT)), '/');
+        $top = strpos($rel, '/') !== false ? strstr($rel, '/', true) : '';
+        $byFolder[$top][] = $rel;
+    }
+    $created = 0;
+    $known = db()->prepare('SELECT 1 FROM import_files WHERE rel_path = ? AND size = ? AND mtime = ?');
+    foreach ($byFolder as $top => $rels) {
+        if (folder_busy($top === '' ? SYNC_IMPORT : SYNC_IMPORT . '/' . $top)) {
+            continue;
+        }
+        $new = [];
+        foreach ($rels as $rel) {
+            $full = SYNC_IMPORT . '/' . $rel;
+            $size = (int)@filesize($full);
+            $mtime = (int)@filemtime($full);
+            if ($size <= 0) {
+                continue;
+            }
+            $known->execute([$rel, $size, $mtime]);
+            if (!$known->fetchColumn()) {
+                $new[] = [$rel, $size, $mtime];
+            }
+        }
+        if (!$new) {
+            continue;
+        }
+        db()->beginTransaction();
+        q('INSERT INTO import_jobs (folder, status, n_files) VALUES (?, ?, ?)', [$top === '' ? '(Hauptordner)' : $top, 'neu', count($new)]);
+        $jid = (int)db()->lastInsertId();
+        foreach ($new as [$rel, $size, $mtime]) {
+            q('INSERT OR IGNORE INTO import_files (job_id, rel_path, size, mtime) VALUES (?, ?, ?, ?)', [$jid, $rel, $size, $mtime]);
+        }
+        db()->commit();
+        worker_log("Import: Ordner „" . ($top ?: 'Hauptordner') . "“ mit " . count($new) . ' neuen Bildern gefunden (Auftrag ' . $jid . ')');
+        $created++;
+    }
+    return $created;
+}
+
+/** Karten erkennen und Bilder zuordnen. */
+function import_analyze(int $jobId): void
+{
+    q("UPDATE import_jobs SET status = 'analyse', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [$jobId]);
+    $files = rows('SELECT * FROM import_files WHERE job_id = ?', [$jobId]);
+    $t0 = time();
+    foreach ($files as &$f) {
+        $full = SYNC_IMPORT . '/' . $f['rel_path'];
+        if (!is_file($full)) {
+            $f['missing'] = true;
+            continue;
+        }
+        $f['taken_at'] = exif_taken($full);
+        $f['qr'] = qr_decode($full);
+        q('UPDATE import_files SET taken_at = ?, qr = ? WHERE id = ?', [$f['taken_at'], $f['qr'], $f['id']]);
+        if (time() - $t0 > 5) { // Lebenszeichen für die Admin-Ansicht
+            q('UPDATE import_jobs SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [$jobId]);
+            set_setting('worker_heartbeat', (string)time());
+            $t0 = time();
+        }
+    }
+    unset($f);
+    $files = array_values(array_filter($files, fn($f) => empty($f['missing'])));
+    $byExif = setting('import_sort', 'exif') === 'exif';
+    usort($files, function ($a, $b) use ($byExif) {
+        if ($byExif && $a['taken_at'] && $b['taken_at'] && $a['taken_at'] !== $b['taken_at']) {
+            return strcmp($a['taken_at'], $b['taken_at']);
+        }
+        return strnatcasecmp($a['rel_path'], $b['rel_path']);
+    });
+
+    $current = null;      // 'child:ID' / 'group:ID' / '' (Pause) / null (vor der ersten Karte)
+    $currentNote = '';
+    $nCards = $nAssigned = 0;
+    db()->beginTransaction();
+    foreach ($files as $seq => $f) {
+        $card = parse_card($f['qr']);
+        $target = '';
+        $note = null;
+        if ($card['kind'] !== null) {
+            $nCards++;
+            $currentNote = '';
+            if ($card['kind'] === 'child') {
+                $current = 'child:' . $card['ref'];
+                $currentNote = $card['nosolo'] ? 'Paket „nur Gruppenbild“, trotzdem einzeln fotografiert' : '';
+            } elseif ($card['kind'] === 'group') {
+                $current = 'group:' . $card['ref'];
+            } else { // Pause oder unbekannte Karte: folgende Bilder nicht zuordnen
+                $current = '';
+                if ($card['kind'] === 'unknown') {
+                    $note = $card['note'];
+                }
+            }
+        } elseif ($current === null) {
+            $note = 'vor der ersten Karte';
+        } else {
+            $target = $current;
+            if ($target !== '') {
+                $nAssigned++;
+                $note = $currentNote ?: null;
+            }
+        }
+        q('UPDATE import_files SET seq = ?, card_kind = ?, card_ref = ?, target = ?, note = ? WHERE id = ?',
+            [$seq, $card['kind'], $card['ref'] ?? null, $target, $note, $f['id']]);
+    }
+    // Hinweise zählen; Bilder vor der ersten Karte sind normal (Testbilder) – nur melden, wenn es viele sind
+    $nWarn = (int)val("SELECT COUNT(*) FROM import_files WHERE job_id = ? AND note IS NOT NULL AND note <> 'vor der ersten Karte'", [$jobId]);
+    if ((int)val("SELECT COUNT(*) FROM import_files WHERE job_id = ? AND note = 'vor der ersten Karte'", [$jobId]) > 5) {
+        $nWarn++;
+    }
+    $auto = setting('import_auto_publish', '1') === '1' && $nWarn === 0 && $nCards > 0;
+    q('UPDATE import_jobs SET status = ?, n_files = ?, n_cards = ?, n_assigned = ?, n_warn = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [$auto ? 'freigegeben' : 'pruefen', count($files), $nCards, $nAssigned, $nWarn, $jobId]);
+    db()->commit();
+    worker_log("Import $jobId: " . count($files) . " Bilder, $nCards Karten, $nAssigned zugeordnet" . ($nWarn ? ", $nWarn Hinweise – bitte prüfen" : '') . ($auto ? ' – wird automatisch übernommen' : ''));
+    if (!$nCards) {
+        q('UPDATE import_jobs SET note = ? WHERE id = ?', ['Keine QR-Karte erkannt. Ist der Ordner richtig exportiert?', $jobId]);
+    }
+}
+
+/** Zugeordnete Bilder eines Auftrags in die Galerien übernehmen. */
+function import_publish(int $jobId): int
+{
+    q("UPDATE import_jobs SET status = 'uebernahme', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [$jobId]);
+    $files = rows("SELECT * FROM import_files WHERE job_id = ? AND target LIKE '%:%' AND photo_id IS NULL ORDER BY seq", [$jobId]);
+    $n = 0;
+    foreach ($files as $f) {
+        [$type, $tid] = explode(':', $f['target']);
+        $tid = (int)$tid;
+        if ($type === 'child') {
+            $ref = row('SELECT kg_id FROM children WHERE id = ?', [$tid]);
+            $childId = $tid;
+            $groupId = null;
+        } else {
+            $ref = row('SELECT kg_id FROM groups_ WHERE id = ?', [$tid]);
+            $childId = null;
+            $groupId = $tid;
+        }
+        if (!$ref) {
+            continue;
+        }
+        $kgId = (int)$ref['kg_id'];
+        $orig = basename($f['rel_path']);
+        $dup = val('SELECT id FROM photos WHERE kg_id = ? AND orig_name = ? AND IFNULL(child_id,0) = ? AND IFNULL(group_id,0) = ?',
+            [$kgId, $orig, $childId ?? 0, $groupId ?? 0]);
+        if ($dup) {
+            q('UPDATE import_files SET photo_id = ? WHERE id = ?', [$dup, $f['id']]);
+            continue;
+        }
+        $file = $kgId . '/' . bin2hex(random_bytes(10)) . '.jpg';
+        if (!make_preview(SYNC_IMPORT . '/' . $f['rel_path'], DATA_DIR . '/photos/' . $file)) {
+            q('UPDATE import_files SET note = ? WHERE id = ?', ['Konnte nicht gelesen werden', $f['id']]);
+            continue;
+        }
+        $info = @getimagesize(DATA_DIR . '/photos/' . $file) ?: [null, null];
+        q('INSERT INTO photos (kg_id, child_id, group_id, orig_name, file, width, height, sort, taken_at, import_job) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            [$kgId, $childId, $groupId, $orig, $file, $info[0], $info[1], (int)$f['seq'], $f['taken_at'], $jobId]);
+        q('UPDATE import_files SET photo_id = ? WHERE id = ?', [(int)db()->lastInsertId(), $f['id']]);
+        $n++;
+        if ($n % 25 === 0) {
+            q('UPDATE import_jobs SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [$jobId]);
+            set_setting('worker_heartbeat', (string)time());
+        }
+    }
+    q("UPDATE import_jobs SET status = 'fertig', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [$jobId]);
+    worker_log("Import $jobId: $n Fotos in die Galerien übernommen");
+    return $n;
+}
+
+/** Kunden, die von einem Import-Auftrag betroffen sind. */
+function import_job_customers(int $jobId): array
+{
+    return rows("SELECT DISTINCT k.id, k.name FROM import_files f
+        LEFT JOIN children c ON f.target = 'child:' || c.id
+        LEFT JOIN groups_ g ON f.target = 'group:' || g.id
+        JOIN kindergartens k ON k.id = COALESCE(c.kg_id, g.kg_id)
+        WHERE f.job_id = ? ORDER BY k.name", [$jobId]);
+}
+
+// ---- Mails an Eltern ------------------------------------------------------------------
+
+function child_mail_vars(array $c, array $kg): array
+{
+    $pkg = !empty($c['package_id']) ? row('SELECT name FROM packages WHERE id = ?', [$c['package_id']]) : null;
+    return [
+        'eltern' => trim((string)($c['parent_name'] ?? '')) ?: 'liebe Eltern',
+        'kind' => trim($c['first_name'] . ' ' . $c['last_name']) ?: 'deinem Kind',
+        'kunde' => $kg['name'],
+        'link' => base_url() . '/?c=' . $c['code'],
+        'frist' => $kg['order_deadline'] ? date_de($kg['order_deadline']) : 'bald',
+        'paket' => $pkg ? $pkg['name'] : 'Paket',
+    ];
+}
+
+/** „Fotos sind online“ an Eltern, die sich vor dem Fototag mit E-Mail eingetragen haben. */
+function notify_online(): int
+{
+    if (setting('notify_online', '1') !== '1') {
+        return 0;
+    }
+    $list = rows("SELECT c.*, MIN(p.created_at) AS first_photo FROM children c
+        JOIN kindergartens k ON k.id = c.kg_id
+        LEFT JOIN packages pk ON pk.id = c.package_id
+        JOIN photos p ON p.hidden = 0 AND (p.child_id = c.id OR (p.group_id = c.group_id AND pk.n_photos = 0))
+        WHERE k.active = 1 AND IFNULL(c.parent_email, '') <> ''
+          AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.child_id = c.id AND r.kind = 'online')
+          AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert')
+        GROUP BY c.id HAVING c.claimed_at IS NULL OR c.claimed_at < MIN(p.created_at) OR c.registered_at IS NOT NULL");
+    $n = 0;
+    foreach ($list as $c) {
+        $kg = row('SELECT * FROM kindergartens WHERE id = ?', [$c['kg_id']]);
+        if (!$kg || !ordering_open($kg) || !gallery_open($kg)) {
+            continue;
+        }
+        // erst ein paar Minuten nach dem letzten Import senden, damit alle Fotos da sind
+        if (strtotime($c['first_photo'] . ' UTC') > time() - 600) {
+            continue;
+        }
+        q('INSERT OR IGNORE INTO reminders (child_id, kind) VALUES (?, ?)', [$c['id'], 'online']);
+        if (send_template('online', $c['parent_email'], child_mail_vars($c, $kg), 'child:' . $c['id'])) {
+            $n++;
+        }
+    }
+    if ($n) {
+        worker_log("$n Eltern informiert: Fotos sind online");
+    }
+    return $n;
+}
+
+/** Erinnerungen vor dem Bestellschluss an Eltern, die noch nicht bestellt haben. */
+function reminders_run(bool $ignoreHour = false): int
+{
+    $days = array_values(array_filter(array_map('intval', explode(',', setting('reminder_days', '7,1'))), fn($d) => $d > 0));
+    if (!$days || (!$ignoreHour && ((int)date('G') < 9 || (int)date('G') >= 20))) {
+        return 0;
+    }
+    $n = 0;
+    $today = new DateTimeImmutable('today');
+    foreach (rows("SELECT * FROM kindergartens WHERE active = 1 AND order_deadline IS NOT NULL AND order_deadline <> ''") as $kg) {
+        if (!ordering_open($kg)) {
+            continue;
+        }
+        $left = (int)$today->diff(new DateTimeImmutable($kg['order_deadline']))->format('%r%a');
+        if (!in_array($left, $days, true)) {
+            continue;
+        }
+        $kind = 'r' . $left;
+        $list = rows("SELECT c.* FROM children c LEFT JOIN packages pk ON pk.id = c.package_id
+            WHERE c.kg_id = ? AND IFNULL(c.parent_email, '') <> ''
+              AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert')
+              AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.child_id = c.id AND r.kind = ?)
+              AND EXISTS (SELECT 1 FROM photos p WHERE p.hidden = 0 AND (p.child_id = c.id OR (p.group_id = c.group_id AND pk.n_photos = 0)))",
+            [$kg['id'], $kind]);
+        foreach ($list as $c) {
+            $fav = count(favorites_of((int)$c['id']));
+            $vars = child_mail_vars($c, $kg) + [
+                'tage' => $left === 1 ? '1 Tag' : $left . ' Tage',
+                'favoriten' => $fav ? ' Du hast schon ' . ($fav === 1 ? 'ein Lieblingsfoto' : $fav . ' Lieblingsfotos') . ' markiert, aber noch nicht bestellt.' : '',
+            ];
+            q('INSERT OR IGNORE INTO reminders (child_id, kind) VALUES (?, ?)', [$c['id'], $kind]);
+            if (send_template('reminder', $c['parent_email'], $vars, 'child:' . $c['id'])) {
+                $n++;
+            }
+        }
+    }
+    if ($n) {
+        worker_log("$n Erinnerungen vor Bestellschluss verschickt");
+    }
+    return $n;
+}
+
+// ---- Nach dem Bestellschluss --------------------------------------------------------------
+
+/** Liste der bestellten Fotos in den Austausch-Ordner schreiben (für den Mac). */
+function export_edit(array $kg): array
+{
+    $dir = exchange_dir('Bearbeitung', $kg);
+    $fertig = exchange_dir('Fertig', $kg);
+    if (!$dir || !$fertig) {
+        return ['ok' => false, 'msg' => 'Austausch-Ordner ist nicht eingerichtet'];
+    }
+    $list = ordered_photos((int)$kg['id']);
+    $clean = fn($s) => trim(str_replace([';', "\n", "\r", '"'], [',', ' ', ' ', ''], (string)$s));
+    $csv = "\xEF\xBB\xBFGruppe;Kind;Code;Art;Datei;Verwendung;Bestellungen\n";
+    foreach ($list as $r) {
+        $csv .= implode(';', array_map($clean, [$r['group'], $r['child'], $r['code'], $r['is_group'] ? 'Gruppenfoto' : 'Portrait',
+            $r['file'], implode(' | ', $r['uses']), implode(' ', $r['orders'])])) . "\n";
+    }
+    file_put_contents($dir . '/bearbeitung.csv', $csv);
+    file_put_contents($dir . '/dateinamen.txt', implode("\n", array_values(array_unique(array_column($list, 'file')))) . "\n");
+    file_put_contents($dir . '/LIESMICH.txt', "Bestellte Fotos: " . count($list) . " (Stand " . date('d.m.Y H:i') . ")\n\n" .
+        "1. Am Mac „KitaFoto Bearbeitung holen“ starten: holt die Originale (RAW) dieser Fotos in einen lokalen Ordner.\n" .
+        "2. Bearbeiten und als JPG mit unverändertem Dateinamen exportieren nach:\n   Austausch/Fertig/" . kg_folder($kg) . "/\n" .
+        "3. Der Server erkennt die fertigen Dateien, legt den Labor-Ordner an und verschickt die Download-Links.\n");
+    if (!is_file($fertig . '/LIESMICH.txt')) {
+        file_put_contents($fertig . '/LIESMICH.txt', "Hier die fertig bearbeiteten Fotos von „{$kg['name']}“ ablegen (JPG, Dateiname wie beim Import, Unterordner sind erlaubt).\n");
+    }
+    q('UPDATE kindergartens SET edit_exported_at = CURRENT_TIMESTAMP WHERE id = ?', [$kg['id']]);
+    worker_log("Bearbeitungsliste für „{$kg['name']}“ geschrieben (" . count($list) . ' Fotos)');
+    return ['ok' => true, 'n' => count($list), 'msg' => count($list) . ' bestellte Fotos in Austausch/Bearbeitung/' . kg_folder($kg) . ' geschrieben'];
+}
+
+/** Kunden, deren Bestellschluss vorbei ist, abschließen. */
+function close_due(): int
+{
+    $n = 0;
+    foreach (rows("SELECT * FROM kindergartens WHERE closed_at IS NULL AND order_deadline IS NOT NULL AND order_deadline <> ''") as $kg) {
+        if (time() <= strtotime($kg['order_deadline'] . ' 23:59:59')) {
+            continue;
+        }
+        q('UPDATE kindergartens SET closed_at = CURRENT_TIMESTAMP WHERE id = ?', [$kg['id']]);
+        $msg = "Bestellschluss „{$kg['name']}“ erreicht";
+        if (setting('auto_close', '1') === '1') {
+            $r = export_edit($kg);
+            $msg .= ' – ' . $r['msg'];
+        }
+        worker_log($msg);
+        $orders = (int)val("SELECT COUNT(*) FROM orders WHERE kg_id = ? AND status <> 'storniert'", [$kg['id']]);
+        $sum = (int)val("SELECT IFNULL(SUM(total_cents),0) FROM orders WHERE kg_id = ? AND status <> 'storniert'", [$kg['id']]);
+        if (setting('admin_email') !== '') {
+            send_mail(setting('admin_email'), 'Bestellschluss: ' . $kg['name'],
+                "$msg.\n\n$orders Bestellungen, " . money($sum) . " Umsatz.\n\nAdmin: " . base_url() . '/admin.php?a=kg&tab=orders&id=' . $kg['id'] . "\n", 'admin', 'kg:' . $kg['id']);
+        }
+        $n++;
+    }
+    return $n;
+}
+
+/** Bestellte Fotos eines Kunden, die als fertige Datei vorliegen bzw. noch fehlen. */
+function finals_status(int $kgId): array
+{
+    $ids = array_values(array_filter(array_map(fn($r) => (int)$r['photo_id'], ordered_photos($kgId))));
+    if (!$ids) {
+        return ['ordered' => 0, 'done' => 0, 'missing' => []];
+    }
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $rows = rows("SELECT id, orig_name, final_file FROM photos WHERE id IN ($ph)", $ids);
+    $missing = array_values(array_map(fn($r) => $r['orig_name'], array_filter($rows, fn($r) => empty($r['final_file']))));
+    return ['ordered' => count($rows), 'done' => count($rows) - count($missing), 'missing' => $missing];
+}
+
+/** Fertig bearbeitete Fotos aus Austausch/Fertig übernehmen. Gibt die betroffenen Kunden zurück. */
+function finals_scan(?int $onlyKg = null): array
+{
+    $root = exchange_dir('Fertig', null, false);
+    if (!$root || !is_dir($root)) {
+        return [];
+    }
+    $changed = [];
+    foreach (glob($root . '/*_k*', GLOB_ONLYDIR) ?: [] as $dir) {
+        if (!preg_match('/_k(\d+)$/', $dir, $m)) {
+            continue;
+        }
+        $kgId = (int)$m[1];
+        if ($onlyKg && $kgId !== $onlyKg) {
+            continue;
+        }
+        $kg = row('SELECT * FROM kindergartens WHERE id = ?', [$kgId]);
+        if (!$kg) {
+            continue;
+        }
+        $byBase = [];
+        foreach (rows('SELECT id, orig_name, final_src_mtime FROM photos WHERE kg_id = ?', [$kgId]) as $p) {
+            $byBase[mb_strtolower(pathinfo($p['orig_name'], PATHINFO_FILENAME))][] = $p;
+        }
+        $limit = time() - 60;
+        $n = 0;
+        $unknown = 0;
+        foreach (list_files($dir) as $path) {
+            if (!in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), IMPORT_EXT, true)) {
+                continue;
+            }
+            $mt = (int)filemtime($path);
+            if ($mt > $limit) {
+                continue; // wird gerade noch synchronisiert
+            }
+            $base = mb_strtolower(pathinfo($path, PATHINFO_FILENAME));
+            if (!isset($byBase[$base])) {
+                $unknown++;
+                continue;
+            }
+            foreach ($byBase[$base] as $p) {
+                if ((int)$p['final_src_mtime'] === $mt) {
+                    continue;
+                }
+                $dest = $kgId . '/' . $p['id'] . '.jpg';
+                @mkdir(DATA_DIR . '/finals/' . $kgId, 0775, true);
+                if (@copy($path, DATA_DIR . '/finals/' . $dest)) {
+                    q('UPDATE photos SET final_file = ?, final_src_mtime = ?, final_at = CURRENT_TIMESTAMP WHERE id = ?', [$dest, $mt, $p['id']]);
+                    $n++;
+                }
+            }
+        }
+        if ($n) {
+            worker_log("Fertig: $n bearbeitete Fotos für „{$kg['name']}“ übernommen" . ($unknown ? ", $unknown Dateien ohne passendes Foto" : ''));
+            $changed[$kgId] = $kg;
+        }
+    }
+    foreach ($changed as $kg) {
+        $st = finals_status((int)$kg['id']);
+        if (setting('auto_lab', '1') === '1' && $st['ordered'] > 0 && !$st['missing']) {
+            build_lab($kg);
+        }
+        if (setting('auto_deliver', '1') === '1') {
+            deliveries_run($kg);
+        }
+    }
+    return $changed;
+}
+
+/** Labor-Ordner: je Format ein Unterordner, Dateiname Bestellnr_MengeX_Datei.jpg, dazu labor.csv. */
+function build_lab(array $kg): array
+{
+    $dir = exchange_dir('Labor', $kg);
+    if (!$dir) {
+        return ['ok' => false, 'msg' => 'Austausch-Ordner ist nicht eingerichtet'];
+    }
+    foreach (list_files($dir) as $old) { // vorherigen Stand ersetzen
+        @unlink($old);
+    }
+    foreach (glob($dir . '/*', GLOB_ONLYDIR) ?: [] as $sub) {
+        @rmdir($sub);
+    }
+    $rows = lab_rows((int)$kg['id'], ['offen', 'bezahlt', 'in_produktion']);
+    $finals = [];
+    foreach (rows('SELECT id, final_file FROM photos WHERE kg_id = ? AND final_file IS NOT NULL', [$kg['id']]) as $p) {
+        $finals[(int)$p['id']] = DATA_DIR . '/finals/' . $p['final_file'];
+    }
+    $csv = "\xEF\xBB\xBFFormat;Menge;Datei;Bestellnr;Gruppe;Kind\n";
+    $files = 0;
+    $prints = [];
+    $missing = [];
+    foreach ($rows as $r) {
+        if (is_digital_code($r['code'])) {
+            continue; // Dateien gehen per Download-Link an die Eltern
+        }
+        $src = $finals[(int)$r['photo_id']] ?? null;
+        $name = $r['order_no'] . '_' . $r['n'] . 'x_' . pathinfo((string)$r['photo_orig_name'], PATHINFO_FILENAME) . '.jpg';
+        $sub = $dir . '/' . slug($r['code'], 30);
+        if (!$src || !is_file($src)) {
+            $missing[] = $r['photo_orig_name'];
+            continue;
+        }
+        @mkdir($sub, 0775, true);
+        copy($src, $sub . '/' . $name);
+        $files++;
+        $prints[$r['code']] = ($prints[$r['code']] ?? 0) + (int)$r['n'];
+        $csv .= implode(';', [$r['code'], $r['n'], slug($r['code'], 30) . '/' . $name, $r['order_no'], $r['group_name'],
+            trim($r['first_name'] . ' ' . $r['last_name'])]) . "\n";
+    }
+    file_put_contents($dir . '/labor.csv', $csv);
+    $sum = [];
+    ksort($prints);
+    foreach ($prints as $code => $n) {
+        $sum[] = "$n × $code";
+    }
+    file_put_contents($dir . '/LIESMICH.txt', "Labor-Auftrag „{$kg['name']}“ – Stand " . date('d.m.Y H:i') . "\n\n" . implode("\n", $sum) .
+        "\n\nDateiname: Bestellnummer_MengeX_Datei.jpg – je Format ein Unterordner.\n" .
+        ($missing ? "\nACHTUNG, noch nicht fertig bearbeitet:\n" . implode("\n", array_unique($missing)) . "\n" : ''));
+    q('UPDATE kindergartens SET lab_built_at = CURRENT_TIMESTAMP WHERE id = ?', [$kg['id']]);
+    worker_log("Labor-Ordner „{$kg['name']}“: $files Dateien" . ($missing ? ', ' . count(array_unique($missing)) . ' Fotos fehlen noch' : ''));
+    return ['ok' => true, 'files' => $files, 'missing' => array_values(array_unique($missing)),
+        'msg' => "$files Dateien in Austausch/Labor/" . kg_folder($kg) . ($missing ? ' – ' . count(array_unique($missing)) . ' Fotos noch nicht fertig' : '')];
+}
+
+/** Fotos einer Bestellung, die als Datei bestellt wurden. */
+function order_digital_photos(int $orderId): array
+{
+    $ids = [];
+    foreach (rows('SELECT photo_id, lab_code FROM order_items WHERE order_id = ? AND photo_id IS NOT NULL', [$orderId]) as $i) {
+        foreach (parse_pkg_items($i['lab_code']) as [$q, $code]) {
+            if (is_digital_code($code)) {
+                $ids[(int)$i['photo_id']] = true;
+            }
+        }
+    }
+    return array_keys($ids);
+}
+
+function delivery_for(int $orderId): ?array
+{
+    return row('SELECT * FROM deliveries WHERE order_id = ?', [$orderId]);
+}
+
+/** Download-Links anlegen (sobald alle bestellten Dateien fertig sind) und per Mail verschicken. */
+function deliveries_run(?array $kg = null, bool $send = true): array
+{
+    $orders = $kg ? rows("SELECT * FROM orders WHERE kg_id = ? AND status <> 'storniert'", [$kg['id']])
+        : rows("SELECT o.* FROM orders o JOIN kindergartens k ON k.id = o.kg_id WHERE o.status <> 'storniert' AND k.closed_at IS NOT NULL");
+    $created = $sent = $waiting = 0;
+    $days = max(1, (int)setting('delivery_days', '60'));
+    foreach ($orders as $o) {
+        $ids = order_digital_photos((int)$o['id']);
+        if (!$ids) {
+            continue;
+        }
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $ready = (int)val("SELECT COUNT(*) FROM photos WHERE id IN ($ph) AND final_file IS NOT NULL", $ids);
+        if ($ready < count($ids)) {
+            $waiting++;
+            continue;
+        }
+        $d = delivery_for((int)$o['id']);
+        if (!$d) {
+            q('INSERT INTO deliveries (order_id, token, expires_at) VALUES (?, ?, ?)',
+                [$o['id'], bin2hex(random_bytes(16)), date('Y-m-d', strtotime("+$days days"))]);
+            $d = delivery_for((int)$o['id']);
+            $created++;
+        }
+        if ($send && !$d['sent_at'] && filter_var((string)$o['email'], FILTER_VALIDATE_EMAIL)) {
+            $c = row('SELECT * FROM children WHERE id = ?', [$o['child_id']]) ?: ['first_name' => '', 'last_name' => '', 'code' => '', 'parent_name' => ''];
+            $k = $kg ?: row('SELECT * FROM kindergartens WHERE id = ?', [$o['kg_id']]);
+            $vars = ['eltern' => $o['parent_name'], 'kind' => trim($c['first_name'] . ' ' . $c['last_name']) ?: 'deinem Kind',
+                'kunde' => $k['name'] ?? '', 'link' => base_url() . '/?d=' . $d['token'], 'bis' => date_de($d['expires_at'])];
+            if (send_template('delivery', $o['email'], $vars, 'order:' . $o['id'])) {
+                q('UPDATE deliveries SET sent_at = CURRENT_TIMESTAMP WHERE id = ?', [$d['id']]);
+                $sent++;
+            }
+        }
+    }
+    if ($created || $sent) {
+        worker_log("Download-Links: $created neu, $sent per Mail verschickt" . ($waiting ? ", $waiting Bestellungen warten noch auf Dateien" : ''));
+    }
+    return ['created' => $created, 'sent' => $sent, 'waiting' => $waiting];
+}
+
+// ---- Hintergrunddienst -----------------------------------------------------------------
+
+/** Ein Durchlauf des Hintergrunddienstes. $force: alle Aufgaben sofort. */
+function worker_tick(bool $force = false): void
+{
+    static $last = [];
+    settings_reload();
+    set_setting('worker_heartbeat', (string)time());
+    $due = function (string $k, int $sec) use (&$last, $force): bool {
+        if ($force || time() - ($last[$k] ?? 0) >= $sec) {
+            $last[$k] = time();
+            return true;
+        }
+        return false;
+    };
+    import_scan();
+    foreach (rows("SELECT id FROM import_jobs WHERE status = 'neu' ORDER BY id") as $j) {
+        import_analyze((int)$j['id']);
+    }
+    foreach (rows("SELECT id FROM import_jobs WHERE status = 'freigegeben' ORDER BY id") as $j) {
+        import_publish((int)$j['id']);
+    }
+    if ($due('finals', 120)) {
+        finals_scan();
+    }
+    if ($due('mails', 600)) {
+        close_due();
+        notify_online();
+        reminders_run();
+        if (setting('auto_deliver', '1') === '1') {
+            deliveries_run();
+        }
+    }
+    if ($due('cleanup', 86400)) {
+        q("DELETE FROM worker_log WHERE ts < datetime('now', '-30 days')");
+        q("DELETE FROM mail_log WHERE created_at < datetime('now', '-365 days')");
+        foreach (glob(DATA_DIR . '/tmp/*') ?: [] as $f) {
+            if (filemtime($f) < time() - 86400) {
+                @unlink($f);
+            }
+        }
+    }
+}

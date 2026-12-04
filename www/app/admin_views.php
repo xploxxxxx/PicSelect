@@ -1,0 +1,1689 @@
+<?php
+declare(strict_types=1);
+
+function admin_head(string $title, string $nav = ''): void
+{
+    $studio = setting('studio_name', 'KitaFoto');
+    ?><!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title><?= h($title) ?> · Admin</title>
+<link rel="stylesheet" href="assets/style.css?v=6">
+</head><body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="admin.php"><?= h($studio) ?> · Admin</a>
+  <?php if (is_admin()): ?>
+  <nav>
+    <a href="admin.php" class="<?= $nav === 'dash' ? 'on' : '' ?>">Kunden</a>
+    <a href="admin.php?a=imports" class="<?= $nav === 'imports' ? 'on' : '' ?>">Import<?php $nImp = (int)val("SELECT COUNT(*) FROM import_jobs WHERE status = 'pruefen'"); echo $nImp ? ' <span class="badge offen">' . $nImp . '</span>' : ''; ?></a>
+    <a href="admin.php?a=auto" class="<?= $nav === 'auto' ? 'on' : '' ?>">Automatik<?= worker_alive() ? '' : ' <span class="badge storniert" title="Hintergrunddienst läuft nicht">!</span>' ?></a>
+    <a href="admin.php?a=products" class="<?= $nav === 'products' ? 'on' : '' ?>">Vorlagen &amp; Produkte</a>
+    <a href="admin.php?a=settings" class="<?= $nav === 'settings' ? 'on' : '' ?>">Einstellungen</a>
+    <a href="index.php" target="_blank">Eltern-Ansicht ↗</a>
+  </nav>
+  <a href="admin.php?a=logout" class="small">Abmelden</a>
+  <?php endif; ?>
+</div></header>
+<main><div class="wrap">
+<?= render_flash() ?>
+<?php
+}
+
+function admin_foot(): void
+{
+    echo '</div></main></body></html>';
+}
+
+function view_setup(): void
+{
+    $guess = base_url();
+    admin_head('Einrichtung');
+    ?>
+    <div class="card" style="max-width:560px;margin:30px auto">
+      <h1>Willkommen bei KitaFoto</h1>
+      <p class="muted">Einmalige Einrichtung: Lege deinen Admin-Zugang an.</p>
+      <form method="post">
+        <?= csrf_field() ?>
+        <label>Studio-Name (erscheint in der Galerie und auf den Karten)</label>
+        <input type="text" name="studio_name" required>
+        <label>Adresse der Galerie (wird in die QR-Codes gedruckt)</label>
+        <input type="text" name="base_url" value="<?= h($guess) ?>">
+        <p class="small muted">Z. B. https://galerie.lotharprokop.com – muss stimmen, bevor du Karten druckst.</p>
+        <label>Admin-Benutzername</label>
+        <input type="text" name="username" required autocomplete="username">
+        <label>Passwort (mind. 8 Zeichen)</label>
+        <input type="password" name="password" required minlength="8" autocomplete="new-password">
+        <div class="actions"><button class="btn">Einrichten</button></div>
+      </form>
+    </div>
+    <?php
+    admin_foot();
+}
+
+function view_login(): void
+{
+    admin_head('Login');
+    ?>
+    <div class="card" style="max-width:420px;margin:40px auto">
+      <h1>Anmelden</h1>
+      <form method="post" action="admin.php?a=login">
+        <?= csrf_field() ?>
+        <label>Benutzername</label><input type="text" name="username" autocomplete="username" required autofocus>
+        <label>Passwort</label><input type="password" name="password" autocomplete="current-password" required>
+        <div class="actions"><button class="btn">Anmelden</button></div>
+      </form>
+    </div>
+    <?php
+    admin_foot();
+}
+
+function worker_alive(): bool
+{
+    return time() - (int)setting('worker_heartbeat', '0') < 180;
+}
+
+function view_dashboard(): void
+{
+    $kgs = rows("SELECT k.*,
+        (SELECT COUNT(*) FROM groups_ g WHERE g.kg_id = k.id) AS n_groups,
+        (SELECT COUNT(*) FROM children c WHERE c.kg_id = k.id) AS n_children,
+        (SELECT COUNT(*) FROM orders o WHERE o.kg_id = k.id AND o.status <> 'storniert') AS n_orders,
+        (SELECT IFNULL(SUM(total_cents),0) FROM orders o WHERE o.kg_id = k.id AND o.status <> 'storniert') AS revenue,
+        (SELECT IFNULL(SUM(total_cents),0) FROM orders o WHERE o.kg_id = k.id AND o.status = 'offen') AS open_cents
+        FROM kindergartens k ORDER BY COALESCE(k.shoot_date, k.created_at) DESC");
+    admin_head('Kunden', 'dash');
+    ?>
+    <h1>Kunden</h1>
+    <p class="muted">Ein Kunde ist ein Auftrag: ein Kindergarten, eine Schule, ein Verein. Darunter liegen seine Gruppen, in jeder Gruppe die Pakete und die QR-Karten.</p>
+    <?php if (!worker_alive()): ?><div class="flash flash-warn">Der Hintergrunddienst meldet sich nicht. Import, Erinnerungen und Download-Links laufen erst, wenn er läuft. <a href="admin.php?a=auto">Details</a></div><?php endif; ?>
+    <?php if ($kgs): ?>
+    <div class="custgrid">
+      <?php foreach ($kgs as $k): ?>
+      <a class="cust" href="admin.php?a=kg&id=<?= $k['id'] ?>">
+        <span><span class="badge"><?= h($k['kind']) ?></span> <?= (int)$k['active'] ? '' : '<span class="badge">inaktiv</span>' ?><?= $k['closed_at'] ? ' <span class="badge">abgeschlossen</span>' : '' ?></span>
+        <b class="custname"><?= h($k['name']) ?></b>
+        <span class="small muted">Fototag <?= h(date_de($k['shoot_date']) ?: 'offen') ?> · Bestellschluss <?= h(date_de($k['order_deadline']) ?: 'offen') ?></span>
+        <span class="custnums"><span><b><?= (int)$k['n_groups'] ?></b> <?= (int)$k['n_groups'] === 1 ? 'Gruppe' : 'Gruppen' ?></span><span><b><?= (int)$k['n_children'] ?></b> Karten</span>
+          <span><b><?= (int)$k['n_orders'] ?></b> <?= (int)$k['n_orders'] === 1 ? 'Bestellung' : 'Bestellungen' ?></span><span><b><?= money((int)$k['revenue']) ?></b></span>
+          <?= (int)$k['open_cents'] ? '<span>davon offen <b>' . money((int)$k['open_cents']) . '</b></span>' : '' ?></span>
+      </a>
+      <?php endforeach; ?>
+    </div>
+    <?php else: ?><div class="card"><p class="muted" style="margin:0">Noch keine Kunden angelegt.</p></div><?php endif; ?>
+    <div class="card" style="max-width:760px">
+      <h2 style="margin-top:0">Neuen Kunden anlegen</h2>
+      <form method="post" action="admin.php?a=kg_new">
+        <?= csrf_field() ?>
+        <div class="row">
+          <div style="flex:2"><label for="nk">Name</label><input type="text" id="nk" name="name" required placeholder="z. B. Kindergarten Riedberg 2027"></div>
+          <div><label for="nkk">Art</label><select id="nkk" name="kind"><?php foreach (CUSTOMER_KINDS as $kk): ?><option><?= h($kk) ?></option><?php endforeach; ?></select></div>
+        </div>
+        <div class="row">
+          <div><label for="nks">Fototag</label><input type="date" id="nks" name="shoot_date"></div>
+          <div><label for="nkd">Bestellschluss</label><input type="date" id="nkd" name="order_deadline"></div>
+        </div>
+        <div class="actions"><button class="btn">Kunden anlegen</button></div>
+      </form>
+    </div>
+    <?php
+    admin_foot();
+}
+
+function kg_tabs(array $kg, string $tab): void
+{
+    $tabs = [
+        'overview' => 'Übersicht', 'groups' => 'Gruppen & Pakete', 'cards' => 'QR-Karten', 'import' => 'Import',
+        'photos' => 'Fotos', 'children' => 'Kinder & Karten', 'reg' => 'Anmeldung', 'orders' => 'Bestellungen',
+    ];
+    echo '<nav class="crumbs" aria-label="Pfad"><a href="admin.php">Kunden</a><span aria-hidden="true">›</span><b>' . h($kg['name']) . '</b><span class="badge">' . h($kg['kind']) . '</span></nav><div class="tabs">';
+    foreach ($tabs as $k => $label) {
+        echo '<a href="admin.php?a=kg&id=' . $kg['id'] . '&tab=' . $k . '" class="' . ($tab === $k ? 'on' : '') . '">' . h($label) . '</a>';
+    }
+    echo '</div>';
+}
+
+function target_options(int $kgId, string $selected = ''): string
+{
+    $out = '';
+    $groups = rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$kgId]);
+    if ($groups) {
+        $out .= '<optgroup label="Gruppenfotos">';
+        foreach ($groups as $g) {
+            $v = 'group:' . $g['id'];
+            $out .= '<option value="' . $v . '"' . ($selected === $v ? ' selected' : '') . '>Gruppe ' . h($g['name']) . '</option>';
+        }
+        $out .= '</optgroup>';
+    }
+    $out .= '<optgroup label="Kinder">';
+    foreach (rows('SELECT c.*, g.name AS gname FROM children c LEFT JOIN groups_ g ON g.id = c.group_id WHERE c.kg_id = ? ORDER BY g.name, c.last_name, c.first_name, c.id', [$kgId]) as $c) {
+        $v = 'child:' . $c['id'];
+        $out .= '<option value="' . $v . '"' . ($selected === $v ? ' selected' : '') . '>' . h(child_name($c)) . ($c['gname'] ? ' (' . h($c['gname']) . ')' : '') . ' · ' . fmt_code($c['code']) . '</option>';
+    }
+    return $out . '</optgroup>';
+}
+
+function view_kg(array $kg, string $tab): void
+{
+    $id = (int)$kg['id'];
+    admin_head($kg['name'], 'dash');
+    kg_tabs($kg, $tab);
+
+    if ($tab === 'overview') {
+        $st = row("SELECT
+            (SELECT COUNT(*) FROM children WHERE kg_id = :k) AS children,
+            (SELECT COUNT(*) FROM groups_ WHERE kg_id = :k) AS n_groups,
+            (SELECT COUNT(*) FROM children WHERE kg_id = :k AND (card_type <> 'anon' OR claimed_at IS NOT NULL)) AS claimed,
+            (SELECT COUNT(*) FROM children c WHERE kg_id = :k AND EXISTS (SELECT 1 FROM photos p WHERE p.child_id = c.id)) AS with_photos,
+            (SELECT COUNT(*) FROM photos WHERE kg_id = :k) AS photos,
+            (SELECT COUNT(*) FROM orders WHERE kg_id = :k AND status <> 'storniert') AS orders,
+            (SELECT IFNULL(SUM(total_cents),0) FROM orders WHERE kg_id = :k AND status <> 'storniert') AS revenue,
+            (SELECT IFNULL(SUM(total_cents),0) FROM orders WHERE kg_id = :k AND status = 'offen') AS open_cents", ['k' => $id]);
+        $quote = $st['children'] ? round($st['orders'] / $st['children'] * 100) : 0;
+        ?>
+        <div class="stats" style="margin-bottom:18px">
+          <div class="stat"><span class="muted small">Gruppen</span><b><?= (int)$st['n_groups'] ?></b></div>
+          <div class="stat"><span class="muted small">Karten</span><b><?= (int)$st['children'] ?></b><span class="small muted"><?= (int)$st['claimed'] ?> mit Namen</span></div>
+          <div class="stat"><span class="muted small">mit Fotos</span><b><?= (int)$st['with_photos'] ?></b></div>
+          <div class="stat"><span class="muted small">Fotos</span><b><?= (int)$st['photos'] ?></b></div>
+          <div class="stat"><span class="muted small">Bestellungen</span><b><?= (int)$st['orders'] ?></b><span class="small muted"><?= $quote ?> % der Karten</span></div>
+          <div class="stat"><span class="muted small">Umsatz</span><b><?= money((int)$st['revenue']) ?></b></div>
+          <div class="stat"><span class="muted small">noch nicht bezahlt</span><b><?= money((int)$st['open_cents']) ?></b></div>
+        </div>
+        <div class="grid2">
+        <div class="card">
+          <h2 style="margin-top:0">Einstellungen</h2>
+          <form method="post" action="admin.php?a=kg_save&id=<?= $id ?>">
+            <?= csrf_field() ?>
+            <div class="row">
+              <div style="flex:2"><label>Name</label><input type="text" name="name" value="<?= h($kg['name']) ?>"></div>
+              <div><label>Art</label><select name="kind"><?php foreach (CUSTOMER_KINDS as $kk): ?><option <?= $kk === $kg['kind'] ? 'selected' : '' ?>><?= h($kk) ?></option><?php endforeach; ?></select></div>
+            </div>
+            <div class="row">
+              <div><label>Shooting</label><input type="date" name="shoot_date" value="<?= h($kg['shoot_date']) ?>"></div>
+              <div><label>Bestellschluss</label><input type="date" name="order_deadline" value="<?= h($kg['order_deadline']) ?>"></div>
+            </div>
+            <label>Galerie online bis (leer = unbegrenzt)</label><input type="date" name="gallery_until" value="<?= h($kg['gallery_until']) ?>">
+            <label style="font-weight:400"><input type="checkbox" name="active" <?= (int)$kg['active'] ? 'checked' : '' ?>> Galerie für Eltern freigeschaltet</label>
+            <label>Interne Notizen (Ansprechperson, Ausgabetermin …)</label><textarea name="notes"><?= h($kg['notes']) ?></textarea>
+            <div class="actions"><button class="btn">Speichern</button></div>
+          </form>
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0">Ablauf</h2>
+          <ol class="list-steps">
+            <li><a href="admin.php?a=kg&tab=groups&id=<?= $id ?>">Gruppen anlegen</a> und in jeder Gruppe die Pakete festlegen</li>
+            <li>Fragebogen auf Papier oder <a href="admin.php?a=kg&tab=reg&id=<?= $id ?>">online</a>: Eltern wählen das Paket und stimmen den AGB und dem Fotografieren zu</li>
+            <li><a href="admin.php?a=kg&tab=cards&id=<?= $id ?>">QR-Karten je Gruppe und Paket erzeugen</a> und drucken, dazu Gruppenkarten, Pause-Karte und Shooting-Liste</li>
+            <li>Am Fototag die passende Karte ausgeben: <b>erst die Karte fotografieren, dann das Kind</b>. Vor dem Gruppenfoto die Gruppenkarte. Gruppenbild-Kinder bekommen nur ihre Karte.</li>
+            <li>In Capture One mit der Vorgabe „KitaFoto Import“ in den Import-Ordner exportieren. Der Server ordnet automatisch zu (<a href="admin.php?a=kg&tab=import&id=<?= $id ?>">Import</a>).</li>
+            <li>Eltern scannen die Karte, tragen sich ein, markieren Lieblingsfotos und bestellen. Erinnerungen gehen automatisch raus.</li>
+            <li>Nach Bestellschluss: Bearbeitungsliste kommt in den Austausch-Ordner, fertige Fotos nach „Fertig“ legen. Labor-Ordner und Download-Links entstehen automatisch (<a href="admin.php?a=kg&tab=orders&id=<?= $id ?>#ablauf">Stand</a>).</li>
+          </ol>
+          <p class="small muted">Ordner im Austausch: <span class="mono"><?= h(kg_folder($kg)) ?></span></p>
+          <h3>Kunden löschen</h3>
+          <form method="post" action="admin.php?a=kg_delete&id=<?= $id ?>" class="row">
+            <?= csrf_field() ?>
+            <div><input type="text" name="confirm" placeholder="LÖSCHEN eintippen"></div>
+            <div class="shrink"><button class="btn ghost danger">Alles löschen</button></div>
+          </form>
+          <p class="small muted">Löscht alle Karten, Fotos und Bestellungen dieses Kunden endgültig (DSGVO: nach Abschluss empfohlen).</p>
+        </div>
+        </div>
+        <?php
+    } elseif ($tab === 'groups') {
+        $groups = rows('SELECT g.*, (SELECT COUNT(*) FROM children c WHERE c.group_id = g.id) AS n,
+            (SELECT COUNT(*) FROM photos p WHERE p.group_id = g.id) AS np FROM groups_ g WHERE kg_id = ? ORDER BY name', [$id]);
+        $allGroups = rows('SELECT g.id, g.name, k.name AS kname FROM groups_ g JOIN kindergartens k ON k.id = g.kg_id
+            WHERE EXISTS (SELECT 1 FROM packages p WHERE p.group_id = g.id) ORDER BY k.created_at DESC, g.name');
+        $tplNames = implode(', ', array_column(packages_for(null), 'name'));
+        ?>
+        <div class="card">
+          <h2 style="margin-top:0">Neue Gruppe</h2>
+          <form method="post" action="admin.php?a=group_add&id=<?= $id ?>">
+            <?= csrf_field() ?>
+            <div class="row">
+              <div style="flex:2"><label for="gn">Name</label><input type="text" id="gn" name="name" required placeholder="<?= $kg['kind'] === 'Schule' ? 'z. B. Klasse 2b' : 'z. B. Igelgruppe' ?>"></div>
+              <div style="flex:2"><label for="gf">Pakete übernehmen von</label><select id="gf" name="from_group">
+                <option value="">Vorlage<?= $tplNames ? ': ' . h($tplNames) : '' ?></option>
+                <?php foreach ($allGroups as $ag): ?><option value="<?= $ag['id'] ?>"><?= h($ag['name']) ?> (<?= h($ag['kname']) ?>)</option><?php endforeach; ?>
+              </select></div>
+              <div class="shrink"><button class="btn">Gruppe anlegen</button></div>
+            </div>
+          </form>
+          <p class="small muted" style="margin-bottom:0">Die Pakete werden in die neue Gruppe kopiert und lassen sich dort einzeln anpassen. Die Vorlage änderst du unter <a href="admin.php?a=products">Vorlagen &amp; Produkte</a>.</p>
+        </div>
+        <?php if (!$groups): ?><div class="card"><p class="muted" style="margin:0">Dieser Kunde hat noch keine Gruppe. Leg oben die erste an.</p></div><?php endif; ?>
+        <?php foreach ($groups as $g):
+            $pks = rows('SELECT p.*, (SELECT COUNT(*) FROM children c WHERE c.package_id = p.id) AS n_cards FROM packages p WHERE group_id = ? ORDER BY sort, price_cents, id', [$g['id']]);
+            $stc = ['frei' => 0, 'fotografiert' => 0, 'eingetragen' => 0, 'bestellt' => 0];
+            foreach (rows('SELECT * FROM children WHERE group_id = ?', [$g['id']]) as $cc) {
+                $stc[card_status($cc)]++;
+            } ?>
+        <div class="card" id="g<?= $g['id'] ?>">
+          <div class="grphead">
+            <form method="post" action="admin.php?a=group_rename" class="row" style="gap:6px;flex:0 1 320px">
+              <?= csrf_field() ?><input type="hidden" name="group_id" value="<?= $g['id'] ?>">
+              <div><input type="text" name="name" value="<?= h($g['name']) ?>" aria-label="Name der Gruppe" class="grpname"></div>
+              <div class="shrink"><button class="btn small ghost" title="Umbenennen">✓</button></div>
+            </form>
+            <span class="small muted"><?= (int)$g['n'] ? (int)$g['n'] . ' Karten · ' . ($stc['eingetragen'] + $stc['bestellt']) . ' eingetragen · ' . $stc['bestellt'] . ' bestellt' : 'noch keine Karten' ?> · <?= (int)$g['np'] ?> Gruppenfotos</span>
+            <span class="grpbtns">
+              <a class="btn small" href="admin.php?a=kg&id=<?= $id ?>&tab=cards&g=<?= $g['id'] ?>">QR-Karten dieser Gruppe →</a>
+              <?php if (!(int)$g['n']): ?><form method="post" action="admin.php?a=group_delete" onsubmit="return confirm('Gruppe samt Paketen entfernen?')"><?= csrf_field() ?><input type="hidden" name="group_id" value="<?= $g['id'] ?>"><button class="btn small ghost danger">Gruppe entfernen</button></form><?php endif; ?>
+            </span>
+          </div>
+          <?php if ($pks): ?>
+          <div class="tablewrap"><table>
+            <tr><th>Paket</th><th class="right">Wunschfotos</th><th>Inhalt</th><th class="right">Preis</th><th class="right">Datei-Upgrade</th><th class="right">Karten</th><th></th></tr>
+            <?php foreach ($pks as $pk): ?>
+            <tr<?= (int)$pk['active'] ? '' : ' class="muted"' ?>>
+              <td><b><?= h($pk['name']) ?></b><?= (int)$pk['active'] ? '' : ' <span class="badge">inaktiv</span>' ?></td>
+              <td class="right"><?= (int)$pk['n_photos'] ?></td>
+              <td class="small"><?= h(package_contents($pk)) ?></td>
+              <td class="right nowrap"><?= money((int)$pk['price_cents']) ?></td>
+              <td class="right nowrap"><?= digital_offer($pk) !== null ? money((int)$pk['digital_price_cents']) : '<span class="muted">–</span>' ?></td>
+              <td class="right"><?= (int)$pk['n_cards'] ?: '<span class="muted">0</span>' ?></td>
+              <td class="right"><a class="btn small ghost" href="admin.php?a=package&id=<?= $pk['id'] ?>">Bearbeiten</a></td>
+            </tr>
+            <?php endforeach; ?>
+          </table></div>
+          <?php else: ?><p class="muted">Diese Gruppe hat noch kein Paket.</p><?php endif; ?>
+          <form method="post" action="admin.php?a=package_new" style="margin-top:10px"><?= csrf_field() ?><input type="hidden" name="group_id" value="<?= $g['id'] ?>"><button class="btn small ghost">+ Paket hinzufügen</button></form>
+        </div>
+        <?php endforeach; ?>
+        <?php if ($groups): ?><p class="small muted">0 Wunschfotos heißt: nur das Gruppenfoto, das Kind wird nicht einzeln fotografiert. Die Zahl der Wunschfotos lässt sich nur ändern, solange es für das Paket keine Karten gibt.</p><?php endif; ?>
+        <?php
+    } elseif ($tab === 'reg') {
+        $code = kg_reg_code($kg);
+        $link = base_url() . '/?a=' . $code;
+        $isOpen = registration_open($kg);
+        $regs = rows('SELECT c.*, g.name AS gname, pk.name AS pkg_name FROM children c LEFT JOIN groups_ g ON g.id = c.group_id
+            LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? AND c.registered_at IS NOT NULL ORDER BY c.registered_at DESC', [$id]);
+        $byPkg = rows('SELECT COALESCE(pk.name, \'ohne Paket\') AS name, COUNT(*) AS n, SUM(CASE WHEN pk.n_photos > 0 OR pk.id IS NULL THEN 1 ELSE 0 END) AS solo
+            FROM children c LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? GROUP BY pk.id ORDER BY pk.sort, pk.id', [$id]);
+        $nGroups = (int)val('SELECT COUNT(*) FROM groups_ WHERE kg_id = ?', [$id]);
+        ?>
+        <div class="grid2">
+          <div class="card">
+            <h2 style="margin-top:0">Online-Fragebogen <?= $isOpen ? '<span class="badge bezahlt">geöffnet</span>' : '<span class="badge">geschlossen</span>' ?></h2>
+            <p>Eltern melden ihr Kind vor dem Fototag selbst an: Name, Gruppe, Paket, AGB und Einwilligung. Daraus entstehen Kinderliste, Paket und QR-Karten automatisch.</p>
+            <?php if (!$nGroups): ?><div class="flash flash-warn">Lege zuerst die <a href="admin.php?a=kg&tab=children&id=<?= $id ?>">Gruppen</a> an – dann können Eltern die Gruppe auswählen.</div><?php endif; ?>
+            <form method="post" action="admin.php?a=kg_reg_save&id=<?= $id ?>">
+              <?= csrf_field() ?>
+              <label style="font-weight:400"><input type="checkbox" name="reg_open" <?= (int)$kg['reg_open'] ? 'checked' : '' ?>> Anmeldung geöffnet</label>
+              <label>Anmeldeschluss (leer = bis du schließt)</label><input type="date" name="reg_deadline" value="<?= h($kg['reg_deadline']) ?>">
+              <div class="actions"><button class="btn">Speichern</button></div>
+            </form>
+            <p class="small muted" style="margin-top:12px">AGB und Einwilligungstext änderst du unter <a href="admin.php?a=settings">Einstellungen</a>, die Pakete unter <a href="admin.php?a=products">Pakete &amp; Preise</a>.</p>
+          </div>
+          <div class="card">
+            <h2 style="margin-top:0">Link für die Eltern</h2>
+            <div class="linkbox"><a href="<?= h($link) ?>" target="_blank"><?= h($link) ?></a></div>
+            <div style="display:flex;gap:16px;align-items:center;margin-top:12px;flex-wrap:wrap">
+              <div id="regqr" style="width:130px;background:#fff;padding:6px;border-radius:6px"></div>
+              <div style="flex:1;min-width:180px">
+                <p class="small muted" style="margin-top:0">Den Link kann der Kindergarten per Mail oder Eltern-App verschicken. Für die Garderobe gibt es einen Aushang mit QR-Code und Paketübersicht.</p>
+                <a class="btn ghost" target="_blank" href="admin.php?a=reg_poster&id=<?= $id ?>">Aushang drucken</a>
+              </div>
+            </div>
+            <script src="assets/qrcode.js"></script>
+            <script>(function(){ var q = qrcode(0, 'M'); q.addData(<?= json_encode($link) ?>); q.make(); document.getElementById('regqr').innerHTML = q.createSvgTag({cellSize: 4, margin: 0, scalable: true}); })();</script>
+          </div>
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0">Stand</h2>
+          <div class="stats">
+            <?php foreach ($byPkg as $b): ?><div class="stat"><span class="muted small"><?= h($b['name']) ?></span><b><?= (int)$b['n'] ?></b></div><?php endforeach; ?>
+            <div class="stat"><span class="muted small">einzeln zu fotografieren</span><b><?= (int)array_sum(array_column($byPkg, 'solo')) ?></b></div>
+          </div>
+          <p class="small muted">Zählt alle Kinder dieses Kindergartens, auch die von dir eingetragenen.</p>
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0">Online-Anmeldungen (<?= count($regs) ?>)</h2>
+          <?php if (!$regs): ?><p class="muted">Noch keine Anmeldungen.</p><?php else: ?>
+          <div class="tablewrap"><table>
+            <tr><th>Kind</th><th>Gruppe</th><th>Paket</th><th>Elternteil</th><th>Kontakt</th><th>Angemeldet</th></tr>
+            <?php foreach ($regs as $r): ?>
+            <tr>
+              <td><a href="admin.php?a=child&id=<?= $r['id'] ?>"><?= h(child_name($r)) ?></a></td>
+              <td><?= h($r['gname']) ?></td>
+              <td><?= h($r['pkg_name'] ?? '–') ?></td>
+              <td><?= h($r['parent_name']) ?></td>
+              <td class="small"><?= h($r['parent_email']) ?><?= $r['parent_email'] && $r['parent_phone'] ? '<br>' : '' ?><?= h($r['parent_phone']) ?></td>
+              <td class="small nowrap"><?= h(date('d.m. H:i', strtotime($r['registered_at'] . ' UTC'))) ?></td>
+            </tr>
+            <?php endforeach; ?>
+          </table></div>
+          <?php endif; ?>
+        </div>
+        <?php
+    } elseif ($tab === 'children') {
+        $groups = rows('SELECT g.*, (SELECT COUNT(*) FROM children c WHERE c.group_id = g.id) AS n,
+            (SELECT COUNT(*) FROM photos p WHERE p.group_id = g.id) AS np FROM groups_ g WHERE kg_id = ? ORDER BY name', [$id]);
+        $children = rows('SELECT c.*, g.name AS gname, pk.name AS pkg_name,
+            (SELECT COUNT(*) FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.child_id = c.id AND o.status <> \'storniert\' AND i.kind = \'package\') AS pkg_ordered,
+            (SELECT COUNT(*) FROM photos p WHERE p.child_id = c.id) AS np,
+            (SELECT COUNT(*) FROM orders o WHERE o.child_id = c.id AND o.status <> \'storniert\') AS no
+            FROM children c LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? ORDER BY g.name, c.last_name, c.first_name, c.id', [$id]);
+        ?>
+        <div class="grid2">
+          <div class="card">
+            <h2 style="margin-top:0">Kinder aus Liste anlegen</h2>
+            <form method="post" action="admin.php?a=children_add&id=<?= $id ?>">
+              <?= csrf_field() ?>
+              <p class="small muted">Für Karten mit Namen (Papier-Fragebögen). Eine Zeile pro Kind: <span class="mono">Gruppe;Vorname;Nachname;Paket</span> – direkt aus Excel kopieren geht auch (Tabulator). Neue Gruppen werden mit den Vorlage-Paketen angelegt. Beim Paket reicht ein eindeutiger Teil des Namens („Premium“); ohne Paket wählen die Eltern später in der Galerie.</p>
+              <textarea name="csv" placeholder="Bärengruppe;Anna;Huber;Premium&#10;Bärengruppe;Max;Mayr;Standard&#10;Mäusegruppe;Lena;Berger;Gruppenbild"></textarea>
+              <div class="actions"><button class="btn">Kinder anlegen</button></div>
+            </form>
+          </div>
+          <div class="card">
+            <h2 style="margin-top:0">Gruppen</h2>
+            <?php if ($groups): ?><table>
+              <tr><th>Gruppe</th><th class="right">Karten</th><th class="right">Gruppenfotos</th></tr>
+              <?php foreach ($groups as $g): ?><tr><td><?= h($g['name']) ?></td><td class="right"><?= (int)$g['n'] ?></td><td class="right"><?= (int)$g['np'] ?></td></tr><?php endforeach; ?>
+            </table><?php else: ?><p class="muted">Noch keine Gruppe.</p><?php endif; ?>
+            <p class="small muted">Gruppen und Pakete verwaltest du unter <a href="admin.php?a=kg&tab=groups&id=<?= $id ?>">Gruppen &amp; Pakete</a>, Karten ohne Namen unter <a href="admin.php?a=kg&tab=cards&id=<?= $id ?>">QR-Karten</a>.</p>
+          </div>
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0">Kinder und Karten (<?= count($children) ?>)</h2>
+          <div class="tablewrap"><table>
+            <tr><th>Kind</th><th>Gruppe</th><th>Code</th><th>Paket</th><th class="right">Fotos</th><th class="right">Bestellungen</th></tr>
+            <?php foreach ($children as $c): ?>
+            <tr>
+              <td><a href="admin.php?a=child&id=<?= $c['id'] ?>"><?= card_unclaimed($c) ? '<span class="muted">noch nicht eingetragen</span>' : h(child_name($c)) ?></a><?= $c['registered_at'] ? ' <span class="badge" title="über den Online-Fragebogen angemeldet">Fragebogen</span>' : ($c['card_type'] === 'named' ? ' <span class="badge" title="Karte mit Namen">mit Namen</span>' : '') ?></td>
+              <td><?= h($c['gname']) ?></td>
+              <td class="mono"><?= fmt_code($c['code']) ?></td>
+              <td><?= $c['pkg_name'] ? h($c['pkg_name']) . ((int)$c['pkg_ordered'] ? ' <span class="badge bezahlt">bestellt</span>' : ' <span class="badge offen">gewählt</span>') : '<span class="muted">–</span>' ?></td>
+              <td class="right"><?= (int)$c['np'] ?: '<span class="muted">0</span>' ?></td>
+              <td class="right"><?= (int)$c['no'] ?: '' ?></td>
+            </tr>
+            <?php endforeach; ?>
+          </table></div>
+        </div>
+        <?php
+    } elseif ($tab === 'cards') {
+        $groups = rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$id]);
+        $cfg = kg_card_cfg($kg);
+        if (!$groups) {
+            echo '<div class="card"><h2 style="margin-top:0">Noch keine Gruppe</h2><p>Karten werden je Gruppe erzeugt. Leg zuerst eine Gruppe mit ihren Paketen an.</p><a class="btn" href="admin.php?a=kg&tab=groups&id=' . $id . '">Zu Gruppen &amp; Pakete</a></div>';
+        } else {
+            $sel = (int)($_GET['g'] ?? 0);
+            if (!in_array($sel, array_map('intval', array_column($groups, 'id')), true)) {
+                $sel = (int)$groups[0]['id'];
+            }
+            $G = null;
+            foreach ($groups as $g) {
+                if ((int)$g['id'] === $sel) {
+                    $G = $g;
+                }
+            }
+            $anonCount = fn(int $gid, ?int $pk = null) => (int)val("SELECT COUNT(*) FROM children WHERE group_id = ? AND card_type = 'anon'" . ($pk ? ' AND package_id = ' . $pk : ''), [$gid]);
+            $pks = packages_for($sel);
+            $named = (int)val("SELECT COUNT(*) FROM children WHERE group_id = ? AND card_type = 'named'", [$sel]);
+            ?>
+            <div class="card">
+              <div class="step">Schritt 1 · Gruppe wählen</div>
+              <div class="gchips">
+                <?php foreach ($groups as $g): $n = $anonCount((int)$g['id']); ?>
+                <a href="admin.php?a=kg&id=<?= $id ?>&tab=cards&g=<?= $g['id'] ?>" aria-current="<?= (int)$g['id'] === $sel ? 'true' : 'false' ?>"><b><?= h($g['name']) ?></b><span><?= $n ? $n . ' Karten erstellt' : 'noch keine Karten' ?></span></a>
+                <?php endforeach; ?>
+              </div>
+            </div>
+            <div class="card">
+              <div class="step">Schritt 2 · Karten erzeugen</div>
+              <h2 style="margin-top:0"><?= h($kg['name']) ?> <span class="muted">›</span> <?= h($G['name']) ?></h2>
+              <?php if (!$pks): ?><p class="muted">Diese Gruppe hat noch kein aktives Paket. <a href="admin.php?a=kg&tab=groups&id=<?= $id ?>#g<?= $sel ?>">Pakete festlegen</a></p>
+              <?php else: ?>
+              <form method="post" action="admin.php?a=cards_create&id=<?= $id ?>">
+                <?= csrf_field() ?><input type="hidden" name="group_id" value="<?= $sel ?>">
+                <div class="tablewrap"><table>
+                  <tr><th>Paket</th><th class="right">Preis</th><th class="right">schon erstellt</th><th>davon</th><th class="right">neu erzeugen</th></tr>
+                  <?php foreach ($pks as $pk):
+                      $list = rows("SELECT * FROM children WHERE group_id = ? AND card_type = 'anon' AND package_id = ?", [$sel, $pk['id']]);
+                      $stc = [];
+                      foreach ($list as $cc) {
+                          $stc[card_status($cc)] = ($stc[card_status($cc)] ?? 0) + 1;
+                      } ?>
+                  <tr>
+                    <td><b><?= h($pk['name']) ?></b><?= (int)$pk['n_photos'] === 0 ? '<br><span class="small muted">wird nur ausgeteilt, nicht fotografiert</span>' : '' ?></td>
+                    <td class="right nowrap"><?= money((int)$pk['price_cents']) ?></td>
+                    <td class="right"><b><?= count($list) ?></b></td>
+                    <td><?php foreach (['frei', 'fotografiert', 'eingetragen', 'bestellt'] as $sk): if (!empty($stc[$sk])): ?><span class="badge st-<?= $sk ?>"><?= $stc[$sk] ?> <?= $sk ?></span> <?php endif; endforeach; ?><?= $list ? '' : '<span class="muted">–</span>' ?></td>
+                    <td class="right"><input type="number" name="n[<?= $pk['id'] ?>]" min="0" max="200" value="<?= $list ? 0 : ((int)$pk['n_photos'] === 0 ? 3 : ((int)$pk['n_photos'] === 1 ? 12 : 8)) ?>" class="geninput" aria-label="Anzahl <?= h($pk['name']) ?>"></td>
+                  </tr>
+                  <?php endforeach; ?>
+                </table></div>
+                <p class="small muted">Jede Karte bekommt einen eigenen Code. Paket und Gruppe stecken im Code, der Name kommt erst dazu, wenn sich die Eltern eintragen. Ein paar Karten Reserve einplanen: nicht verwendete verfallen einfach.<?= $named ? ' In dieser Gruppe gibt es außerdem ' . $named . ($named === 1 ? ' Karte' : ' Karten') . ' mit Namen.' : '' ?></p>
+                <div class="actions"><button class="btn">Karten erzeugen</button>
+                  <a class="btn ghost" target="_blank" href="admin.php?a=cards&id=<?= $id ?>&preview=<?= $sel ?>">Vorschau</a></div>
+              </form>
+              <?php endif; ?>
+            </div>
+            <?php $batches = rows('SELECT b.*, g.name AS gname FROM card_batches b LEFT JOIN groups_ g ON g.id = b.group_id WHERE b.kg_id = ? ORDER BY b.id DESC', [$id]); ?>
+            <div class="card" id="batches">
+              <h2 style="margin-top:0">Bisher erzeugt</h2>
+              <?php if (!$batches): ?><p class="muted" style="margin:0">Für diesen Kunden wurden noch keine Karten erzeugt.</p><?php else: ?>
+              <div class="tablewrap"><table>
+                <tr><th>Wann</th><th>Gruppe</th><th>Karten</th><th class="right">Anzahl</th><th></th></tr>
+                <?php foreach ($batches as $b): ?>
+                <tr<?= (int)($_GET['batch'] ?? 0) === (int)$b['id'] ? ' class="cur"' : '' ?>>
+                  <td class="nowrap small"><?= h(date('d.m.Y H:i', strtotime($b['created_at'] . ' UTC'))) ?></td>
+                  <td><?= h($b['gname'] ?? '–') ?></td><td class="small"><?= h($b['summary']) ?></td><td class="right"><?= (int)$b['n'] ?></td>
+                  <td class="right"><a class="btn small<?= (int)($_GET['batch'] ?? 0) === (int)$b['id'] ? '' : ' ghost' ?>" target="_blank" href="admin.php?a=cards&id=<?= $id ?>&batch=<?= $b['id'] ?>">Druckbogen</a></td>
+                </tr>
+                <?php endforeach; ?>
+              </table></div>
+              <?php endif; ?>
+            </div>
+            <div class="grid2">
+              <div class="card" id="text">
+                <h2 style="margin-top:0">Text auf der Karte</h2>
+                <form method="post" action="admin.php?a=card_cfg_save&id=<?= $id ?>">
+                  <?= csrf_field() ?><input type="hidden" name="g" value="<?= $sel ?>">
+                  <label>Kopfzeile</label><input type="text" name="studio" value="<?= h($cfg['studio']) ?>">
+                  <label>Hinweistext</label><input type="text" name="intro" value="<?= h($cfg['intro']) ?>">
+                  <div class="row">
+                    <div><label>Adresse der Seite</label><input type="text" name="addr" value="<?= h($cfg['addr']) ?>"></div>
+                    <div><label>Bestellschluss</label><input type="date" name="deadline" value="<?= h($kg['order_deadline']) ?>"></div>
+                  </div>
+                  <label>Zahlungshinweis</label><input type="text" name="pay" value="<?= h($cfg['pay']) ?>">
+                  <label>Zusatzzeile (frei)</label><input type="text" name="extra" value="<?= h($cfg['extra']) ?>" placeholder="z. B. Abholung ab 1.12.">
+                  <label>Format</label><select name="size"><option value="a6" <?= $cfg['size'] === 'a6' ? 'selected' : '' ?>>A6 – 4 Karten pro A4</option><option value="a7" <?= $cfg['size'] === 'a7' ? 'selected' : '' ?>>A7 – 8 Karten pro A4</option></select>
+                  <label style="font-weight:400"><input type="checkbox" name="show_kg" <?= $cfg['show_kg'] ? 'checked' : '' ?>> Name des Kunden zeigen</label>
+                  <label style="font-weight:400"><input type="checkbox" name="name_line" <?= $cfg['name_line'] ? 'checked' : '' ?>> Zeile „Name:“ zum Beschriften am Fototag</label>
+                  <p class="small muted">Gilt für alle Karten dieses Kunden. Ein leeres Feld lässt die Zeile weg. Der Zahlungshinweis steht auch in der Galerie und im Warenkorb.</p>
+                  <div class="actions"><button class="btn">Speichern</button><a class="btn ghost" target="_blank" href="admin.php?a=cards&id=<?= $id ?>&preview=<?= $sel ?>">Vorschau</a></div>
+                </form>
+              </div>
+              <div class="card">
+                <h2 style="margin-top:0">Weitere Karten und Listen</h2>
+                <p><b>Karten mit Namen</b> (aus Namensliste oder Online-Fragebogen): Die Eltern müssen sich nicht mehr eintragen.</p>
+                <div class="actions" style="margin-top:0">
+                  <a class="btn ghost" target="_blank" href="admin.php?a=cards&id=<?= $id ?>&named=1&group=<?= $sel ?>">Namenskarten <?= h($G['name']) ?></a>
+                  <a class="btn ghost" target="_blank" href="admin.php?a=cards&id=<?= $id ?>&named=1">Alle Namenskarten</a>
+                </div>
+                <p style="margin-top:14px"><b>Sonderkarten:</b> Gruppenkarte vor dem Gruppenfoto fotografieren; nach der Pause-Karte werden Bilder nicht zugeordnet.</p>
+                <div class="actions" style="margin-top:0">
+                  <a class="btn ghost" target="_blank" href="admin.php?a=cards&id=<?= $id ?>&special=1">Gruppen- und Pause-Karten</a>
+                  <a class="btn ghost" target="_blank" href="admin.php?a=print_shoot&id=<?= $id ?>">Shooting-Liste</a>
+                </div>
+                <p class="small muted">QR-Adresse: <span class="mono"><?= h(base_url()) ?>/?c=…</span> – falls falsch, unter <a href="admin.php?a=settings">Einstellungen</a> korrigieren, <b>bevor</b> du druckst.</p>
+              </div>
+            </div>
+            <?php
+            $list = rows("SELECT * FROM children WHERE group_id = ? AND card_type = 'anon' ORDER BY id DESC LIMIT 30", [$sel]);
+            if ($list): ?>
+            <div class="card">
+              <h2 style="margin-top:0">Karten · <?= h($G['name']) ?> <span class="muted small">(neueste <?= count($list) ?>)</span></h2>
+              <div class="tablewrap"><table>
+                <tr><th>Code</th><th>Paket</th><th>Status</th><th>Kind</th></tr>
+                <?php foreach ($list as $cc): $cs = card_status($cc); $pkn = val('SELECT name FROM packages WHERE id = ?', [$cc['package_id']]); ?>
+                <tr><td class="mono nowrap"><a href="admin.php?a=child&id=<?= $cc['id'] ?>"><?= fmt_code($cc['code']) ?></a></td><td><?= h((string)$pkn) ?></td>
+                  <td><span class="badge st-<?= $cs ?>"><?= $cs ?></span></td><td><?= card_unclaimed($cc) ? '<span class="muted">–</span>' : h(child_name($cc)) ?></td></tr>
+                <?php endforeach; ?>
+              </table></div>
+            </div>
+            <?php endif;
+        }
+    } elseif ($tab === 'import') {
+        $children = rows('SELECT c.id, c.code, c.first_name, c.last_name, g.name AS gname, pk.n_photos AS pkg_photos FROM children c LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ?', [$id]);
+        $groups = rows('SELECT id, code, name FROM groups_ WHERE kg_id = ?', [$id]);
+        $map = ['children' => [], 'groups' => []];
+        foreach ($children as $c) {
+            $map['children'][$c['code']] = ['id' => (int)$c['id'], 'name' => child_name($c), 'group' => $c['gname'],
+                'nosolo' => $c['pkg_photos'] !== null && (int)$c['pkg_photos'] === 0]; // nur Gruppenfoto → keine Einzelfotos erwartet
+        }
+        foreach ($groups as $g) {
+            $map['groups'][$g['code']] = ['id' => (int)$g['id'], 'name' => $g['name']];
+        }
+        $foreign = [];
+        foreach (rows('SELECT c.code, k.name FROM children c JOIN kindergartens k ON k.id = c.kg_id WHERE c.kg_id <> ?', [$id]) as $r) {
+            $foreign[$r['code']] = $r['name'];
+        }
+        ?>
+        <?php
+        $jobs = rows("SELECT DISTINCT j.* FROM import_jobs j JOIN import_files f ON f.job_id = j.id
+            LEFT JOIN children c ON f.target = 'child:' || c.id LEFT JOIN groups_ g ON f.target = 'group:' || g.id
+            WHERE c.kg_id = ? OR g.kg_id = ? ORDER BY j.id DESC LIMIT 20", [$id, $id]);
+        $pending = rows("SELECT * FROM import_jobs WHERE status IN ('neu', 'analyse', 'pruefen', 'freigegeben', 'uebernahme') ORDER BY id DESC");
+        ?>
+        <div class="card">
+          <h2 style="margin-top:0">Import am Server</h2>
+          <p>Exportiere aus Capture One mit der Vorgabe „KitaFoto Import“ in den Syncthing-Ordner <b>KitaFoto Import</b>, je Fototag ein Unterordner. Sobald der Ordner fertig übertragen ist, sucht der Server die QR-Karten und ordnet die Fotos zu. Eindeutige Importe gehen automatisch online, bei Unklarheiten bekommst du unter <a href="admin.php?a=imports">Import</a> eine Prüfliste.</p>
+          <?php if (SYNC_IMPORT === '' || !is_dir(SYNC_IMPORT)): ?><div class="flash flash-warn">Der Import-Ordner ist auf diesem Server nicht eingerichtet. Nutze den Import im Browser unten.</div><?php endif; ?>
+          <?php if ($pending): ?><p><b>Laufend oder zu prüfen:</b> <?php foreach ($pending as $j): ?><a class="badge <?= $j['status'] === 'pruefen' ? 'offen' : '' ?>" href="admin.php?a=import_job&id=<?= $j['id'] ?>"><?= h($j['folder']) ?> · <?= h(IMPORT_STATUS[$j['status']] ?? $j['status']) ?></a> <?php endforeach; ?></p><?php endif; ?>
+          <?php if ($jobs): ?>
+          <div class="tablewrap"><table>
+            <tr><th>Ordner</th><th>Status</th><th class="right">Bilder</th><th class="right">Karten</th><th class="right">zugeordnet</th><th>Stand</th></tr>
+            <?php foreach ($jobs as $j): ?>
+            <tr><td><a href="admin.php?a=import_job&id=<?= $j['id'] ?>"><?= h($j['folder']) ?></a></td><td><?= import_status_badge($j) ?></td>
+              <td class="right"><?= (int)$j['n_files'] ?></td><td class="right"><?= (int)$j['n_cards'] ?></td><td class="right"><?= (int)$j['n_assigned'] ?></td>
+              <td class="small nowrap"><?= h(date('d.m. H:i', strtotime($j['updated_at'] . ' UTC'))) ?></td></tr>
+            <?php endforeach; ?>
+          </table></div>
+          <?php elseif (!$pending): ?><p class="muted" style="margin:0">Für diesen Kunden wurde noch nichts importiert.</p><?php endif; ?>
+        </div>
+        <details class="card">
+          <summary><b>Import im Browser</b> (ohne Syncthing, z. B. unterwegs)</summary>
+          <p>Wähle den Ordner mit den exportierten JPGs. Die Bilder werden <b>in deinem Browser</b> nach QR-Karten durchsucht, verkleinert (2000 px) und erst nach deiner Kontrolle hochgeladen.</p>
+          <div class="row">
+            <div><label>Ordner oder Dateien</label><input type="file" id="files" webkitdirectory directory multiple accept="image/jpeg"></div>
+            <div class="shrink"><label>Sortierung</label><select id="sort"><option value="name">Dateiname</option><option value="date">Änderungsdatum</option></select></div>
+            <div class="shrink"><label>&nbsp;</label><button class="btn ghost" type="button" id="pickFiles">Einzelne Dateien…</button></div>
+          </div>
+          <input type="file" id="files2" multiple accept="image/jpeg" style="display:none">
+          <p class="small muted">Tipp: Chrome oder Safari aktuell verwenden. Bei 500 Bildern dauert die Erkennung ein paar Minuten.</p>
+          <div id="status" style="margin-top:12px"></div>
+          <div class="progress" id="prog" style="display:none;margin-top:8px"><div></div></div>
+        </details>
+        <div id="segments"></div>
+        <div class="card" id="uploadBox" style="display:none">
+          <div id="summary"></div>
+          <div class="actions"><button class="btn" id="uploadBtn">Zugeordnete Fotos hochladen</button></div>
+        </div>
+        <script>
+        window.KF = {
+          kgId: <?= $id ?>, csrf: <?= json_encode(csrf_token()) ?>,
+          map: <?= json_encode($map, JSON_UNESCAPED_UNICODE) ?>,
+          foreign: <?= json_encode($foreign, JSON_UNESCAPED_UNICODE) ?>,
+          targets: <?= json_encode(target_options($id)) ?>
+        };
+        </script>
+        <script src="assets/jsQR.js"></script>
+        <script src="assets/import.js?v=2"></script>
+        <?php
+    } elseif ($tab === 'photos') {
+        $groups = rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$id]);
+        $children = rows('SELECT c.*, g.name AS gname FROM children c LEFT JOIN groups_ g ON g.id = c.group_id WHERE c.kg_id = ? ORDER BY g.name, c.last_name, c.first_name, c.id', [$id]);
+        $back = 'admin.php?a=kg&tab=photos&id=' . $id;
+        echo '<p class="muted">Klick auf ein Kind, um Fotos zu verschieben, auszublenden oder zu löschen.</p>';
+        foreach ($groups as $g) {
+            $ps = rows('SELECT * FROM photos WHERE group_id = ? ORDER BY sort, id', [$g['id']]);
+            echo '<div class="card"><h3 style="margin-top:0">Gruppenfotos ' . h($g['name']) . ' <span class="muted small">(' . count($ps) . ')</span></h3>';
+            photo_grid($ps, $id, $back);
+            echo '</div>';
+        }
+        echo '<div class="card"><table><tr><th>Kind</th><th>Gruppe</th><th>Fotos</th></tr>';
+        foreach ($children as $c) {
+            $ps = rows('SELECT * FROM photos WHERE child_id = ? ORDER BY sort, id LIMIT 8', [$c['id']]);
+            $n = (int)val('SELECT COUNT(*) FROM photos WHERE child_id = ?', [$c['id']]);
+            echo '<tr><td class="nowrap"><a href="admin.php?a=child&id=' . $c['id'] . '">' . h(child_name($c)) . '</a><br><span class="small muted">' . $n . ' Fotos</span></td><td>' . h($c['gname']) . '</td><td><div style="display:flex;gap:4px;flex-wrap:wrap">';
+            foreach ($ps as $p) {
+                echo '<img src="img.php?id=' . $p['id'] . '&s=a" style="height:70px;border-radius:4px' . ($p['hidden'] ? ';opacity:.35' : '') . '" loading="lazy">';
+            }
+            if (!$n) {
+                echo '<span class="badge offen">keine Fotos</span>';
+            }
+            echo '</div></td></tr>';
+        }
+        echo '</table></div>';
+    } elseif ($tab === 'orders') {
+        $filter = $_GET['st'] ?? '';
+        $params = [$id];
+        $where = 'o.kg_id = ?';
+        if (isset(ORDER_STATUS[$filter])) {
+            $where .= ' AND o.status = ?';
+            $params[] = $filter;
+        }
+        $orders = rows("SELECT o.*, c.first_name, c.last_name, c.code, g.name AS gname,
+            (SELECT SUM(qty) FROM order_items i WHERE i.order_id = o.id AND i.kind = 'extra') AS n_items,
+            (SELECT group_concat(i.product_name, ', ') FROM order_items i WHERE i.order_id = o.id AND i.kind = 'package') AS pkg_name
+            FROM orders o LEFT JOIN children c ON c.id = o.child_id LEFT JOIN groups_ g ON g.id = c.group_id
+            WHERE $where ORDER BY o.created_at DESC", $params);
+        $sum = rows("SELECT i.product_name, SUM(i.qty) AS n, SUM(i.qty * i.unit_cents) AS cents FROM order_items i JOIN orders o ON o.id = i.order_id
+            WHERE o.kg_id = ? AND o.status <> 'storniert' AND i.kind <> 'pkg_photo' GROUP BY i.kind, i.product_name ORDER BY i.kind DESC, n DESC", [$id]);
+        $lab = [];
+        foreach (lab_rows($id, ['offen', 'bezahlt', 'in_produktion', 'ausgeliefert']) as $lr) {
+            $lab[$lr['code']] = ($lab[$lr['code']] ?? 0) + $lr['n'];
+        }
+        ksort($lab);
+        $nEdit = count(ordered_photos($id));
+        $back = 'admin.php?a=kg&tab=orders&id=' . $id . ($filter ? '&st=' . urlencode($filter) : '');
+        ?>
+        <div class="grid2">
+          <div class="card">
+            <h2 style="margin-top:0">Drucken &amp; Exportieren</h2>
+            <div class="actions" style="margin-top:0">
+              <a class="btn" href="admin.php?a=ordered_photos&id=<?= $id ?>">Bestellte Fotos zum Bearbeiten (<?= $nEdit ?>)</a>
+              <a class="btn ghost" href="admin.php?a=export_lab&id=<?= $id ?>">Labor-Liste (CSV)</a>
+              <a class="btn ghost" target="_blank" href="admin.php?a=print_orders&id=<?= $id ?>&mode=list">Kassaliste je Gruppe</a>
+              <a class="btn ghost" target="_blank" href="admin.php?a=print_orders&id=<?= $id ?>&mode=slips">Kuvert-Zettel</a>
+            </div>
+            <p class="small muted">Reihenfolge: zuerst die bestellten Fotos bearbeiten, dann die Labor-Liste herunterladen. Das Mac-Skript <span class="mono">labor-export.command</span> kopiert daraus die fertigen Dateien nach Format sortiert – Paket-Inhalte sind schon aufgelöst.</p>
+          </div>
+          <div class="card">
+            <h2 style="margin-top:0">Pakete &amp; Einzelabzüge</h2>
+            <?php if ($sum): ?><table><?php foreach ($sum as $s): ?><tr><td><?= h($s['product_name']) ?></td><td class="right"><?= (int)$s['n'] ?>×</td><td class="right"><?= money((int)$s['cents']) ?></td></tr><?php endforeach; ?></table>
+            <h3>Stückzahlen fürs Labor</h3>
+            <p class="small"><?php foreach ($lab as $lc => $ln): ?><span class="badge" style="margin:0 4px 4px 0"><?= (int)$ln ?>× <?= h($lc) ?></span><?php endforeach; ?></p>
+            <?php else: ?><p class="muted">Noch keine Bestellungen.</p><?php endif; ?>
+          </div>
+        </div>
+        <?php
+        $fs = finals_status($id);
+        $nDeliv = 0;
+        $nDelivSent = 0;
+        $nDigital = 0;
+        foreach (rows("SELECT o.id, d.sent_at, d.id AS did FROM orders o LEFT JOIN deliveries d ON d.order_id = o.id WHERE o.kg_id = ? AND o.status <> 'storniert'", [$id]) as $od) {
+            if (order_digital_photos((int)$od['id'])) {
+                $nDigital++;
+                $nDeliv += $od['did'] ? 1 : 0;
+                $nDelivSent += $od['sent_at'] ? 1 : 0;
+            }
+        }
+        $hasEx = exchange_dir('Fertig', null, false) !== null;
+        $runBtn = fn(string $step, string $label, bool $primary = false) => '<form method="post" action="admin.php?a=kg_run&id=' . $id . '" style="display:inline">' . csrf_field() .
+            '<input type="hidden" name="step" value="' . $step . '"><button class="btn small' . ($primary ? '' : ' ghost') . '">' . h($label) . '</button></form>';
+        ?>
+        <div class="card" id="ablauf">
+          <h2 style="margin-top:0">Nach dem Bestellschluss</h2>
+          <?php if (!$hasEx): ?><div class="flash flash-warn">Der Austausch-Ordner ist auf diesem Server nicht eingerichtet – die Schritte unten brauchen ihn.</div><?php endif; ?>
+          <div class="tablewrap"><table class="flow">
+            <tr><td>1</td><td><b>Bestellschluss</b><br><span class="small muted"><?= $kg['order_deadline'] ? date_de($kg['order_deadline']) : 'nicht gesetzt' ?></span></td>
+              <td><?= $kg['closed_at'] ? '<span class="badge bezahlt">erreicht</span>' : (ordering_open($kg) ? '<span class="badge">läuft</span>' : '<span class="badge offen">vorbei</span>') ?></td><td class="right"><?= $kg['closed_at'] ? $runBtn('reopen', 'Zurücksetzen') : '' ?></td></tr>
+            <tr><td>2</td><td><b>Bearbeitungsliste</b> in Austausch/Bearbeitung/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted"><?= $fs['ordered'] ?> bestellte Fotos · am Mac „KitaFoto Bearbeitung holen“ starten</span></td>
+              <td><?= $kg['edit_exported_at'] ? '<span class="badge bezahlt">' . h(date('d.m. H:i', strtotime($kg['edit_exported_at'] . ' UTC'))) . '</span>' : '<span class="badge">offen</span>' ?></td><td class="right"><?= $runBtn('edit', $kg['edit_exported_at'] ? 'Neu schreiben' : 'Jetzt schreiben', !$kg['edit_exported_at']) ?></td></tr>
+            <tr><td>3</td><td><b>Fertig bearbeitet</b> in Austausch/Fertig/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted">JPG, Dateiname wie beim Import<?= $fs['missing'] && count($fs['missing']) <= 8 ? ' · fehlt: ' . h(implode(', ', $fs['missing'])) : '' ?></span></td>
+              <td><span class="badge <?= $fs['ordered'] && !$fs['missing'] ? 'bezahlt' : ($fs['done'] ? 'offen' : '') ?>"><?= $fs['done'] ?> von <?= $fs['ordered'] ?></span></td><td class="right"><?= $runBtn('finals', 'Jetzt prüfen') ?></td></tr>
+            <tr><td>4</td><td><b>Labor-Ordner</b> Austausch/Labor/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted">je Format ein Ordner, Dateiname Bestellnr_MengeX_Datei.jpg<?= setting('auto_lab', '1') === '1' ? ' · entsteht automatisch, wenn alles fertig ist' : '' ?></span></td>
+              <td><?= $kg['lab_built_at'] ? '<span class="badge bezahlt">' . h(date('d.m. H:i', strtotime($kg['lab_built_at'] . ' UTC'))) . '</span>' : '<span class="badge">offen</span>' ?></td><td class="right"><?= $runBtn('lab', $kg['lab_built_at'] ? 'Neu erstellen' : 'Jetzt erstellen') ?></td></tr>
+            <tr><td>5</td><td><b>Download-Links</b> für bestellte Dateien<br><span class="small muted"><?= $nDigital ?> Bestellungen mit Dateien<?= setting('auto_deliver', '1') === '1' ? ' · gehen automatisch raus, sobald alle Dateien einer Bestellung fertig sind' : '' ?></span></td>
+              <td><span class="badge <?= $nDigital && $nDelivSent === $nDigital ? 'bezahlt' : ($nDeliv ? 'offen' : '') ?>"><?= $nDelivSent ?> von <?= $nDigital ?> verschickt</span></td><td class="right"><?= $runBtn('deliver', 'Jetzt senden') ?></td></tr>
+          </table></div>
+          <p class="small muted" style="margin-bottom:0">Bestellungen ohne E-Mail-Adresse: Der Download-Link steht mit QR-Code auf dem Kuvert-Zettel.</p>
+        </div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <h2 style="margin:0;flex:0 0 auto">Bestellungen (<?= count($orders) ?>)</h2>
+            <div class="shrink small">Filter:
+              <a href="admin.php?a=kg&tab=orders&id=<?= $id ?>">alle</a>
+              <?php foreach (ORDER_STATUS as $k => $l): ?> · <a href="admin.php?a=kg&tab=orders&id=<?= $id ?>&st=<?= $k ?>"><?= h($l) ?></a><?php endforeach; ?>
+            </div>
+          </div>
+          <form method="post" action="admin.php?a=order_status">
+            <?= csrf_field() ?><input type="hidden" name="back" value="<?= h($back) ?>">
+            <div class="tablewrap"><table>
+              <tr><th><input type="checkbox" onclick="document.querySelectorAll('.osel').forEach(c=>c.checked=this.checked)"></th><th>Nr.</th><th>Datum</th><th>Kind</th><th>Gruppe</th><th>Eltern</th><th>Paket</th><th class="right">Einzel</th><th class="right">Betrag</th><th>Status</th></tr>
+              <?php foreach ($orders as $o): ?>
+              <tr>
+                <td><input type="checkbox" class="osel" name="order[]" value="<?= $o['id'] ?>"></td>
+                <td><a href="admin.php?a=order&id=<?= $o['id'] ?>" class="mono"><?= h($o['order_no']) ?></a></td>
+                <td class="nowrap small"><?= h(date('d.m. H:i', strtotime($o['created_at'] . ' UTC'))) ?></td>
+                <td><?= $o['code'] ? h(child_name($o)) : '–' ?></td>
+                <td><?= h($o['gname']) ?></td>
+                <td><?= h($o['parent_name']) ?></td>
+                <td><?= $o['pkg_name'] ? h($o['pkg_name']) : '<span class="muted">Nachbestellung</span>' ?></td>
+                <td class="right"><?= (int)$o['n_items'] ?: '' ?></td>
+                <td class="right nowrap"><?= money((int)$o['total_cents']) ?></td>
+                <td><span class="badge <?= h($o['status']) ?>"><?= h(ORDER_STATUS[$o['status']] ?? $o['status']) ?></span></td>
+              </tr>
+              <?php endforeach; ?>
+            </table></div>
+            <?php if ($orders): ?>
+            <div class="row" style="margin-top:12px;max-width:520px">
+              <div><select name="status"><?php foreach (ORDER_STATUS as $k => $l): ?><option value="<?= $k ?>"><?= h($l) ?></option><?php endforeach; ?></select></div>
+              <div class="shrink"><button class="btn">Markierte setzen</button></div>
+            </div>
+            <?php endif; ?>
+          </form>
+        </div>
+        <?php
+    }
+    admin_foot();
+}
+
+function photo_grid(array $photos, int $kgId, string $back, bool $actions = false): void
+{
+    if (!$photos) {
+        echo '<p class="muted small">Keine Fotos.</p>';
+        return;
+    }
+    if ($actions) {
+        echo '<form method="post" action="admin.php?a=photos_action">' . csrf_field() . '<input type="hidden" name="back" value="' . h($back) . '">';
+    }
+    echo '<div class="thumbs">';
+    foreach ($photos as $p) {
+        echo '<label class="thumb' . ($p['hidden'] ? ' hidden-photo' : '') . '">';
+        if ($actions) {
+            echo '<input type="checkbox" name="photo[]" value="' . $p['id'] . '">';
+        }
+        echo '<img src="img.php?id=' . $p['id'] . '&s=a" loading="lazy" alt=""><span class="cap">' . h($p['orig_name']) . ($p['hidden'] ? ' · ausgeblendet' : '') . '</span></label>';
+    }
+    echo '</div>';
+    if ($actions) {
+        ?>
+        <div class="row" style="margin-top:14px">
+          <div class="shrink"><select name="do" onchange="this.form.target_sel.style.display=this.value==='move'?'':'none'">
+            <option value="move">Verschieben nach …</option><option value="hide">Ausblenden</option><option value="show">Einblenden</option><option value="delete">Löschen</option>
+          </select></div>
+          <div><select name="target" id="target_sel"><?= target_options($kgId) ?></select></div>
+          <div class="shrink"><button class="btn" onclick="return this.form.do.value!=='delete'||confirm('Markierte Fotos endgültig löschen?')">Ausführen</button></div>
+        </div></form>
+        <?php
+    }
+}
+
+function view_child(array $c, array $kg): void
+{
+    $photos = rows('SELECT * FROM photos WHERE child_id = ? ORDER BY sort, id', [$c['id']]);
+    $groups = rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$kg['id']]);
+    $orders = rows('SELECT * FROM orders WHERE child_id = ? ORDER BY created_at DESC', [$c['id']]);
+    $link = base_url() . '/?c=' . $c['code'];
+    admin_head(child_name($c), 'dash');
+    ?>
+    <nav class="crumbs"><a href="admin.php">Kunden</a><span aria-hidden="true">›</span><a href="admin.php?a=kg&tab=children&id=<?= $kg['id'] ?>"><?= h($kg['name']) ?></a><span aria-hidden="true">›</span><b><?= h(card_unclaimed($c) ? 'Karte ' . fmt_code($c['code']) : child_name($c)) ?></b></nav>
+    <?php if (card_unclaimed($c)): ?><div class="flash flash-ok">Karte ohne Namen, noch nicht eingetragen (Status: <?= h(card_status($c)) ?>). Sobald die Eltern den QR-Code scannen, tragen sie sich hier ein.</div><?php endif; ?>
+    <div class="grid2">
+      <div class="card">
+        <form method="post" action="admin.php?a=child_save&id=<?= $c['id'] ?>">
+          <?= csrf_field() ?>
+          <div class="row">
+            <div><label>Vorname</label><input type="text" name="first_name" value="<?= h($c['first_name']) ?>"></div>
+            <div><label>Nachname</label><input type="text" name="last_name" value="<?= h($c['last_name']) ?>"></div>
+          </div>
+          <label>Gruppe</label>
+          <select name="group_id"><option value="">–</option><?php foreach ($groups as $g): ?><option value="<?= $g['id'] ?>" <?= (int)$c['group_id'] === (int)$g['id'] ? 'selected' : '' ?>><?= h($g['name']) ?></option><?php endforeach; ?></select>
+          <div class="actions"><button class="btn">Speichern</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <p>Zugangscode: <b class="mono" style="font-size:1.2rem"><?= fmt_code($c['code']) ?></b></p>
+        <p class="small">Eltern-Link: <a href="<?= h($link) ?>" target="_blank" class="mono"><?= h($link) ?></a></p>
+        <?php if ($c['claimed_at'] && !$c['registered_at']): ?>
+        <h3>Eingetragen über die Karte</h3>
+        <p class="small" style="margin-top:0">Am <?= h(date('d.m.Y H:i', strtotime($c['claimed_at'] . ' UTC'))) ?> von <b><?= h($c['parent_name']) ?></b><?= $c['parent_email'] ? ' · ' . h($c['parent_email']) : '' ?><?= $c['parent_phone'] ? ' · ' . h($c['parent_phone']) : '' ?>. AGB akzeptiert.</p>
+        <?php elseif (!$c['registered_at'] && $c['parent_email']): ?>
+        <p class="small">E-Mail der Eltern: <?= h($c['parent_email']) ?></p>
+        <?php endif; ?>
+        <?php if ($c['registered_at']): ?>
+        <h3>Anmeldung</h3>
+        <p class="small" style="margin-top:0">Online angemeldet am <?= h(date('d.m.Y H:i', strtotime($c['registered_at'] . ' UTC'))) ?> von <b><?= h($c['parent_name']) ?></b><?= $c['parent_email'] ? ' · ' . h($c['parent_email']) : '' ?><?= $c['parent_phone'] ? ' · ' . h($c['parent_phone']) : '' ?>. AGB und Einwilligung akzeptiert.</p>
+        <?php endif; ?>
+        <h3>Paketwahl</h3>
+        <?php $orderedPkg = child_ordered_package((int)$c['id']); ?>
+        <p class="small muted" style="margin-top:0"><?php if ($orderedPkg !== null): ?>Bestellt: <b><?= h($orderedPkg) ?></b>.
+          <?php elseif ($c['package_id']): ?>Verbindlich gewählt<?= $c['package_chosen_at'] ? ' am ' . h(date('d.m.Y H:i', strtotime($c['package_chosen_at'] . ' UTC'))) : '' ?>, noch nicht bestellt. Eltern können nur noch auf ein größeres Paket wechseln.
+          <?php else: ?>Noch kein Paket gewählt.<?php endif; ?></p>
+        <?php if ($orderedPkg === null): ?>
+        <form method="post" action="admin.php?a=child_package&id=<?= $c['id'] ?>" class="row">
+          <?= csrf_field() ?>
+          <div><select name="package_id"><option value="">— keine Wahl (zurücksetzen) —</option>
+            <?php foreach (rows('SELECT * FROM packages WHERE IFNULL(group_id, 0) = ? ORDER BY sort, id', [(int)$c['group_id']]) as $pk): ?><option value="<?= $pk['id'] ?>" <?= (int)$c['package_id'] === (int)$pk['id'] ? 'selected' : '' ?>><?= h($pk['name']) ?> · <?= money((int)$pk['price_cents']) ?></option><?php endforeach; ?></select></div>
+          <div class="shrink"><button class="btn small ghost">Paketwahl ändern</button></div>
+        </form>
+        <?php endif; ?>
+        <?php if ($orders): ?>
+          <h3>Bestellungen</h3>
+          <ul><?php foreach ($orders as $o): ?><li><a href="admin.php?a=order&id=<?= $o['id'] ?>"><?= h($o['order_no']) ?></a> · <?= money((int)$o['total_cents']) ?> · <span class="badge <?= h($o['status']) ?>"><?= h(ORDER_STATUS[$o['status']] ?? '') ?></span></li><?php endforeach; ?></ul>
+        <?php endif; ?>
+        <form method="post" action="admin.php?a=child_delete&id=<?= $c['id'] ?>" onsubmit="return confirm('Kind inkl. aller Fotos löschen?')" style="margin-top:14px">
+          <?= csrf_field() ?><button class="btn small ghost danger">Kind löschen</button>
+        </form>
+      </div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Fotos (<?= count($photos) ?>)</h2>
+      <?php photo_grid($photos, (int)$kg['id'], 'admin.php?a=child&id=' . $c['id'], true); ?>
+    </div>
+    <?php
+    admin_foot();
+}
+
+function view_cards(array $kg): void
+{
+    $cfg = kg_card_cfg($kg);
+    $where = 'c.kg_id = ?';
+    $params = [$kg['id']];
+    $title = 'QR-Karten';
+    $sample = false;
+    if (!empty($_GET['batch'])) {
+        $where .= ' AND c.batch_id = ?';
+        $params[] = (int)$_GET['batch'];
+        $title = 'Druckbogen';
+    } elseif (!empty($_GET['preview'])) {
+        $sample = true;
+    } else {
+        if (!empty($_GET['named'])) {
+            $where .= " AND c.card_type = 'named'";
+            $title = 'Namenskarten';
+        }
+        if (!empty($_GET['group'])) {
+            $where .= ' AND c.group_id = ?';
+            $params[] = (int)$_GET['group'];
+        }
+    }
+    $cards = [];
+    $base = base_url();
+    $mk = function (array $c) use ($base) {
+        $anon = card_unclaimed($c);
+        return ['type' => 'child', 'qr' => $base . '/?c=' . $c['code'], 'code' => fmt_code($c['code']), 'anon' => $anon,
+            'name' => $anon ? '' : trim($c['first_name'] . ' ' . $c['last_name']), 'group' => $c['gname'] ?? '',
+            'pkg' => (string)($c['pkg_name'] ?? ''), 'solo' => ($c['pkg_name'] ?? null) === null || (int)$c['n_photos'] > 0];
+    };
+    if ($sample) {
+        $g = row('SELECT * FROM groups_ WHERE id = ? AND kg_id = ?', [(int)$_GET['preview'], $kg['id']]);
+        foreach ($g ? packages_for((int)$g['id']) : [] as $pk) {
+            $c = row("SELECT c.*, g.name AS gname, pk.name AS pkg_name, pk.n_photos FROM children c LEFT JOIN groups_ g ON g.id = c.group_id
+                LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.package_id = ? AND c.card_type = 'anon' ORDER BY c.claimed_at IS NOT NULL, c.id LIMIT 1", [$pk['id']]);
+            $cards[] = $c ? $mk($c) : ['type' => 'child', 'qr' => $base . '/?c=MUSTERXX', 'code' => 'XXXX-XXXX', 'anon' => true, 'name' => '',
+                'group' => $g['name'], 'pkg' => $pk['name'], 'solo' => (int)$pk['n_photos'] > 0];
+        }
+        $title = 'Vorschau';
+    } elseif (empty($_GET['special']) || !empty($_GET['batch']) || !empty($_GET['named'])) {
+        foreach (rows("SELECT c.*, g.name AS gname, pk.name AS pkg_name, pk.n_photos FROM children c LEFT JOIN groups_ g ON g.id = c.group_id
+            LEFT JOIN packages pk ON pk.id = c.package_id WHERE $where ORDER BY g.name, c.card_type DESC, pk.sort, c.last_name, c.first_name, c.id", $params) as $c) {
+            $cards[] = $mk($c);
+        }
+    }
+    if (!empty($_GET['special'])) {
+        $title = 'Sonderkarten';
+        foreach (rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$kg['id']]) as $g) {
+            $cards[] = ['type' => 'group', 'qr' => 'KITAFOTO:G:' . $g['code'], 'name' => $g['name']];
+        }
+        $cards[] = ['type' => 'pause', 'qr' => 'KITAFOTO:PAUSE'];
+    }
+    $a7 = $cfg['size'] === 'a7';
+    ?><!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title><?= h($title) ?> <?= h($kg['name']) ?></title>
+<style>
+  @page{size:A4;margin:0}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#111;background:#888}
+  .page{width:210mm;height:297mm;display:grid;background:#fff;margin:10mm auto;page-break-after:always}
+  .a6 .page{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+  .a7 .page{grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr)}
+  .c{border:.2mm dashed #bbb;padding:7mm 8mm;display:flex;flex-direction:column;align-items:center;text-align:center;overflow:hidden}
+  .studio{font-size:9pt;color:#666;letter-spacing:.06em;text-transform:uppercase}
+  .kg{font-size:10pt;margin-top:1mm}
+  .qr{width:58mm;height:58mm;margin:4mm 0 3mm}
+  .qr svg{width:100%;height:100%;display:block}
+  .name{font-size:16pt;font-weight:700;width:100%}
+  .group{font-size:10.5pt;color:#333;margin-top:1mm}
+  .pk{margin-top:2mm;font-size:9pt;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border:.4mm solid #111;border-radius:1.5mm;padding:.8mm 3mm}
+  .pk.nosolo{background:#111;color:#fff}
+  .line{width:85%;border-bottom:.3mm solid #444;text-align:left;font-size:8pt;color:#555;padding:5mm 0 1mm;margin-bottom:1mm}
+  .info{font-size:8.5pt;color:#333;margin-top:auto;line-height:1.35}
+  .addr{font-weight:700;font-size:9.5pt}
+  .code{font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:12pt;letter-spacing:.08em;margin:1mm 0}
+  .big{font-size:24pt;font-weight:800;margin-top:6mm}
+  .pause .big{color:#b42318}
+  /* A7 quer: QR links, Text rechts */
+  .a7 .c{flex-direction:row;align-items:center;text-align:left;padding:4mm 5mm;gap:4mm}
+  .a7 .c .qr{width:38mm;height:38mm;margin:0;flex:0 0 38mm}
+  .a7 .c .txt{display:flex;flex-direction:column;align-items:flex-start;min-width:0;flex:1;height:100%;justify-content:center}
+  .a7 .studio{font-size:7pt}.a7 .kg{font-size:7.5pt}.a7 .name{font-size:11pt}.a7 .group{font-size:8pt}
+  .a7 .pk{font-size:7pt;padding:.5mm 2mm;margin-top:1mm}.a7 .line{width:100%;padding-top:3mm;font-size:7pt}
+  .a7 .info{font-size:7pt;margin-top:1.5mm}.a7 .addr{font-size:7.5pt}.a7 .code{font-size:9.5pt}
+  .a7 .big{font-size:14pt;margin:0}
+  .bar{position:fixed;top:0;left:0;right:0;background:#222;color:#fff;padding:10px;text-align:center;font-size:14px;z-index:2}
+  .bar button{font-size:14px;padding:6px 14px;margin-left:10px}
+  @media print{body{background:#fff}.page{margin:0}.bar{display:none}}
+</style></head><body class="<?= $a7 ? 'a7' : 'a6' ?>">
+<div class="bar"><?= count($cards) ?> Karten · <?= $a7 ? 'A7, 8' : 'A6, 4' ?> pro Seite · A4 hochformat, Skalierung 100 %, ohne Ränder drucken <button onclick="print()">Drucken</button></div>
+<div id="out"></div>
+<script src="assets/qrcode.js"></script>
+<script>
+const cards = <?= json_encode($cards, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+const cfg = <?= json_encode($cfg, JSON_UNESCAPED_UNICODE) ?>, kg = <?= json_encode($kg['name']) ?>;
+const deadline = <?= json_encode(date_de($kg['order_deadline'])) ?>, a7 = <?= $a7 ? 'true' : 'false' ?>, per = a7 ? 8 : 4;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function qr(text){ const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({cellSize:4, margin:2, scalable:true}); }
+const head = () => (cfg.studio ? `<div class="studio">${esc(cfg.studio)}</div>` : '') + (cfg.show_kg ? `<div class="kg">${esc(kg)}</div>` : '');
+const wrap = (q, t, cls = '') => a7 ? `<div class="c ${cls}"><div class="qr">${q}</div><div class="txt">${t}</div></div>` : `<div class="c ${cls}">${t.replace('%QR%', `<div class="qr">${q}</div>`)}</div>`;
+let html = '';
+cards.forEach((c, i) => {
+  if (i % per === 0) html += (i ? '</div>' : '') + '<div class="page">';
+  if (c.type === 'child') {
+    const pk = c.pkg ? `<div class="pk${c.solo ? '' : ' nosolo'}">${esc(c.pkg)}${c.solo || c.anon ? '' : ' · kein Einzelfoto'}</div>` : '';
+    const who = c.anon ? pk + `<div class="group">${esc(c.group)}</div>` + (cfg.name_line ? '<div class="line">Name:</div>' : '')
+                       : `<div class="name">${esc(c.name)}</div><div class="group">${esc(c.group)}</div>` + pk;
+    const info = `<div class="info">${cfg.intro ? esc(cfg.intro) + '<br>' : ''}${cfg.addr ? `<span class="addr">${esc(cfg.addr)}</span>` : ''}
+      <div class="code">${esc(c.code)}</div>${deadline ? 'Bestellschluss: ' + esc(deadline) : ''}${deadline && cfg.pay ? '<br>' : ''}${esc(cfg.pay)}${cfg.extra ? '<br>' + esc(cfg.extra) : ''}</div>`;
+    html += wrap(qr(c.qr), head() + (a7 ? '' : '%QR%') + who + info);
+  } else if (c.type === 'group') {
+    html += wrap(qr(c.qr), head() + '<div class="big">GRUPPENFOTO</div>' + (a7 ? '' : '%QR%') + `<div class="name">${esc(c.name)}</div><div class="info">Vor dem Gruppenfoto fotografieren.</div>`);
+  } else {
+    html += wrap(qr(c.qr), head() + '<div class="big">PAUSE</div>' + (a7 ? '' : '%QR%') + '<div class="info">Bilder danach werden keinem Kind zugeordnet, bis die nächste Karte fotografiert wird.</div>', 'pause');
+  }
+});
+if (cards.length) {
+  const rest = (per - cards.length % per) % per;
+  for (let i = 0; i < rest; i++) html += '<div class="c"></div>';
+  html += '</div>';
+}
+document.getElementById('out').innerHTML = html || '<p style="color:#fff;text-align:center;margin-top:80px">Keine Karten vorhanden.</p>';
+</script>
+</body></html>
+<?php
+}
+
+function view_order(array $o): void
+{
+    $items = rows('SELECT * FROM order_items WHERE order_id = ? ORDER BY id', [$o['id']]);
+    $c = $o['child_id'] ? row('SELECT c.*, g.name AS gname FROM children c LEFT JOIN groups_ g ON g.id = c.group_id WHERE c.id = ?', [$o['child_id']]) : null;
+    $kg = row('SELECT * FROM kindergartens WHERE id = ?', [$o['kg_id']]);
+    admin_head('Bestellung ' . $o['order_no'], 'dash');
+    ?>
+    <p class="small"><a href="admin.php?a=kg&tab=orders&id=<?= $kg['id'] ?>">← Bestellungen <?= h($kg['name']) ?></a></p>
+    <h1>Bestellung <?= h($o['order_no']) ?> <span class="badge <?= h($o['status']) ?>"><?= h(ORDER_STATUS[$o['status']] ?? '') ?></span></h1>
+    <div class="grid2">
+      <div class="card">
+        <p><b>Kind:</b> <?= $c ? '<a href="admin.php?a=child&id=' . $c['id'] . '">' . h(child_name($c)) . '</a> (' . h($c['gname']) . ')' : '–' ?><br>
+        <b>Eltern:</b> <?= h($o['parent_name']) ?><br>
+        <?php if ($o['email']): ?><b>E-Mail:</b> <a href="mailto:<?= h($o['email']) ?>"><?= h($o['email']) ?></a><br><?php endif; ?>
+        <?php if ($o['phone']): ?><b>Telefon:</b> <?= h($o['phone']) ?><br><?php endif; ?>
+        <b>Bestellt:</b> <?= h(date('d.m.Y H:i', strtotime($o['created_at'] . ' UTC'))) ?><br>
+        <?php if ($o['paid_at']): ?><b>Bezahlt:</b> <?= h(date('d.m.Y H:i', strtotime($o['paid_at'] . ' UTC'))) ?><br><?php endif; ?>
+        <b>Summe:</b> <?= money((int)$o['total_cents']) ?></p>
+        <form method="post" action="admin.php?a=order_status&id=<?= $o['id'] ?>" class="row">
+          <?= csrf_field() ?><input type="hidden" name="back" value="admin.php?a=order&id=<?= $o['id'] ?>">
+          <div><select name="status"><?php foreach (ORDER_STATUS as $k => $l): ?><option value="<?= $k ?>" <?= $o['status'] === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
+          <div class="shrink"><button class="btn">Status setzen</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <form method="post" action="admin.php?a=order_note&id=<?= $o['id'] ?>">
+          <?= csrf_field() ?>
+          <label style="margin-top:0">Notiz / Anmerkung der Eltern</label>
+          <textarea name="note"><?= h($o['note']) ?></textarea>
+          <div class="actions"><button class="btn ghost">Notiz speichern</button></div>
+        </form>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <tr><th>Foto</th><th>Datei</th><th>Produkt</th><th class="right">Menge</th><th class="right">Preis</th><th class="right">Summe</th></tr>
+        <?php foreach ($items as $i): ?>
+        <tr>
+          <td><?php if ($i['photo_id']): ?><img src="img.php?id=<?= $i['photo_id'] ?>&s=a" style="height:80px;border-radius:4px"><?php endif; ?></td>
+          <td class="mono small"><?= h($i['photo_orig_name']) ?></td>
+          <td><?= $i['kind'] === 'package' ? '<b>' . h($i['product_name']) . '</b> <span class="badge bezahlt">Paket</span>' : h($i['product_name']) ?></td>
+          <td class="right"><?= (int)$i['qty'] ?></td>
+          <td class="right"><?= $i['kind'] === 'pkg_photo' ? '<span class="muted small">im Paket</span>' : money((int)$i['unit_cents']) ?></td>
+          <td class="right"><?= $i['kind'] === 'pkg_photo' ? '' : money((int)$i['unit_cents'] * (int)$i['qty']) ?></td>
+        </tr>
+        <?php endforeach; ?>
+        <tr><td colspan="5" class="right"><b>Gesamt</b></td><td class="right"><b><?= money((int)$o['total_cents']) ?></b></td></tr>
+      </table>
+    </div>
+    <?php
+    admin_foot();
+}
+
+function view_print_orders(array $kg, string $mode): void
+{
+    $orders = rows("SELECT o.*, c.first_name, c.last_name, c.code, g.name AS gname
+        FROM orders o LEFT JOIN children c ON c.id = o.child_id LEFT JOIN groups_ g ON g.id = c.group_id
+        WHERE o.kg_id = ? AND o.status <> 'storniert'
+        ORDER BY g.name, c.last_name, c.first_name, o.order_no", [$kg['id']]);
+    $items = [];
+    foreach (rows("SELECT i.* FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.kg_id = ? ORDER BY i.id", [$kg['id']]) as $i) {
+        $items[$i['order_id']][] = $i;
+    }
+    $summary = function (int $oid) use ($items): string {
+        $agg = [];
+        foreach ($items[$oid] ?? [] as $i) {
+            if ($i['kind'] === 'pkg_photo') {
+                continue;
+            }
+            $agg[$i['product_name']] = ($agg[$i['product_name']] ?? 0) + (int)$i['qty'];
+        }
+        $out = [];
+        foreach ($agg as $p => $n) {
+            $out[] = $n . '× ' . $p;
+        }
+        return implode(', ', $out);
+    };
+    $studio = setting('studio_name');
+    ?><!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title><?= $mode === 'slips' ? 'Kuvert-Zettel' : 'Kassaliste' ?> <?= h($kg['name']) ?></title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:10.5pt;color:#111;margin:14mm}
+  h1{font-size:15pt;margin:0 0 2mm} h2{font-size:12.5pt;margin:8mm 0 2mm;page-break-after:avoid}
+  table{width:100%;border-collapse:collapse} th,td{border:.25mm solid #999;padding:1.6mm 2mm;text-align:left;vertical-align:top}
+  th{background:#eee;font-size:9pt} .r{text-align:right} .box{width:14mm} .sig{width:38mm}
+  .grp{page-break-inside:auto} tr{page-break-inside:avoid}
+  .slips{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+  .slip{border:.3mm dashed #777;padding:5mm;page-break-inside:avoid;min-height:60mm}
+  .slip .n{font-size:14pt;font-weight:700} .slip .amt{font-size:16pt;font-weight:800;margin-top:3mm}
+  .slip table td,.slip table th{border:0;border-bottom:.2mm solid #ccc;padding:1mm 0}
+  .muted{color:#666} .bar{margin-bottom:6mm} @media print{.bar{display:none}}
+  .dl{display:flex;gap:3mm;align-items:center;margin-top:3mm;font-size:8.5pt;border-top:.2mm solid #ccc;padding-top:2mm} .dlqr{width:20mm;flex:0 0 20mm} .dlqr svg{width:100%;height:auto;display:block}
+  .mono{font-family:ui-monospace,Menlo,monospace}
+</style></head><body>
+<div class="bar"><button onclick="print()">Drucken</button></div>
+<script src="assets/qrcode.js"></script>
+<script>document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[data-qr]').forEach(el => { const q = qrcode(0, 'M'); q.addData(el.dataset.qr); q.make(); el.innerHTML = q.createSvgTag({cellSize: 3, margin: 0, scalable: true}); }));</script>
+<h1><?= h($studio) ?> – <?= h($kg['name']) ?></h1>
+<div class="muted"><?= $mode === 'slips' ? 'Kuvert-Zettel' : 'Kassaliste für Barzahlung bei der Ausgabe' ?> · Stand <?= date('d.m.Y H:i') ?> · <?= count($orders) ?> Bestellungen</div>
+<?php if ($mode === 'slips'): ?>
+  <div class="slips" style="margin-top:6mm">
+  <?php foreach ($orders as $o): ?>
+    <div class="slip">
+      <div class="muted"><?= h($kg['name']) ?> · Gruppe <?= h($o['gname'] ?: '–') ?></div>
+      <div class="n"><?= h($o['code'] ? child_name($o) : '–') ?></div>
+      <div class="muted">Bestellung <?= h($o['order_no']) ?> · <?= h($o['parent_name']) ?></div>
+      <table style="margin-top:2mm">
+        <?php foreach ($items[$o['id']] ?? [] as $i): ?>
+        <?php if ($i['kind'] === 'package'): ?>
+        <tr><td colspan="2"><b><?= h($i['product_name']) ?></b></td><td class="r"><?= money((int)$i['unit_cents']) ?></td></tr>
+        <?php elseif ($i['kind'] === 'pkg_photo'): ?>
+        <tr><td style="padding-left:4mm"><?= (int)$i['qty'] ?>× <?= h($i['lab_code'] ?: 'Foto') ?></td><td class="muted"><?= h($i['photo_orig_name']) ?></td><td class="r muted">im Paket</td></tr>
+        <?php else: ?>
+        <tr><td><?= (int)$i['qty'] ?>× <?= h($i['product_name']) ?></td><td class="muted"><?= h($i['photo_orig_name']) ?></td><td class="r"><?= money((int)$i['qty'] * (int)$i['unit_cents']) ?></td></tr>
+        <?php endif; ?>
+        <?php endforeach; ?>
+      </table>
+      <div class="amt"><?= $o['status'] === 'offen' ? 'Zu bezahlen: ' . money((int)$o['total_cents']) : 'Bereits bezahlt (' . money((int)$o['total_cents']) . ')' ?></div>
+      <?php if ($dl = delivery_for((int)$o['id'])): $dlink = base_url() . '/?d=' . $dl['token']; ?>
+      <div class="dl"><div class="dlqr" data-qr="<?= h($dlink) ?>"></div><div>Deine Dateien zum Herunterladen<?= $dl['expires_at'] ? ' (bis ' . h(date_de($dl['expires_at'])) . ')' : '' ?>:<br><span class="mono" style="font-size:7.5pt;word-break:break-all"><?= h($dlink) ?></span></div></div>
+      <?php endif; ?>
+    </div>
+  <?php endforeach; ?>
+  </div>
+<?php else:
+    $byGroup = [];
+    foreach ($orders as $o) {
+        $byGroup[$o['gname'] ?: 'Ohne Gruppe'][] = $o;
+    }
+    $grand = 0;
+    foreach ($byGroup as $gname => $list):
+        $gsum = array_sum(array_map(fn($o) => $o['status'] === 'offen' ? (int)$o['total_cents'] : 0, $list));
+        $grand += $gsum; ?>
+  <div class="grp">
+    <h2>Gruppe <?= h($gname) ?></h2>
+    <table>
+      <tr><th>Kind</th><th>Bestellung</th><th>Inhalt</th><th class="r">Betrag</th><th class="box">bezahlt</th><th class="sig">Unterschrift</th></tr>
+      <?php foreach ($list as $o): ?>
+      <tr>
+        <td><b><?= h($o['code'] ? child_name($o) : '–') ?></b><br><span class="muted"><?= h($o['parent_name']) ?></span></td>
+        <td><?= h($o['order_no']) ?></td>
+        <td><?= h($summary((int)$o['id'])) ?></td>
+        <td class="r"><b><?= money((int)$o['total_cents']) ?></b></td>
+        <td><?= $o['status'] === 'offen' ? '☐' : '✔' ?></td>
+        <td></td>
+      </tr>
+      <?php endforeach; ?>
+      <tr><td colspan="3" class="r">Noch zu kassieren in dieser Gruppe</td><td class="r"><b><?= money($gsum) ?></b></td><td colspan="2"></td></tr>
+    </table>
+  </div>
+  <?php endforeach; ?>
+  <h2>Gesamt noch zu kassieren: <?= money($grand) ?></h2>
+<?php endif; ?>
+</body></html>
+<?php
+}
+
+function view_products(): void
+{
+    $products = rows('SELECT * FROM products ORDER BY sort, id');
+    admin_head('Produkte', 'products');
+    ?>
+    <h1>Paket-Vorlagen</h1>
+    <p class="muted"><b>Die Vorlage wird beim Anlegen einer Gruppe kopiert</b>; danach änderst du die Pakete direkt in der Gruppe (Kunde → Gruppen &amp; Pakete). Änderungen hier wirken nur auf neue Gruppen.</p>
+    <p class="muted">Eltern wählen zuerst ein Paket und danach in der Galerie die Fotos dafür. <b>Die Wahl ist verbindlich:</b> Danach sehen Eltern die anderen Pakete nicht mehr und können nur noch auf ein teureres Paket wechseln, nie auf ein günstigeres. Korrigieren kannst nur du (beim jeweiligen Kind). Der Inhalt bestimmt, was das Labor je gewähltem Foto produziert – Schreibweise: <span class="mono">1x 20x30, 2x 13x18</span> (Menge x Laborcode). Preise sind Endpreise inkl. MwSt.</p>
+    <div class="card">
+      <form method="post" action="admin.php?a=package_setting" class="row" style="align-items:center">
+        <?= csrf_field() ?>
+        <label style="font-weight:400;margin:0;flex:3"><input type="checkbox" name="require_package" <?= setting('require_package', '1') === '1' ? 'checked' : '' ?>> <b>Paket ist bei der ersten Bestellung Pflicht.</b> Einzelabzüge gibt es nur zusätzlich; bei späteren Bestellungen desselben Kindes ist kein Paket mehr nötig.</label>
+        <div class="shrink"><button class="btn ghost">Speichern</button></div>
+      </form>
+    </div>
+    <?php foreach (array_merge(rows('SELECT * FROM packages WHERE group_id IS NULL ORDER BY sort, id'), [null]) as $pk): ?>
+    <div class="card">
+      <form method="post" action="admin.php?a=package_save<?= $pk ? '&id=' . $pk['id'] : '' ?>">
+        <?= csrf_field() ?>
+        <?php if (!$pk): ?><h3 style="margin-top:0">Neue Vorlage</h3><?php endif; ?>
+        <div class="row">
+          <div style="flex:2"><label>Name</label><input type="text" name="name" value="<?= h($pk['name'] ?? '') ?>" placeholder="z. B. Premium-Paket"></div>
+          <div style="flex:3"><label>Beschreibung für Eltern</label><input type="text" name="description" value="<?= h($pk['description'] ?? '') ?>"></div>
+          <div class="shrink" style="width:110px"><label>Preis €</label><input type="text" name="price" value="<?= $pk ? number_format($pk['price_cents'] / 100, 2, ',', '') : '' ?>"></div>
+        </div>
+        <div class="row">
+          <div class="shrink" style="width:130px"><label>Wunschfotos</label><input type="number" name="n_photos" min="0" max="20" value="<?= (int)($pk['n_photos'] ?? 1) ?>"></div>
+          <div style="flex:2"><label>Inhalt je Wunschfoto</label><input type="text" name="portrait_items" value="<?= h($pk['portrait_items'] ?? '') ?>" placeholder="1x 20x30, 2x 13x18"></div>
+          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="with_group" <?= !$pk || $pk['with_group'] ? 'checked' : '' ?>> mit Gruppenfoto</label></div>
+          <div style="flex:2"><label>Inhalt Gruppenfoto</label><input type="text" name="group_items" value="<?= h($pk['group_items'] ?? '') ?>" placeholder="1x 20x30"></div>
+        </div>
+        <div class="row">
+          <div class="shrink" style="width:150px"><label>Datei-Upgrade €</label><input type="text" name="digital_price" value="<?= $pk && (int)$pk['digital_price_cents'] ? number_format($pk['digital_price_cents'] / 100, 2, ',', '') : '' ?>" placeholder="leer = keines"></div>
+          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="digital_group" <?= $pk && $pk['digital_group'] ? 'checked' : '' ?>> auch Gruppenfoto als Datei</label></div>
+          <div class="small muted" style="flex:4">Upgrade-Knopf in der Galerie: alle fürs Paket gewählten Wunschfotos zusätzlich als Datei, zu diesem Aufpreis. Auch nach der Bestellung noch buchbar.<?= $pk && (int)$pk['digital_price_cents'] && digital_offer($pk) === null ? ' <b>Wird nicht angeboten, weil „digital“ schon im Paketinhalt steht.</b>' : '' ?></div>
+        </div>
+        <div class="row">
+          <div class="shrink" style="width:80px"><label>Reihenf.</label><input type="number" name="sort" value="<?= (int)($pk['sort'] ?? 0) ?>"></div>
+          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="active" <?= !$pk || $pk['active'] ? 'checked' : '' ?>> aktiv</label></div>
+          <div class="small muted" style="flex:4"><?= $pk ? 'Eltern sehen: ' . h(package_contents($pk)) : '' ?></div>
+          <div class="shrink"><button class="btn"><?= $pk ? 'Speichern' : 'Anlegen' ?></button></div>
+        </div>
+      </form>
+      <?php if ($pk): ?>
+      <form method="post" action="admin.php?a=package_delete&id=<?= $pk['id'] ?>" onsubmit="return confirm('Paket löschen?')" style="margin-top:6px">
+        <?= csrf_field() ?><button class="btn small ghost danger">Löschen</button>
+      </form>
+      <?php endif; ?>
+    </div>
+    <?php endforeach; ?>
+
+    <h1 style="margin-top:1.4em">Einzelabzüge und Dateien</h1>
+    <p class="muted">Gelten für alle Kunden: beim Überhang, bei „Noch ein Abzug“ und für Nachbestellungen. Beim Überhang angeboten werden die Produkte mit den Laborcodes <span class="mono"><?= h(str_replace('|', ' · ', setting('overflow_codes'))) ?></span> (einstellbar unter Automatik). Der Laborcode wird im Labor-Ordner als Ordnername verwendet. Für eine Datei lautet er <span class="mono">digital</span>; für „Abzug + Datei“ beides mit Komma: <span class="mono">13x18, digital</span>.</p>
+    <?php foreach (array_merge($products, [null]) as $p): ?>
+    <div class="card">
+      <form method="post" action="admin.php?a=product_save<?= $p ? '&id=' . $p['id'] : '' ?>">
+        <?= csrf_field() ?>
+        <?php if (!$p): ?><h3 style="margin-top:0">Neues Produkt</h3><?php endif; ?>
+        <div class="row">
+          <div style="flex:2"><label>Name</label><input type="text" name="name" value="<?= h($p['name'] ?? '') ?>" placeholder="z. B. Foto 13×18"></div>
+          <div style="flex:2"><label>Beschreibung</label><input type="text" name="description" value="<?= h($p['description'] ?? '') ?>"></div>
+          <div><label>Laborcode</label><input type="text" name="lab_code" value="<?= h($p['lab_code'] ?? '') ?>" placeholder="13x18 oder 13x18, digital"></div>
+          <div class="shrink" style="width:110px"><label>Preis €</label><input type="text" name="price" value="<?= $p ? number_format($p['price_cents'] / 100, 2, ',', '') : '' ?>"></div>
+          <div class="shrink" style="width:80px"><label>Reihenf.</label><input type="number" name="sort" value="<?= (int)($p['sort'] ?? 0) ?>"></div>
+          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="active" <?= !$p || $p['active'] ? 'checked' : '' ?>> aktiv</label></div>
+          <div class="shrink"><button class="btn"><?= $p ? 'Speichern' : 'Anlegen' ?></button></div>
+        </div>
+      </form>
+      <?php if ($p): ?>
+      <form method="post" action="admin.php?a=product_delete&id=<?= $p['id'] ?>" onsubmit="return confirm('Produkt löschen?')" style="margin-top:6px">
+        <?= csrf_field() ?><button class="btn small ghost danger">Löschen</button>
+      </form>
+      <?php endif; ?>
+    </div>
+    <?php endforeach;
+    admin_foot();
+}
+
+function view_settings(): void
+{
+    admin_head('Einstellungen', 'settings');
+    ?>
+    <h1>Einstellungen</h1>
+    <div class="grid2">
+    <div class="card">
+      <form method="post" action="admin.php?a=settings_save" enctype="multipart/form-data">
+        <?= csrf_field() ?>
+        <label style="margin-top:0">Studio-Name</label><input type="text" name="studio_name" value="<?= h(setting('studio_name')) ?>">
+        <label>Adresse der Galerie (für QR-Codes)</label><input type="text" name="base_url" value="<?= h(setting('base_url')) ?>" placeholder="<?= h(base_url()) ?>">
+        <label>Begrüßungstext in der Galerie</label><textarea name="gallery_intro"><?= h(setting('gallery_intro')) ?></textarea>
+        <label>Kontakt (Fußzeile der Galerie)</label><input type="text" name="contact" value="<?= h(setting('contact')) ?>" placeholder="Tel. / E-Mail / Impressum-Link">
+        <label>Datenschutz-Hinweis</label><textarea name="privacy_text"><?= h(setting('privacy_text')) ?></textarea>
+        <h3>Online-Fragebogen</h3>
+        <label>AGB (werden im Fragebogen angezeigt und müssen akzeptiert werden)</label><textarea name="terms_text" style="min-height:160px"><?= h(setting('terms_text')) ?></textarea>
+        <label>Einwilligung zum Fotografieren (Text neben dem Häkchen)</label><textarea name="consent_text" style="min-height:80px"><?= h(setting('consent_text')) ?></textarea>
+        <h3>Wasserzeichen</h3>
+        <label>Text (leer = kein Text)</label><input type="text" name="watermark_text" value="<?= h(setting('watermark_text')) ?>">
+        <label>Logo als PNG mit Transparenz (optional, wird mittig eingeblendet)</label><input type="file" name="watermark" accept="image/png">
+        <?php if (is_file(DATA_DIR . '/watermark.png')): ?><label style="font-weight:400"><input type="checkbox" name="remove_watermark"> Logo entfernen</label><?php endif; ?>
+        <p class="small muted">E-Mail-Versand, Erinnerungen und Mailtexte stellst du unter <a href="admin.php?a=auto">Automatik</a> ein.</p>
+        <div class="actions"><button class="btn">Speichern</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Passwort ändern</h2>
+      <form method="post" action="admin.php?a=password">
+        <?= csrf_field() ?>
+        <label>Altes Passwort</label><input type="password" name="old" autocomplete="current-password">
+        <label>Neues Passwort</label><input type="password" name="new" minlength="8" autocomplete="new-password">
+        <div class="actions"><button class="btn ghost">Ändern</button></div>
+      </form>
+      <h2>System</h2>
+      <p class="small muted">PHP <?= PHP_VERSION ?> · GD <?= function_exists('imagettftext') ? 'mit FreeType' : 'ohne FreeType' ?> · vips <?= tool_path('vipsthumbnail') ? 'ja' : '<b>fehlt</b>' ?> · zbar <?= tool_path('zbarimg') ? 'ja' : '<b>fehlt</b>' ?> · Upload-Limit <?= h(ini_get('upload_max_filesize')) ?> · Datenordner <?= is_writable(DATA_DIR) ? 'beschreibbar' : '<b style="color:#b42318">nicht beschreibbar</b>' ?></p>
+    </div>
+    </div>
+    <?php
+    admin_foot();
+}
+
+function view_ordered_photos(array $kg): void
+{
+    $list = ordered_photos((int)$kg['id']);
+    $names = array_values(array_unique(array_column($list, 'file')));
+    admin_head('Bestellte Fotos', 'dash');
+    ?>
+    <p class="small"><a href="admin.php?a=kg&tab=orders&id=<?= $kg['id'] ?>">← Bestellungen <?= h($kg['name']) ?></a></p>
+    <h1>Bestellte Fotos zum Bearbeiten</h1>
+    <p class="muted"><?= count($list) ?> Fotos – jedes bestellte Foto genau einmal, egal wie oft und in welchen Formaten es bestellt wurde. Stornierte Bestellungen zählen nicht.</p>
+    <?php if (!$list): ?><div class="card"><p>Noch keine Bestellungen.</p></div><?php else: ?>
+    <div class="grid2">
+      <div class="card">
+        <h2 style="margin-top:0">In einen Ordner kopieren</h2>
+        <p>Liste herunterladen und am Mac <span class="mono">tools/bearbeitung-export.command</span> doppelklicken. Das Skript kopiert die bestellten Dateien (auch RAW, gleicher Dateiname) nach <span class="mono">Gruppe/Kind/</span> sortiert in einen Ordner.</p>
+        <div class="actions"><a class="btn" href="admin.php?a=export_edit&id=<?= $kg['id'] ?>">Bearbeitungsliste (CSV)</a></div>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0">Dateinamen</h2>
+        <p class="small muted">Zum Kopieren, z. B. für die Suche in Capture One.</p>
+        <textarea readonly style="min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:.85rem" onclick="this.select()"><?= h(implode("\n", $names)) ?></textarea>
+      </div>
+    </div>
+    <div class="card"><div class="tablewrap"><table>
+      <tr><th>Foto</th><th>Datei</th><th>Gruppe</th><th>Kind</th><th>Bestellt als</th><th>Bestellung</th></tr>
+      <?php foreach ($list as $r): ?>
+      <tr>
+        <td><?php if ($r['photo_id']): ?><img src="img.php?id=<?= (int)$r['photo_id'] ?>&s=a" style="height:80px;border-radius:4px" loading="lazy" alt=""><?php endif; ?></td>
+        <td class="mono small"><?= h($r['file']) ?></td>
+        <td><?= h($r['group']) ?></td>
+        <td><?= $r['is_group'] ? '<span class="badge">Gruppenfoto</span>' : h($r['child']) ?></td>
+        <td class="small"><?= implode('<br>', array_map('h', $r['uses'])) ?></td>
+        <td class="small mono"><?= h(implode(', ', $r['orders'])) ?></td>
+      </tr>
+      <?php endforeach; ?>
+    </table></div></div>
+    <?php endif;
+    admin_foot();
+}
+
+function view_reg_poster(array $kg): void
+{
+    $link = base_url() . '/?a=' . kg_reg_code($kg);
+    // Pakete aller Gruppen, gleiche Pakete (Name + Preis) nur einmal
+    $packages = [];
+    foreach (rows('SELECT id FROM groups_ WHERE kg_id = ?', [$kg['id']]) ?: [['id' => null]] as $g) {
+        foreach (packages_for($g['id'] ? (int)$g['id'] : null) as $pk) {
+            $packages[$pk['name'] . '|' . $pk['price_cents']] = $pk;
+        }
+    }
+    $packages = array_values($packages);
+    $studio = setting('studio_name');
+    ?><!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Aushang <?= h($kg['name']) ?></title>
+<style>
+  @page{size:A4;margin:16mm}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#111;margin:0 auto;max-width:178mm;padding:10mm 0}
+  .studio{font-size:11pt;letter-spacing:.08em;text-transform:uppercase;color:#555}
+  h1{font-size:30pt;margin:3mm 0 1mm;line-height:1.1} .sub{font-size:14pt;color:#333}
+  .main{display:flex;gap:10mm;align-items:center;margin:9mm 0;border:.5mm solid #111;border-radius:3mm;padding:7mm}
+  .qr{width:62mm;flex:0 0 62mm} .qr svg{width:100%;height:auto;display:block}
+  .main h2{font-size:17pt;margin:0 0 2mm} .main p{font-size:11.5pt;margin:1.5mm 0}
+  .link{font-family:ui-monospace,Menlo,monospace;font-size:10pt;word-break:break-all}
+  table{width:100%;border-collapse:collapse;font-size:11pt} td{border-top:.25mm solid #999;padding:2.5mm 1mm;vertical-align:top}
+  td.p{text-align:right;font-weight:700;white-space:nowrap} .muted{color:#555;font-size:10pt}
+  .bar{margin-bottom:6mm} @media print{.bar{display:none}body{padding:0}}
+</style></head><body>
+<div class="bar"><button onclick="print()">Drucken</button></div>
+<div class="studio"><?= h($studio) ?></div>
+<h1>Fototag<?= $kg['shoot_date'] ? ' am ' . h(date_de($kg['shoot_date'])) : '' ?></h1>
+<div class="sub"><?= h($kg['name']) ?></div>
+<div class="main">
+  <div class="qr" id="qr"></div>
+  <div>
+    <h2>Bitte jetzt online anmelden</h2>
+    <p>QR-Code scannen, Kind eintragen und Paket wählen.<?= $kg['reg_deadline'] ? ' <b>Anmeldung bis ' . h(date_de($kg['reg_deadline'])) . '.</b>' : '' ?></p>
+    <p class="muted">Oder im Browser öffnen:</p>
+    <p class="link"><?= h($link) ?></p>
+  </div>
+</div>
+<?php if ($packages): ?>
+<table>
+  <?php foreach ($packages as $pk): ?>
+  <tr><td><b><?= h($pk['name']) ?></b><br><span class="muted"><?= h($pk['description']) ?><?= $pk['description'] ? ' ' : '' ?>Enthält: <?= h(package_contents($pk)) ?><?= (int)$pk['n_photos'] === 0 ? ' Kein Einzelfoto.' : '' ?></span></td>
+    <td class="p"><?= money((int)$pk['price_cents']) ?></td></tr>
+  <?php endforeach; ?>
+</table>
+<?php endif; ?>
+<p class="muted" style="margin-top:6mm">Die Paketwahl ist verbindlich. Am Fototag bekommt jedes Kind eine Karte mit dem Zugangscode zur Online-Galerie. <?= h(kg_card_cfg($kg)['pay']) ?>.<?= setting('contact') ? ' Fragen: ' . h(setting('contact')) : '' ?></p>
+<script src="assets/qrcode.js"></script>
+<script>(function(){ var q = qrcode(0, 'M'); q.addData(<?= json_encode($link) ?>); q.make(); document.getElementById('qr').innerHTML = q.createSvgTag({cellSize: 4, margin: 0, scalable: true}); })();</script>
+</body></html>
+<?php
+}
+
+function view_print_shoot(array $kg): void
+{
+    $children = rows("SELECT c.*, g.name AS gname, pk.name AS pkg_name, pk.n_photos FROM children c LEFT JOIN groups_ g ON g.id = c.group_id
+        LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? AND (c.card_type = 'named' OR c.claimed_at IS NOT NULL) ORDER BY g.name, c.last_name, c.first_name, c.id", [$kg['id']]);
+    $byGroup = [];
+    foreach (rows('SELECT name FROM groups_ WHERE kg_id = ? ORDER BY name', [$kg['id']]) as $g) {
+        $byGroup[$g['name']] = [];
+    }
+    foreach ($children as $c) {
+        $byGroup[$c['gname'] ?: 'Ohne Gruppe'][] = $c;
+    }
+    $anonBy = [];
+    foreach (rows("SELECT g.name AS gname, pk.name AS pkg_name, pk.n_photos, COUNT(*) AS n FROM children c LEFT JOIN groups_ g ON g.id = c.group_id
+        LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? AND c.card_type = 'anon' AND c.claimed_at IS NULL GROUP BY c.group_id, c.package_id ORDER BY pk.sort", [$kg['id']]) as $r) {
+        $anonBy[$r['gname'] ?: 'Ohne Gruppe'][] = $r;
+    }
+    ?><!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Shooting-Liste <?= h($kg['name']) ?></title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:10.5pt;color:#111;margin:14mm}
+  h1{font-size:15pt;margin:0 0 2mm} h2{font-size:12.5pt;margin:8mm 0 2mm;page-break-after:avoid}
+  table{width:100%;border-collapse:collapse} th,td{border:.25mm solid #999;padding:1.8mm 2mm;text-align:left} th{background:#eee;font-size:9pt}
+  tr{page-break-inside:avoid} .box{width:22mm;text-align:center} .no{color:#777} .muted{color:#666}
+  .bar{margin-bottom:6mm} @media print{.bar{display:none}}
+</style></head><body>
+<div class="bar"><button onclick="print()">Drucken</button></div>
+<h1><?= h(setting('studio_name')) ?> – Shooting-Liste <?= h($kg['name']) ?></h1>
+<div class="muted"><?= $kg['shoot_date'] ? 'Fototag ' . h(date_de($kg['shoot_date'])) . ' · ' : '' ?><?= count($children) ?> Kinder · Stand <?= date('d.m.Y H:i') ?></div>
+<?php foreach ($byGroup as $gname => $list):
+    $solo = count(array_filter($list, fn($c) => $c['pkg_name'] === null || (int)$c['n_photos'] > 0)); ?>
+<h2>Gruppe <?= h($gname) ?><?= $list ? ' <span class="muted" style="font-weight:400">· ' . $solo . ' von ' . count($list) . ' einzeln</span>' : '' ?></h2>
+<?php if (!empty($anonBy[$gname])): ?>
+<p><b>Karten ohne Namen</b> (Karte laut Fragebogen ausgeben, erst die Karte fotografieren, dann das Kind):
+<?php foreach ($anonBy[$gname] as $r): ?> <?= (int)$r['n'] ?>× <?= h($r['pkg_name']) ?><?= (int)$r['n_photos'] === 0 ? ' (nur austeilen)' : '' ?> ·<?php endforeach; ?></p>
+<?php endif; ?>
+<?php if ($list): ?>
+<table>
+  <tr><th>Kind</th><th>Paket</th><th>Einzelfoto</th><th class="box">fotografiert</th><th>Notiz</th></tr>
+  <?php foreach ($list as $c):
+      $isSolo = $c['pkg_name'] === null || (int)$c['n_photos'] > 0; ?>
+  <tr<?= $isSolo ? '' : ' class="no"' ?>>
+    <td><b><?= h(child_name($c)) ?></b></td>
+    <td><?= $c['pkg_name'] !== null ? h($c['pkg_name']) : '<span class="muted">noch nicht gewählt</span>' ?></td>
+    <td><?= $isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : 'ja') : 'nein, nur Gruppenfoto' ?></td>
+    <td class="box"><?= $isSolo ? '☐' : '–' ?></td>
+    <td></td>
+  </tr>
+  <?php endforeach; ?>
+</table>
+<?php endif; ?>
+<?php endforeach; ?>
+</body></html>
+<?php
+}
+
+
+// ---- Paket einer Gruppe bearbeiten ------------------------------------------------------
+
+function view_package(array $pk): void
+{
+    $g = $pk['group_id'] ? row('SELECT g.*, k.name AS kname, k.id AS kid FROM groups_ g JOIN kindergartens k ON k.id = g.kg_id WHERE g.id = ?', [$pk['group_id']]) : null;
+    $nCards = (int)val('SELECT COUNT(*) FROM children WHERE package_id = ?', [$pk['id']]);
+    admin_head($pk['name'], $g ? 'dash' : 'products');
+    if ($g) {
+        echo '<nav class="crumbs"><a href="admin.php">Kunden</a><span aria-hidden="true">›</span><a href="admin.php?a=kg&tab=groups&id=' . $g['kid'] . '#g' . $g['id'] . '">' . h($g['kname']) . '</a><span aria-hidden="true">›</span><span>' . h($g['name']) . '</span><span aria-hidden="true">›</span><b>' . h($pk['name']) . '</b></nav>';
+    } else {
+        echo '<p class="small"><a href="admin.php?a=products">← Vorlagen</a></p><h1>' . h($pk['name']) . '</h1>';
+    }
+    ?>
+    <div class="card">
+      <form method="post" action="admin.php?a=package_save&id=<?= $pk['id'] ?>">
+        <?= csrf_field() ?>
+        <div class="row">
+          <div style="flex:2"><label>Name</label><input type="text" name="name" value="<?= h($pk['name']) ?>"></div>
+          <div style="flex:3"><label>Beschreibung für Eltern</label><input type="text" name="description" value="<?= h($pk['description']) ?>"></div>
+          <div class="shrink" style="width:110px"><label>Preis €</label><input type="text" name="price" value="<?= number_format($pk['price_cents'] / 100, 2, ',', '') ?>"></div>
+        </div>
+        <div class="row">
+          <div class="shrink" style="width:130px"><label>Wunschfotos</label><input type="number" name="n_photos" min="0" max="20" value="<?= (int)$pk['n_photos'] ?>" <?= $nCards ? 'readonly title="Es gibt schon Karten für dieses Paket"' : '' ?>></div>
+          <div style="flex:2"><label>Inhalt je Wunschfoto</label><input type="text" name="portrait_items" value="<?= h($pk['portrait_items']) ?>" placeholder="1x 20x30, 2x 13x18"></div>
+          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="with_group" <?= $pk['with_group'] ? 'checked' : '' ?>> mit Gruppenfoto</label></div>
+          <div style="flex:2"><label>Inhalt Gruppenfoto</label><input type="text" name="group_items" value="<?= h($pk['group_items']) ?>" placeholder="1x 20x30"></div>
+        </div>
+        <div class="row">
+          <div class="shrink" style="width:150px"><label>Datei-Upgrade €</label><input type="text" name="digital_price" value="<?= (int)$pk['digital_price_cents'] ? number_format($pk['digital_price_cents'] / 100, 2, ',', '') : '' ?>" placeholder="leer = keines"></div>
+          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="digital_group" <?= $pk['digital_group'] ? 'checked' : '' ?>> auch Gruppenfoto als Datei</label></div>
+          <div class="shrink" style="width:80px"><label>Reihenf.</label><input type="number" name="sort" value="<?= (int)$pk['sort'] ?>"></div>
+          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="active" <?= $pk['active'] ? 'checked' : '' ?>> aktiv</label></div>
+        </div>
+        <p class="small muted">Eltern sehen: <?= h(package_contents($pk)) ?>. Schreibweise Inhalt: <span class="mono">1x 20x30, 2x 13x18</span> (Menge x Laborcode).<?= $nCards ? ' Es gibt ' . $nCards . ' Karten bzw. Kinder mit diesem Paket – die Zahl der Wunschfotos ist deshalb fest.' : '' ?></p>
+        <div class="actions"><button class="btn">Speichern</button><?php if ($g): ?><a class="btn ghost" href="admin.php?a=kg&tab=groups&id=<?= $g['kid'] ?>#g<?= $g['id'] ?>">Zurück</a><?php endif; ?></div>
+      </form>
+      <?php if (!$nCards): ?>
+      <form method="post" action="admin.php?a=package_delete&id=<?= $pk['id'] ?>" onsubmit="return confirm('Paket löschen?')" style="margin-top:10px">
+        <?= csrf_field() ?><button class="btn small ghost danger">Paket löschen</button>
+      </form>
+      <?php endif; ?>
+    </div>
+    <?php
+    admin_foot();
+}
+
+// ---- Import am Server ----------------------------------------------------------------
+
+const IMPORT_STATUS = [
+    'neu' => 'wartet', 'analyse' => 'Karten werden gesucht', 'pruefen' => 'bitte prüfen',
+    'freigegeben' => 'wird übernommen', 'uebernahme' => 'wird übernommen', 'fertig' => 'online',
+];
+
+function import_status_badge(array $j): string
+{
+    $cls = ['pruefen' => 'offen', 'fertig' => 'bezahlt'][$j['status']] ?? 'in_produktion';
+    return '<span class="badge ' . $cls . '">' . h(IMPORT_STATUS[$j['status']] ?? $j['status']) . '</span>';
+}
+
+function view_imports(): void
+{
+    $jobs = rows('SELECT * FROM import_jobs ORDER BY id DESC LIMIT 50');
+    admin_head('Import', 'imports');
+    $busy = (bool)array_filter($jobs, fn($j) => in_array($j['status'], ['neu', 'analyse', 'freigegeben', 'uebernahme'], true));
+    ?>
+    <h1>Import</h1>
+    <div class="card">
+      <p style="margin-top:0">Exportiere aus Capture One mit der Vorgabe <b>KitaFoto Import</b> in den Syncthing-Ordner <b>KitaFoto Import</b>, je Fototag ein Unterordner. Sobald ein Ordner fertig übertragen ist (90 Sekunden ohne Änderung), sucht der Server die QR-Karten und ordnet die Fotos zu. Kunde und Gruppe erkennt er an den Karten, der Ordnername ist egal.</p>
+      <p class="small muted" style="margin-bottom:0">Import-Ordner am Server: <span class="mono"><?= h(SYNC_IMPORT ?: 'nicht eingerichtet') ?></span><?= SYNC_IMPORT && !is_dir(SYNC_IMPORT) ? ' <b>(fehlt)</b>' : '' ?> · Hintergrunddienst: <?= worker_alive() ? '<span class="badge bezahlt">läuft</span>' : '<span class="badge storniert">meldet sich nicht</span>' ?></p>
+    </div>
+    <div class="card">
+      <?php if (!$jobs): ?><p class="muted" style="margin:0">Noch keine Importe.</p><?php else: ?>
+      <div class="tablewrap"><table>
+        <tr><th>Ordner</th><th>Kunden</th><th>Status</th><th class="right">Bilder</th><th class="right">Karten</th><th class="right">zugeordnet</th><th class="right">Hinweise</th><th>Stand</th></tr>
+        <?php foreach ($jobs as $j): ?>
+        <tr>
+          <td><a href="admin.php?a=import_job&id=<?= $j['id'] ?>"><b><?= h($j['folder']) ?></b></a></td>
+          <td class="small"><?= h(implode(', ', array_column(import_job_customers((int)$j['id']), 'name'))) ?></td>
+          <td><?= import_status_badge($j) ?></td>
+          <td class="right"><?= (int)$j['n_files'] ?></td><td class="right"><?= (int)$j['n_cards'] ?></td><td class="right"><?= (int)$j['n_assigned'] ?></td>
+          <td class="right"><?= (int)$j['n_warn'] ?: '' ?></td>
+          <td class="small nowrap"><?= h(date('d.m. H:i', strtotime($j['updated_at'] . ' UTC'))) ?></td>
+        </tr>
+        <?php endforeach; ?>
+      </table></div>
+      <?php endif; ?>
+    </div>
+    <?php if ($busy): ?><script>setTimeout(() => location.reload(), 8000);</script><?php endif;
+    admin_foot();
+}
+
+function view_import_job(array $job): void
+{
+    $files = rows('SELECT * FROM import_files WHERE job_id = ? ORDER BY seq, id', [$job['id']]);
+    // Abschnitte: eine Karte und alle Bilder bis zur nächsten Karte
+    $segs = [];
+    $cur = null;
+    foreach ($files as $f) {
+        if ($f['card_kind'] !== null || $cur === null) {
+            if ($cur) {
+                $segs[] = $cur;
+            }
+            $cur = ['card' => $f['card_kind'] !== null ? $f : null, 'files' => []];
+            if ($f['card_kind'] !== null) {
+                continue;
+            }
+        }
+        $cur['files'][] = $f;
+    }
+    if ($cur) {
+        $segs[] = $cur;
+    }
+    $editable = in_array($job['status'], ['pruefen', 'fertig'], true);
+    $kgIds = array_column(import_job_customers((int)$job['id']), 'id');
+    $label = function (?string $t): string {
+        if (!$t || !str_contains($t, ':')) {
+            return 'nicht zuordnen';
+        }
+        [$type, $id] = explode(':', $t);
+        if ($type === 'group') {
+            $g = row('SELECT g.name, k.name AS kname FROM groups_ g JOIN kindergartens k ON k.id = g.kg_id WHERE g.id = ?', [(int)$id]);
+            return $g ? 'Gruppenfoto ' . $g['name'] . ' (' . $g['kname'] . ')' : '?';
+        }
+        $c = row('SELECT c.*, g.name AS gname, pk.name AS pkg_name FROM children c LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.id = ?', [(int)$id]);
+        return $c ? child_name($c) . ' · ' . ($c['gname'] ?? '') . ($c['pkg_name'] ? ' · ' . $c['pkg_name'] : '') : '?';
+    };
+    admin_head('Import ' . $job['folder'], 'imports');
+    ?>
+    <nav class="crumbs"><a href="admin.php?a=imports">Import</a><span aria-hidden="true">›</span><b><?= h($job['folder']) ?></b> <?= import_status_badge($job) ?></nav>
+    <div class="stats" style="margin-bottom:16px">
+      <div class="stat"><span class="small muted">Bilder</span><b><?= (int)$job['n_files'] ?></b></div>
+      <div class="stat"><span class="small muted">Karten erkannt</span><b><?= (int)$job['n_cards'] ?></b></div>
+      <div class="stat"><span class="small muted">zugeordnet</span><b><?= (int)$job['n_assigned'] ?></b></div>
+      <div class="stat"><span class="small muted">Hinweise</span><b><?= (int)$job['n_warn'] ?></b></div>
+    </div>
+    <?php if ($job['note']): ?><div class="flash flash-warn"><?= h($job['note']) ?></div><?php endif; ?>
+    <?php if (in_array($job['status'], ['neu', 'analyse', 'freigegeben', 'uebernahme'], true)): ?>
+      <div class="flash flash-ok">Der Server arbeitet gerade daran (<?= h(IMPORT_STATUS[$job['status']]) ?>). Die Seite lädt sich selbst neu.</div>
+      <script>setTimeout(() => location.reload(), 6000);</script>
+    <?php endif; ?>
+    <?php if ($segs && $job['status'] !== 'neu' && $job['status'] !== 'analyse'): ?>
+    <form method="post" action="admin.php?a=import_job_save&id=<?= $job['id'] ?>">
+      <?= csrf_field() ?>
+      <div class="card">
+        <h2 style="margin-top:0">Zuordnung</h2>
+        <p class="small muted">Jede Zeile ist eine Karte mit den Bildern bis zur nächsten Karte. Unklare Stellen sind markiert. Ändere bei Bedarf das Ziel und gib dann frei.</p>
+        <?php foreach ($segs as $sg):
+            $first = $sg['files'][0] ?? null;
+            $last = $sg['files'] ? end($sg['files']) : null;
+            $target = $first['target'] ?? '';
+            $notes = array_unique(array_filter(array_merge([$sg['card']['note'] ?? null], array_column($sg['files'], 'note'))));
+            $done = $sg['files'] && !array_filter($sg['files'], fn($f) => !$f['photo_id']);
+            $warn = $notes && !($notes === ['vor der ersten Karte'] && count($sg['files']) <= 5); ?>
+        <div class="seg<?= $warn ? ' warn' : '' ?>">
+          <?php if ($sg['card']): ?><img class="card-img" src="img.php?if=<?= $sg['card']['id'] ?>" alt="Karte" loading="lazy"><?php else: ?><div class="card-img"></div><?php endif; ?>
+          <div style="min-width:0">
+            <b><?= $sg['card'] ? h(['child' => 'Kinderkarte', 'group' => 'Gruppenkarte', 'pause' => 'Pause-Karte', 'unknown' => 'Unbekannte Karte'][$sg['card']['card_kind']] ?? '') : 'Vor der ersten Karte' ?></b>
+            <span class="small muted">· <?= count($sg['files']) ?> Bilder · <?= h($label($target)) ?><?= $done ? ' · <span class="badge bezahlt">online</span>' : '' ?></span>
+            <?php foreach ($notes as $n): ?><div class="small" style="color:var(--warn)"><?= h($n) ?></div><?php endforeach; ?>
+            <div class="strip"><?php foreach (array_slice($sg['files'], 0, 12) as $f): ?><img src="img.php?if=<?= $f['id'] ?>" alt="" loading="lazy" title="<?= h(basename($f['rel_path'])) ?>"><?php endforeach; ?><?= count($sg['files']) > 12 ? '<span class="small muted">+' . (count($sg['files']) - 12) . '</span>' : '' ?></div>
+          </div>
+          <div>
+            <?php if ($editable && $first && !$done): ?>
+            <input type="hidden" name="seg_end[<?= (int)$first['seq'] ?>]" value="<?= (int)$last['seq'] ?>">
+            <select name="seg[<?= (int)$first['seq'] ?>]" aria-label="Ziel">
+              <option value="">— nicht zuordnen —</option>
+              <?php foreach ($kgIds ?: array_column(rows('SELECT id FROM kindergartens WHERE active = 1'), 'id') as $kid):
+                  $kgName = (string)val('SELECT name FROM kindergartens WHERE id = ?', [$kid]); ?>
+              <optgroup label="<?= h($kgName) ?>">
+                <?php foreach (rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$kid]) as $g): ?><option value="group:<?= $g['id'] ?>" <?= $target === 'group:' . $g['id'] ? 'selected' : '' ?>>Gruppenfoto <?= h($g['name']) ?></option><?php endforeach; ?>
+                <?php foreach (rows("SELECT c.*, g.name AS gname FROM children c LEFT JOIN groups_ g ON g.id = c.group_id WHERE c.kg_id = ? ORDER BY g.name, c.card_type DESC, c.last_name, c.id", [$kid]) as $c): ?>
+                <option value="child:<?= $c['id'] ?>" <?= $target === 'child:' . $c['id'] ? 'selected' : '' ?>><?= h(child_name($c)) ?> (<?= h($c['gname'] ?? '') ?>)</option>
+                <?php endforeach; ?>
+              </optgroup>
+              <?php endforeach; ?>
+            </select>
+            <?php endif; ?>
+          </div>
+        </div>
+        <?php endforeach; ?>
+      </div>
+      <?php if ($editable): ?>
+      <div class="card">
+        <div class="actions" style="margin-top:0">
+          <button class="btn" name="do" value="publish">Freigeben und online stellen</button>
+          <button class="btn ghost" name="do" value="save">Nur speichern</button>
+        </div>
+      </div>
+      <?php endif; ?>
+    </form>
+    <?php endif; ?>
+    <?php if ($editable): ?>
+    <div class="card">
+      <form method="post" action="admin.php?a=import_job_delete&id=<?= $job['id'] ?>" onsubmit="return confirm('Import-Auftrag entfernen?')" style="display:inline"><?= csrf_field() ?><button class="btn small ghost danger">Auftrag entfernen</button></form>
+      <?php if (!(int)val('SELECT COUNT(*) FROM import_files WHERE job_id = ? AND photo_id IS NOT NULL', [$job['id']])): ?>
+      <form method="post" action="admin.php?a=import_rescan&id=<?= $job['id'] ?>" style="display:inline"><?= csrf_field() ?><button class="btn small ghost">Ordner neu einlesen</button></form>
+      <?php endif; ?>
+      <p class="small muted" style="margin-bottom:0">„Neu einlesen“ hilft, wenn du Karten nachfotografiert oder Dateien ergänzt hast.</p>
+    </div>
+    <?php endif;
+    admin_foot();
+}
+
+// ---- Automatik -----------------------------------------------------------------------
+
+function view_auto(): void
+{
+    $hb = (int)setting('worker_heartbeat', '0');
+    $smtp = smtp_config();
+    $env = smtp_from_env();
+    $logs = rows('SELECT * FROM worker_log ORDER BY id DESC LIMIT 30');
+    $mails = rows('SELECT * FROM mail_log ORDER BY id DESC LIMIT 30');
+    $chk = fn(string $k) => setting($k, '1') === '1' ? 'checked' : '';
+    admin_head('Automatik', 'auto');
+    ?>
+    <h1>Automatik</h1>
+    <div class="stats" style="margin-bottom:16px">
+      <div class="stat"><span class="small muted">Hintergrunddienst</span><b><?= worker_alive() ? 'läuft' : 'aus' ?></b><span class="small muted"><?= $hb ? 'zuletzt ' . date('d.m. H:i:s', $hb) : 'noch nie gestartet' ?></span></div>
+      <div class="stat"><span class="small muted">Import-Ordner</span><b><?= SYNC_IMPORT && is_dir(SYNC_IMPORT) ? 'bereit' : 'fehlt' ?></b><span class="small muted mono"><?= h(SYNC_IMPORT ?: '–') ?></span></div>
+      <div class="stat"><span class="small muted">Austausch-Ordner</span><b><?= SYNC_EXCHANGE && is_dir(SYNC_EXCHANGE) ? 'bereit' : 'fehlt' ?></b><span class="small muted mono"><?= h(SYNC_EXCHANGE ?: '–') ?></span></div>
+      <div class="stat"><span class="small muted">E-Mail</span><b><?= setting('mail_enabled') === '1' && $smtp['host'] ? 'an' : 'aus' ?></b><span class="small muted"><?= h($smtp['host'] ?: 'kein SMTP-Server') ?></span></div>
+    </div>
+    <form method="post" action="admin.php?a=auto_save">
+      <?= csrf_field() ?>
+      <div class="grid2">
+        <div class="card">
+          <h2 style="margin-top:0">Abläufe</h2>
+          <label style="font-weight:400"><input type="checkbox" name="import_auto_publish" <?= $chk('import_auto_publish') ?>> Import ohne Hinweise automatisch online stellen</label>
+          <label>Reihenfolge beim Import</label>
+          <select name="import_sort"><option value="exif" <?= setting('import_sort', 'exif') === 'exif' ? 'selected' : '' ?>>Aufnahmezeit (EXIF), sonst Dateiname</option><option value="name" <?= setting('import_sort') === 'name' ? 'selected' : '' ?>>Dateiname</option></select>
+          <label style="font-weight:400"><input type="checkbox" name="notify_online" <?= $chk('notify_online') ?>> Eltern mit E-Mail (Fragebogen) informieren, sobald die Fotos online sind</label>
+          <label>Erinnerung an Eltern ohne Bestellung, Tage vor Bestellschluss</label>
+          <input type="text" name="reminder_days" value="<?= h(setting('reminder_days', '7,1')) ?>" placeholder="7,1">
+          <label style="font-weight:400"><input type="checkbox" name="auto_close" <?= $chk('auto_close') ?>> Nach Bestellschluss die Bearbeitungsliste in den Austausch-Ordner schreiben</label>
+          <label style="font-weight:400"><input type="checkbox" name="auto_lab" <?= $chk('auto_lab') ?>> Labor-Ordner erstellen, sobald alle bestellten Fotos fertig sind</label>
+          <label style="font-weight:400"><input type="checkbox" name="auto_deliver" <?= $chk('auto_deliver') ?>> Download-Links verschicken, sobald die Dateien einer Bestellung fertig sind</label>
+          <label>Download-Links gelten (Tage)</label><input type="number" name="delivery_days" min="1" value="<?= h(setting('delivery_days', '60')) ?>" style="max-width:120px">
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0">E-Mail</h2>
+          <label style="font-weight:400"><input type="checkbox" name="mail_enabled" <?= setting('mail_enabled') === '1' ? 'checked' : '' ?>> E-Mails verschicken</label>
+          <label>Benachrichtigungen an dich (neue Bestellungen, Bestellschluss)</label><input type="email" name="admin_email" value="<?= h(setting('admin_email')) ?>">
+          <label>Absendername</label><input type="text" name="mail_from_name" value="<?= h(setting('mail_from_name')) ?>" placeholder="<?= h(setting('studio_name')) ?>">
+          <?php if ($env): ?>
+          <p class="small muted">SMTP kommt aus der Server-Konfiguration (.env): <span class="mono"><?= h($smtp['host'] . ':' . $smtp['port'] . ' · ' . $smtp['from']) ?></span></p>
+          <?php else: ?>
+          <div class="row">
+            <div style="flex:3"><label>SMTP-Server</label><input type="text" name="smtp_host" value="<?= h(setting('smtp_host')) ?>" placeholder="z. B. mail.deinprovider.at"></div>
+            <div><label>Port</label><input type="number" name="smtp_port" value="<?= h(setting('smtp_port', '587')) ?>"></div>
+            <div><label>Verschlüsselung</label><select name="smtp_secure"><?php foreach (['tls' => 'STARTTLS', 'ssl' => 'SSL/TLS', 'none' => 'keine'] as $k => $l): ?><option value="<?= $k ?>" <?= setting('smtp_secure', 'tls') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
+          </div>
+          <div class="row">
+            <div><label>Benutzer</label><input type="text" name="smtp_user" value="<?= h(setting('smtp_user')) ?>" autocomplete="off"></div>
+            <div><label>Passwort</label><input type="password" name="smtp_pass" value="" placeholder="<?= setting('smtp_pass') !== '' ? '(gespeichert)' : '' ?>" autocomplete="new-password"></div>
+          </div>
+          <label>Absenderadresse</label><input type="email" name="smtp_from" value="<?= h(setting('smtp_from')) ?>" placeholder="galerie@lotharprokop.com">
+          <?php endif; ?>
+        </div>
+      </div>
+      <div class="actions" style="margin:0 0 18px"><button class="btn">Speichern</button></div>
+    </form>
+    <div class="card">
+      <form method="post" action="admin.php?a=mail_test" class="row">
+        <?= csrf_field() ?>
+        <div><label style="margin-top:0">Testmail senden an</label><input type="email" name="to" value="<?= h(setting('admin_email')) ?>" required></div>
+        <div class="shrink"><button class="btn ghost">Senden</button></div>
+      </form>
+    </div>
+    <details class="card" id="texte">
+      <summary><b>Mailtexte</b></summary>
+      <p class="small muted">Platzhalter: {eltern} {kind} {kunde} {link} {frist} {paket} {studio} – je nach Mail auch {tage} {favoriten} {bestellung} {summe} {zahlung} {bis} {details}. Leer lassen = Standardtext.</p>
+      <form method="post" action="admin.php?a=mail_tpl_save">
+        <?= csrf_field() ?>
+        <?php foreach (MAIL_TEMPLATES as $k => [$subj, $body]): ?>
+        <h3><?= h(MAIL_TEMPLATE_LABELS[$k]) ?></h3>
+        <label>Betreff</label><input type="text" name="subj[<?= $k ?>]" value="<?= h(setting('mail_subj_' . $k) ?: $subj) ?>">
+        <label>Text</label><textarea name="body[<?= $k ?>]" style="min-height:150px"><?= h(setting('mail_body_' . $k) ?: $body) ?></textarea>
+        <?php endforeach; ?>
+        <div class="actions"><button class="btn">Mailtexte speichern</button></div>
+      </form>
+    </details>
+    <div class="grid2">
+      <div class="card">
+        <h2 style="margin-top:0">Protokoll</h2>
+        <?php if (!$logs): ?><p class="muted">Noch keine Einträge.</p><?php else: ?>
+        <div class="tablewrap" style="max-height:420px;overflow:auto"><table>
+          <?php foreach ($logs as $l): ?><tr><td class="small nowrap muted"><?= h(date('d.m. H:i', strtotime($l['ts'] . ' UTC'))) ?></td><td class="small<?= $l['level'] === 'error' ? '" style="color:var(--bad)' : '' ?>"><?= h($l['msg']) ?></td></tr><?php endforeach; ?>
+        </table></div>
+        <?php endif; ?>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0">Verschickte Mails</h2>
+        <?php if (!$mails): ?><p class="muted">Noch keine Mails.</p><?php else: ?>
+        <div class="tablewrap" style="max-height:420px;overflow:auto"><table>
+          <?php foreach ($mails as $m): ?><tr><td class="small nowrap muted"><?= h(date('d.m. H:i', strtotime($m['created_at'] . ' UTC'))) ?></td>
+            <td class="small"><?= h($m['subject']) ?><br><span class="muted"><?= h($m['to_addr']) ?></span><?= $m['ok'] ? '' : '<br><span style="color:var(--bad)">' . h($m['error']) . '</span>' ?></td></tr><?php endforeach; ?>
+        </table></div>
+        <?php endif; ?>
+      </div>
+    </div>
+    <?php
+    admin_foot();
+}

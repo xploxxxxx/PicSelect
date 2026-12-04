@@ -1,27 +1,27 @@
 #!/bin/zsh
-# KitaFoto – bestellte Fotos zum Bearbeiten einsammeln (Mac)
+# PicSelect – bestellte Fotos zum Bearbeiten einsammeln (Mac)
 #
 # Doppelklick startet das Skript. Es
 #   1. zeigt die Kunden, für die der Server eine Bearbeitungsliste in den Austausch-Ordner gelegt hat,
 #   2. fragt nach dem Ordner mit deinen Aufnahmen (Capture-One-Session, RAW und/oder JPG),
-#   3. kopiert jedes bestellte Foto genau einmal nach  ~/Pictures/KitaFoto Bearbeitung/<Kunde>/<Gruppe>/<Kind>/
+#   3. kopiert jedes bestellte Foto genau einmal nach  ~/Pictures/PicSelect Bearbeitung/<Kunde>/<Gruppe>/<Kind>/
 #      (gesucht wird nach dem Dateinamen ohne Endung, also passt die RAW zum JPG-Export).
 # Danach bearbeiten und als JPG mit unverändertem Dateinamen nach  Austausch/Fertig/<Kunde>/  exportieren.
 # Die Originale werden kopiert, nicht verschoben. Der Austausch-Ordner wird nicht verändert.
 
 set -u
-CONF="$HOME/.kitafoto"
+CONF="$HOME/.picselect"
 [[ -f "$CONF" ]] && source "$CONF"
-AUSTAUSCH=${AUSTAUSCH:-$HOME/KitaFoto/Austausch}
-ZIEL_BASIS=${ZIEL_BASIS:-$HOME/Pictures/KitaFoto Bearbeitung}
+AUSTAUSCH=${AUSTAUSCH:-$HOME/PicSelect/Austausch}
+ZIEL_BASIS=${ZIEL_BASIS:-$HOME/Pictures/PicSelect Bearbeitung}
 ORIGINALE=${ORIGINALE:-$HOME/Pictures}
 
-dialog()     { osascript -e "display dialog \"$1\" buttons {\"OK\"} default button 1 with title \"KitaFoto\"" >/dev/null 2>&1 }
+dialog()     { osascript -e "display dialog \"$1\" buttons {\"OK\"} default button 1 with title \"PicSelect\"" >/dev/null 2>&1 }
 ask_folder() { osascript -e "POSIX path of (choose folder with prompt \"$1\" default location POSIX file \"$2\")" 2>/dev/null }
 save_conf()  { print -r -- "AUSTAUSCH=${(q)AUSTAUSCH}"$'\n'"ZIEL_BASIS=${(q)ZIEL_BASIS}"$'\n'"ORIGINALE=${(q)ORIGINALE}" > "$CONF" }
 
 if [[ ! -d "$AUSTAUSCH/Bearbeitung" ]]; then
-  AUSTAUSCH=$(ask_folder "Wo liegt der Syncthing-Ordner „KitaFoto Austausch“?" "$HOME") || exit 1
+  AUSTAUSCH=$(ask_folder "Wo liegt der Syncthing-Ordner „PicSelect Austausch“?" "$HOME") || exit 1
   AUSTAUSCH=${AUSTAUSCH%/}
   [[ -d "$AUSTAUSCH/Bearbeitung" ]] || { dialog "In diesem Ordner gibt es keinen Unterordner „Bearbeitung“. Ist Syncthing eingerichtet?"; exit 1; }
 fi
@@ -36,7 +36,7 @@ if (( ${#KUNDEN} == 0 )); then
   exit 0
 fi
 LISTE=$(printf '"%s",' "${KUNDEN[@]}"); LISTE=${LISTE%,}
-KUNDE=$(osascript -e "choose from list {$LISTE} with prompt \"Für welchen Kunden die bestellten Fotos holen?\" default items {\"${KUNDEN[1]}\"} with title \"KitaFoto\"" 2>/dev/null)
+KUNDE=$(osascript -e "choose from list {$LISTE} with prompt \"Für welchen Kunden die bestellten Fotos holen?\" default items {\"${KUNDEN[1]}\"} with title \"PicSelect\"" 2>/dev/null)
 [[ -z "$KUNDE" || "$KUNDE" == "false" ]] && exit 0
 CSV="$AUSTAUSCH/Bearbeitung/$KUNDE/bearbeitung.csv"
 

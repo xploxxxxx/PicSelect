@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# KitaFoto – VM auf dem Proxmox-Host anlegen und KitaFoto darin installieren
+# PicSelect – VM auf dem Proxmox-Host anlegen und PicSelect darin installieren
 #
-# Auf dem Proxmox-Host als root, im entpackten KitaFoto-Ordner:
-#   bash proxmox/kitafoto-vm-erstellen.sh
+# Auf dem Proxmox-Host als root, im entpackten PicSelect-Ordner:
+#   bash proxmox/picselect-vm-erstellen.sh
 # Das Skript fragt alles Nötige ab. Ohne Rückfragen geht es mit Umgebungsvariablen, z. B.:
-#   PROXY_IP=10.2.0.2 bash proxmox/kitafoto-vm-erstellen.sh --yes
+#   PROXY_IP=10.2.0.2 bash proxmox/picselect-vm-erstellen.sh --yes
 # Vorgaben: Bridge vmbr1, IP 10.2.0.10/24, Gateway 10.2.0.1 (mit BRIDGE=, VM_IP=, VM_GW= änderbar)
 #
 # Was passiert:
 #   1. Debian-13-Cloud-Image herunterladen und prüfen (wird für spätere Läufe zwischengespeichert)
-#   2. VM mit Cloud-Init anlegen (feste IP, SSH-Schlüssel, Benutzer „kitafoto“), Platte vergrößern, starten
-#   3. KitaFoto per SSH in die VM kopieren und server/install.sh ausführen
+#   2. VM mit Cloud-Init anlegen (feste IP, SSH-Schlüssel, Benutzer „picselect“), Platte vergrößern, starten
+#   3. PicSelect per SSH in die VM kopieren und server/install.sh ausführen
 set -euo pipefail
 
 BUNDLE_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -33,13 +33,13 @@ ask() { # ask VAR "Frage" [Vorgabe]
 
 [[ $EUID -eq 0 ]] || die "Bitte als root auf dem Proxmox-Host starten."
 command -v qm >/dev/null && command -v pvesh >/dev/null || die "qm/pvesh nicht gefunden – läuft das wirklich auf einem Proxmox-Host?"
-[[ -f "$BUNDLE_DIR/server/install.sh" ]] || die "Bitte aus dem entpackten KitaFoto-Ordner starten."
+[[ -f "$BUNDLE_DIR/server/install.sh" ]] || die "Bitte aus dem entpackten PicSelect-Ordner starten."
 
 # ---- Angaben ----------------------------------------------------------------------
 say "Angaben zur VM"
 DEF_ID=$(pvesh get /cluster/nextid 2>/dev/null || echo 120)
 ask VMID     "VM-ID" "$DEF_ID"
-ask VM_NAME  "Name der VM" "kitafoto"
+ask VM_NAME  "Name der VM" "picselect"
 ask STORAGE  "Speicher für die Platte (pvesm status)" "local-lvm"
 ask DISK     "Plattengröße (Fotos, Vorschauen, Syncthing-Ordner)" "250G"
 ask CORES    "CPU-Kerne" "4"
@@ -50,7 +50,7 @@ ask VM_IP    "Feste IP der VM mit Netzmaske" "10.2.0.10/24"
 ask VM_GW    "Gateway" "10.2.0.1"
 ask VM_DNS   "DNS-Server" "1.1.1.1"
 echo
-say "Angaben zu KitaFoto"
+say "Angaben zu PicSelect"
 ask DOMAIN   "Adresse der Galerie (ohne https://)" "galerie.lotharprokop.com"
 ask PROXY_IP "IP des nginx-Reverse-Proxys, so wie die VM ihn sieht" ""
 ask ADMIN_NET "Netz, aus dem SSH auf die VM erlaubt ist (CIDR, leer = überall, nur Schlüssel)" ""
@@ -66,8 +66,8 @@ ip link show "$BRIDGE" >/dev/null 2>&1 || die "Bridge „$BRIDGE“ gibt es nich
 
 # SSH-Schlüssel
 if [[ -z "$SSH_PUB" ]]; then
-  KEY=/root/.ssh/kitafoto_ed25519
-  [[ -f $KEY ]] || ssh-keygen -q -t ed25519 -N "" -C "kitafoto@$(hostname)" -f "$KEY"
+  KEY=/root/.ssh/picselect_ed25519
+  [[ -f $KEY ]] || ssh-keygen -q -t ed25519 -N "" -C "picselect@$(hostname)" -f "$KEY"
   SSH_PUB="$KEY.pub"
 else
   KEY=${SSH_PUB%.pub}
@@ -83,8 +83,8 @@ if [[ ! -f "$IMG" ]] || [[ $(find "$IMG" -mtime +30 2>/dev/null) ]]; then
   curl -fL --progress-bar -o "$IMG.part" "$IMG_URL_DIR/$IMG_NAME"
   mv "$IMG.part" "$IMG"
 fi
-if curl -fsSL "$IMG_URL_DIR/SHA512SUMS" -o /tmp/kitafoto-SHA512SUMS; then
-  (cd "$IMG_CACHE" && grep " $IMG_NAME\$" /tmp/kitafoto-SHA512SUMS | sha512sum -c --quiet) || die "Prüfsumme des Images stimmt nicht – Datei $IMG löschen und erneut versuchen"
+if curl -fsSL "$IMG_URL_DIR/SHA512SUMS" -o /tmp/picselect-SHA512SUMS; then
+  (cd "$IMG_CACHE" && grep " $IMG_NAME\$" /tmp/picselect-SHA512SUMS | sha512sum -c --quiet) || die "Prüfsumme des Images stimmt nicht – Datei $IMG löschen und erneut versuchen"
   echo "   Prüfsumme ok"
 else
   warn "Prüfsummen konnten nicht geladen werden – Image ungeprüft"
@@ -96,17 +96,17 @@ NET="virtio,bridge=$BRIDGE"
 [[ -n "$VLAN" ]] && NET+=",tag=$VLAN"
 qm create "$VMID" --name "$VM_NAME" --ostype l26 --machine q35 --cpu host --cores "$CORES" --memory "$MEMORY" --balloon 0 \
   --agent enabled=1 --scsihw virtio-scsi-single --net0 "$NET" --serial0 socket --vga serial0 --onboot 1 \
-  --description "KitaFoto – Galerie $DOMAIN"
+  --description "PicSelect – Galerie $DOMAIN"
 qm set "$VMID" --scsi0 "$STORAGE:0,import-from=$IMG,discard=on,ssd=1,iothread=1" >/dev/null
 qm resize "$VMID" scsi0 "$DISK" >/dev/null
 qm set "$VMID" --ide2 "$STORAGE:cloudinit" --boot order=scsi0 >/dev/null
-qm set "$VMID" --ciuser kitafoto --sshkeys "$SSH_PUB" --ipconfig0 "ip=$VM_IP,gw=$VM_GW" --nameserver "$VM_DNS" >/dev/null
+qm set "$VMID" --ciuser picselect --sshkeys "$SSH_PUB" --ipconfig0 "ip=$VM_IP,gw=$VM_GW" --nameserver "$VM_DNS" >/dev/null
 qm set "$VMID" --ciupgrade 1 >/dev/null 2>&1 || true
 qm start "$VMID"
 
 # ---- 3. Installation in der VM ------------------------------------------------------------
 IP=${VM_IP%/*}
-SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/root/.ssh/known_hosts_kitafoto -o ConnectTimeout=5 -o BatchMode=yes "kitafoto@$IP")
+SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/root/.ssh/known_hosts_picselect -o ConnectTimeout=5 -o BatchMode=yes "picselect@$IP")
 say "Warten, bis die VM per SSH erreichbar ist ($IP)"
 for i in $(seq 1 60); do
   if "${SSH[@]}" true 2>/dev/null; then break; fi
@@ -115,15 +115,15 @@ for i in $(seq 1 60); do
 done
 "${SSH[@]}" "cloud-init status --wait >/dev/null 2>&1 || true"
 
-say "KitaFoto in die VM kopieren"
-tar -C "$BUNDLE_DIR" --exclude='./proxmox' --exclude='./.env' -czf - . | "${SSH[@]}" "rm -rf ~/kitafoto-install && mkdir -p ~/kitafoto-install && tar -xzf - -C ~/kitafoto-install"
+say "PicSelect in die VM kopieren"
+tar -C "$BUNDLE_DIR" --exclude='./proxmox' --exclude='./.env' -czf - . | "${SSH[@]}" "rm -rf ~/picselect-install && mkdir -p ~/picselect-install && tar -xzf - -C ~/picselect-install"
 
 say "Installation starten"
-ssh -t -i "$KEY" -o UserKnownHostsFile=/root/.ssh/known_hosts_kitafoto "kitafoto@$IP" \
-  "sudo bash ~/kitafoto-install/server/install.sh --domain '$DOMAIN' --proxy-ip '$PROXY_IP' --admin-net '$ADMIN_NET' --yes"
+ssh -t -i "$KEY" -o UserKnownHostsFile=/root/.ssh/known_hosts_picselect "picselect@$IP" \
+  "sudo bash ~/picselect-install/server/install.sh --domain '$DOMAIN' --proxy-ip '$PROXY_IP' --admin-net '$ADMIN_NET' --yes"
 
 cat <<INFO
 
-VM $VMID läuft. Anmelden:  ssh -i $KEY kitafoto@$IP
+VM $VMID läuft. Anmelden:  ssh -i $KEY picselect@$IP
 Sicherung: In Proxmox unter Rechenzentrum → Backup einen täglichen Job für VM $VMID anlegen (siehe ANLEITUNG.md).
 INFO

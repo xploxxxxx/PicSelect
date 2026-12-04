@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# KitaFoto – Datenbank sichern (läuft täglich über kitafoto-backup.timer)
+# PicSelect – Datenbank sichern (läuft täglich über picselect-backup.timer)
 # Fotos, Vorschauen und Syncthing-Ordner sichert die Proxmox-Sicherung der ganzen VM (siehe ANLEITUNG.md).
 set -euo pipefail
-ENV=/opt/kitafoto/.env
+ENV=/opt/picselect/.env
 envget() { grep -E "^$1=" "$ENV" | tail -1 | cut -d= -f2-; }
-DATA=$(envget DATA_PATH); DATA=${DATA:-/srv/kitafoto/data}
-DST=$(envget BACKUP_PATH); DST=${DST:-/srv/kitafoto/backup}
+DATA=$(envget DATA_PATH); DATA=${DATA:-/srv/picselect/data}
+DST=$(envget BACKUP_PATH); DST=${DST:-/srv/picselect/backup}
 KEEP=$(envget BACKUP_KEEP_DAYS); KEEP=${KEEP:-14}
 mkdir -p "$DST"
-FILE="$DST/kitafoto-$(date +%F_%H%M).sqlite"
-sqlite3 "$DATA/kitafoto.sqlite" ".backup '$FILE'"
+FILE="$DST/picselect-$(date +%F_%H%M).sqlite"
+sqlite3 "$DATA/picselect.sqlite" ".backup '$FILE'"
 gzip -f "$FILE"
-find "$DST" -name 'kitafoto-*.sqlite.gz' -mtime +"$KEEP" -delete
+find "$DST" -name 'picselect-*.sqlite.gz' -mtime +"$KEEP" -delete
 echo "Gesichert: $FILE.gz"

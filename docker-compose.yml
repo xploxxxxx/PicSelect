@@ -1,11 +1,11 @@
-# KitaFoto auf dem eigenen Server
+# PicSelect auf dem eigenen Server
 #   docker compose up -d --build     starten bzw. nach einem Update neu bauen
 #   docker compose logs -f worker    Hintergrunddienst beobachten
 # Alle Dienste laufen im Netz der VM (network_mode: host); die Firewall der VM regelt den Zugriff.
-name: kitafoto
+name: picselect
 
 x-app: &app
-  image: kitafoto:latest
+  image: picselect:latest
   restart: unless-stopped
   network_mode: host
   env_file: .env
@@ -15,9 +15,9 @@ x-app: &app
     KF_SYNC_EXCHANGE: /sync/austausch
     TZ: Europe/Vienna
   volumes:
-    - ${DATA_PATH:-/srv/kitafoto/data}:/data
-    - ${SYNC_PATH:-/srv/kitafoto/sync}/import:/sync/import:ro
-    - ${SYNC_PATH:-/srv/kitafoto/sync}/austausch:/sync/austausch
+    - ${DATA_PATH:-/srv/picselect/data}:/data
+    - ${SYNC_PATH:-/srv/picselect/sync}/import:/sync/import:ro
+    - ${SYNC_PATH:-/srv/picselect/sync}/austausch:/sync/austausch
 
 services:
   web:
@@ -48,6 +48,6 @@ services:
       STGUIADDRESS: 127.0.0.1:8384
       TZ: Europe/Vienna
     volumes:
-      - ${SYNC_PATH:-/srv/kitafoto/sync}/st-config:/var/syncthing/config
-      - ${SYNC_PATH:-/srv/kitafoto/sync}/import:/var/syncthing/import
-      - ${SYNC_PATH:-/srv/kitafoto/sync}/austausch:/var/syncthing/austausch
+      - ${SYNC_PATH:-/srv/picselect/sync}/st-config:/var/syncthing/config
+      - ${SYNC_PATH:-/srv/picselect/sync}/import:/var/syncthing/import
+      - ${SYNC_PATH:-/srv/picselect/sync}/austausch:/var/syncthing/austausch

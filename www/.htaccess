@@ -1,4 +1,4 @@
-# KitaFoto
+# PicSelect
 Options -Indexes
 DirectoryIndex index.php
 <IfModule mod_headers.c>

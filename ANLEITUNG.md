@@ -1,14 +1,14 @@
-# KitaFoto auf dem eigenen Server – Anleitung
+# PicSelect auf dem eigenen Server – Anleitung
 
 Diese Anleitung führt dich von der leeren Proxmox-Umgebung bis zum ersten Kunden. Die Prüfliste zum Abhaken steht in `PRUEFLISTE.md`.
 
 ## Überblick
 
 ```
- Mac (Capture One)                         Proxmox-Server (VM „kitafoto“)
+ Mac (Capture One)                         Proxmox-Server (VM „picselect“)
  ─────────────────                         ─────────────────────────────────────────────
- ~/KitaFoto/Import      ── Syncthing ──►   Import            → Karten erkennen, Fotos zuordnen
- ~/KitaFoto/Austausch   ◄─ Syncthing ──►   Austausch/
+ ~/PicSelect/Import      ── Syncthing ──►   Import            → Karten erkennen, Fotos zuordnen
+ ~/PicSelect/Austausch   ◄─ Syncthing ──►   Austausch/
      Bearbeitung/                              Bearbeitung/   ← Liste der bestellten Fotos
      Fertig/                                   Fertig/        → bearbeitete Fotos vom Mac
      Labor/                                    Labor/         ← fertiger Labor-Auftrag
@@ -25,7 +25,7 @@ In der VM laufen drei Docker-Container:
 | `worker` | Hintergrunddienst: Import mit QR-Erkennung, Mails, Bestellschluss, Fertig-Ordner, Labor, Download-Links |
 | `syncthing` | Ordnerabgleich mit dem Mac |
 
-Daten liegen in der VM unter `/srv/kitafoto/` (`data` = Datenbank und Bilder, `sync` = Syncthing-Ordner, `backup` = tägliche Datenbanksicherung). Die App liegt unter `/opt/kitafoto/`.
+Daten liegen in der VM unter `/srv/picselect/` (`data` = Datenbank und Bilder, `sync` = Syncthing-Ordner, `backup` = tägliche Datenbanksicherung). Die App liegt unter `/opt/picselect/`.
 
 ---
 
@@ -41,13 +41,13 @@ Daten liegen in der VM unter `/srv/kitafoto/` (`data` = Datenbank und Bilder, `s
 
 ## 2. VM anlegen und installieren (Proxmox-Host)
 
-1. Am Proxmox-Host als root anmelden und KitaFoto direkt von GitHub starten:
+1. Am Proxmox-Host als root anmelden und PicSelect direkt von GitHub starten:
    ```
    ssh root@proxmox
-   bash <(curl -fsSL https://raw.githubusercontent.com/GITHUB_REPO/main/install-von-github.sh)
+   bash <(curl -fsSL https://raw.githubusercontent.com/xploxxxxx/PicSelect/main/install-von-github.sh)
    ```
-   Das lädt den aktuellen Stand nach `/root/kitafoto-src` und startet `proxmox/kitafoto-vm-erstellen.sh`.
-   (Alternativ das ZIP entpacken und im Ordner `bash proxmox/kitafoto-vm-erstellen.sh` starten.)
+   Das lädt den aktuellen Stand nach `/root/picselect-src` und startet `proxmox/picselect-vm-erstellen.sh`.
+   (Alternativ das ZIP entpacken und im Ordner `bash proxmox/picselect-vm-erstellen.sh` starten.)
 2. Die Fragen beantworten. Vorgaben sind schon passend eingetragen, Enter übernimmt sie:
    - Bridge `vmbr1`
    - feste IP `10.2.0.10/24`
@@ -55,29 +55,29 @@ Daten liegen in der VM unter `/srv/kitafoto/` (`data` = Datenbank und Bilder, `s
    - Galerie-Adresse `galerie.lotharprokop.com`
 
    Außerdem gefragt werden VM-ID, Speicher (`pvesm status` zeigt die Namen), Plattengröße, Kerne, RAM, optional VLAN, DNS, die **IP des nginx-Proxys** und das Netz, aus dem SSH erlaubt sein soll (z. B. `10.2.0.0/24`).
-3. Das Skript lädt das Debian-13-Cloud-Image (mit Prüfsumme), legt die VM an, startet sie, kopiert KitaFoto hinein und führt dort `server/install.sh` aus. Das dauert beim ersten Mal 5–10 Minuten.
+3. Das Skript lädt das Debian-13-Cloud-Image (mit Prüfsumme), legt die VM an, startet sie, kopiert PicSelect hinein und führt dort `server/install.sh` aus. Das dauert beim ersten Mal 5–10 Minuten.
 4. Am Ende stehen die **Syncthing-Geräte-ID des Servers** und der Pfad der ausgefüllten nginx-Konfiguration auf dem Bildschirm. Beides brauchst du gleich.
 
 Empfohlene Größe: 4 Kerne, 8 GB RAM. Die QR-Erkennung braucht etwa 0,2 Sekunden je Bild; 2000 Bilder sind in rund 7 Minuten zugeordnet.
 
-**Ohne das Proxmox-Skript** (z. B. eigene Debian-VM): KitaFoto-Ordner in die VM kopieren und dort
+**Ohne das Proxmox-Skript** (z. B. eigene Debian-VM): PicSelect-Ordner in die VM kopieren und dort
 ```
 sudo bash server/install.sh --domain galerie.lotharprokop.com --proxy-ip <IP des Proxys> --admin-net 10.2.0.0/24
 ```
 
-Anmelden an der VM: `ssh -i /root/.ssh/kitafoto_ed25519 kitafoto@10.2.0.10` (vom Proxmox-Host aus; den Schlüssel kannst du auch an deinen Mac kopieren).
+Anmelden an der VM: `ssh -i /root/.ssh/picselect_ed25519 picselect@10.2.0.10` (vom Proxmox-Host aus; den Schlüssel kannst du auch an deinen Mac kopieren).
 
 ## 3. nginx und Zertifikat (Reverse Proxy)
 
-1. Auf der VM liegt die ausgefüllte Datei `/opt/kitafoto/nginx-fuer-den-proxy.conf`. Inhalt auf den Proxy kopieren nach `/etc/nginx/sites-available/kitafoto.conf`.
+1. Auf der VM liegt die ausgefüllte Datei `/opt/picselect/nginx-fuer-den-proxy.conf`. Inhalt auf den Proxy kopieren nach `/etc/nginx/sites-available/picselect.conf`.
 2. Auf dem Proxy:
    ```
-   ln -s /etc/nginx/sites-available/kitafoto.conf /etc/nginx/sites-enabled/
+   ln -s /etc/nginx/sites-available/picselect.conf /etc/nginx/sites-enabled/
    nginx -t && systemctl reload nginx
    certbot --nginx -d galerie.lotharprokop.com --redirect
    ```
    certbot macht aus dem Eintrag automatisch HTTPS mit Umleitung. Hast du schon ein Zertifikat (z. B. Wildcard), trag es stattdessen von Hand ein (Hinweis steht oben in der Datei).
-3. Wichtig: Der Proxy muss die Header `X-Forwarded-For` und `X-Forwarded-Proto` setzen (steht in der Datei). Die App vertraut ihnen nur von der IP, die in `/opt/kitafoto/.env` unter `KF_TRUSTED_PROXIES` steht.
+3. Wichtig: Der Proxy muss die Header `X-Forwarded-For` und `X-Forwarded-Proto` setzen (steht in der Datei). Die App vertraut ihnen nur von der IP, die in `/opt/picselect/.env` unter `KF_TRUSTED_PROXIES` steht.
 
 Die Galerie-Ports der VM sind durch die Firewall nur für den Proxy offen. Von außen ist nur Port 22000 (Syncthing) direkt erreichbar.
 
@@ -103,37 +103,37 @@ Am Router/an der Firewall vor deiner festen IP: **TCP 22000 und UDP 22000 → VM
 1. Syncthing für macOS installieren und starten. Unter **Aktionen → Kennung anzeigen** steht die Geräte-ID des Mac.
 2. Auf der VM:
    ```
-   sudo /opt/kitafoto/server/mac-verbinden.sh <GERÄTE-ID-DES-MAC> "Mac Lothar"
+   sudo /opt/picselect/server/mac-verbinden.sh <GERÄTE-ID-DES-MAC> "Mac Lothar"
    ```
 3. Am Mac in Syncthing **„Entferntes Gerät hinzufügen“**: Geräte-ID des Servers eintragen, unter „Erweitert“ als Adresse `tcp://<deine feste IP>:22000`.
 4. Kurz darauf bietet der Server zwei Ordner an. Annehmen und so einstellen:
 
    | Ordner | Pfad am Mac | Ordnertyp am Mac |
    |---|---|---|
-   | KitaFoto Import | `~/KitaFoto/Import` | **Nur senden** |
-   | KitaFoto Austausch | `~/KitaFoto/Austausch` | Senden & Empfangen |
+   | PicSelect Import | `~/PicSelect/Import` | **Nur senden** |
+   | PicSelect Austausch | `~/PicSelect/Austausch` | Senden & Empfangen |
 
    Der Server empfängt den Import nur; was du am Mac im Import-Ordner löschst, bleibt am Server. Im Austausch-Ordner werden gelöschte Dateien 30 Tage im Papierkorb (`.stversions`) aufgehoben.
 
-Die Syncthing-Oberfläche des Servers erreichst du bei Bedarf per SSH-Tunnel: `ssh -L 8384:127.0.0.1:8384 kitafoto@<VM-IP>`, dann am Mac `http://localhost:8384` öffnen und beim ersten Mal ein Passwort setzen.
+Die Syncthing-Oberfläche des Servers erreichst du bei Bedarf per SSH-Tunnel: `ssh -L 8384:127.0.0.1:8384 picselect@<VM-IP>`, dann am Mac `http://localhost:8384` öffnen und beim ersten Mal ein Passwort setzen.
 
 ### Capture One: zwei Export-Vorgaben
 
-**„KitaFoto Import“** (für den Upload nach dem Fototag)
+**„PicSelect Import“** (für den Upload nach dem Fototag)
 - Format JPEG, Qualität 85, ICC-Profil sRGB
 - Skalierung: lange Kante **2500 px** (der Server braucht nur Vorschauen; spart Upload)
-- Speicherort: `~/KitaFoto/Import`, Unterordner z. B. mit Datum und Kunde („2026-10-15 Sonnenschein“)
+- Speicherort: `~/PicSelect/Import`, Unterordner z. B. mit Datum und Kunde („2026-10-15 Sonnenschein“)
 - Dateiname: **[Bildname]** (unverändert! Darüber werden später RAW und fertige Datei zugeordnet)
 - Metadaten: EXIF behalten (Aufnahmezeit für die Reihenfolge), GPS weglassen
 
-**„KitaFoto Fertig“** (für bearbeitete, bestellte Fotos)
+**„PicSelect Fertig“** (für bearbeitete, bestellte Fotos)
 - Format JPEG, Qualität 95, sRGB, volle Größe (oder lange Kante passend fürs größte Format)
-- Speicherort: `~/KitaFoto/Austausch/Fertig/<Kunden-Ordner>` (der Ordner wird vom Server angelegt)
+- Speicherort: `~/PicSelect/Austausch/Fertig/<Kunden-Ordner>` (der Ordner wird vom Server angelegt)
 - Dateiname: **[Bildname]**
 
 ### Mac-Skript
 
-`mac/KitaFoto Bearbeitung holen.command` z. B. in den Ordner `~/KitaFoto` legen. Beim ersten Mal: Rechtsklick → Öffnen (Gatekeeper). Falls macOS es nicht ausführen will: im Terminal `chmod +x ~/KitaFoto/"KitaFoto Bearbeitung holen.command"`.
+`mac/PicSelect Bearbeitung holen.command` z. B. in den Ordner `~/PicSelect` legen. Beim ersten Mal: Rechtsklick → Öffnen (Gatekeeper). Falls macOS es nicht ausführen will: im Terminal `chmod +x ~/PicSelect/"PicSelect Bearbeitung holen.command"`.
 
 ## 7. Ablauf je Kunde
 
@@ -142,31 +142,31 @@ Die Syncthing-Oberfläche des Servers erreichst du bei Bedarf per SSH-Tunnel: `s
 3. **Fragebogen**: Papier oder online (Reiter Anmeldung → Anmeldung öffnen, Aushang drucken). Eltern wählen das Paket und stimmen den AGB und dem Fotografieren zu. Wer online mit E-Mail angemeldet ist, bekommt automatisch Bescheid, sobald die Fotos online sind.
 4. **QR-Karten** (Reiter QR-Karten): Gruppe wählen, je Paket die Anzahl eintragen, „Karten erzeugen“, Druckbogen drucken (A4, 100 %, ohne Ränder). A6 erkennt der Server am zuverlässigsten. Dazu **Gruppen- und Pause-Karten** und die **Shooting-Liste**. Kinder aus einer Namensliste bekommen Karten mit Namen (Reiter Kinder & Karten).
 5. **Fototag**: Jedem Kind die Karte laut Fragebogen geben. **Erst die Karte fotografieren, dann das Kind.** Vor dem Gruppenfoto die Gruppenkarte. Gruppenbild-Kinder bekommen nur ihre Karte. Nach der Pause-Karte wird nichts zugeordnet (Testbilder, Geschwisterfotos). Kamera-Uhrzeit vorher prüfen, bei zwei Kameras abgleichen.
-6. **Export**: In Capture One alle Bilder des Tages mit „KitaFoto Import“ exportieren. Syncthing lädt sie hoch. Ist der Ordner 90 Sekunden unverändert, sucht der Server die Karten und ordnet zu. Ohne Unklarheiten gehen die Fotos automatisch online, sonst steht unter **Import** eine Prüfliste mit Hinweisen (unbekannte Karte, Gruppenbild-Kind trotzdem fotografiert, viele Bilder vor der ersten Karte). Dort Ziel ändern und freigeben.
+6. **Export**: In Capture One alle Bilder des Tages mit „PicSelect Import“ exportieren. Syncthing lädt sie hoch. Ist der Ordner 90 Sekunden unverändert, sucht der Server die Karten und ordnet zu. Ohne Unklarheiten gehen die Fotos automatisch online, sonst steht unter **Import** eine Prüfliste mit Hinweisen (unbekannte Karte, Gruppenbild-Kind trotzdem fotografiert, viele Bilder vor der ersten Karte). Dort Ziel ändern und freigeben.
 7. **Eltern** scannen die Karte, tragen sich bei Karten ohne Namen ein (Name, E-Mail, AGB), markieren Lieblingsfotos, füllen das Paket, entscheiden über den Überhang und bestellen. Erinnerungen vor dem Bestellschluss gehen automatisch an alle mit E-Mail, die noch nicht bestellt haben.
 8. **Bestellschluss**: Der Server schreibt die Liste der bestellten Fotos nach `Austausch/Bearbeitung/<Kunde>/` und schickt dir eine Mail.
-9. **Bearbeiten**: Am Mac „KitaFoto Bearbeitung holen“ starten, Kunden wählen, Aufnahme-Ordner wählen. Die bestellten Originale landen nach Gruppe und Kind sortiert in `~/Pictures/KitaFoto Bearbeitung/<Kunde>/`. Bearbeiten und mit „KitaFoto Fertig“ exportieren.
+9. **Bearbeiten**: Am Mac „PicSelect Bearbeitung holen“ starten, Kunden wählen, Aufnahme-Ordner wählen. Die bestellten Originale landen nach Gruppe und Kind sortiert in `~/Pictures/PicSelect Bearbeitung/<Kunde>/`. Bearbeiten und mit „PicSelect Fertig“ exportieren.
 10. **Automatisch danach**: Der Server übernimmt die fertigen Dateien, legt `Austausch/Labor/<Kunde>/` an (je Format ein Ordner, Dateiname `Bestellnr_MengeX_Datei.jpg`, dazu `labor.csv` und `LIESMICH.txt` mit Stückzahlen) und verschickt die Download-Links für bestellte Dateien. Den Stand siehst du beim Kunden unter **Bestellungen → Nach dem Bestellschluss**, dort lassen sich alle Schritte auch von Hand auslösen.
 11. **Ausgabe**: Kassaliste je Gruppe und Kuvert-Zettel drucken (auf dem Zettel steht bei Bestellungen mit Dateien der Download-Link mit QR-Code). Bezahlte Bestellungen markieren.
 12. **Abschluss**: Nach Ablauf der Download-Links den Kunden löschen (Übersicht → Kunden löschen). Die Ordner im Austausch-Ordner löschst du am Mac.
 
 ## 8. Sicherung
 
-- **Ganze VM**: In Proxmox unter *Rechenzentrum → Backup* einen täglichen Job für die KitaFoto-VM anlegen (Modus „Snapshot“, Aufbewahrung z. B. 7 täglich, 4 wöchentlich), am besten auf einen Proxmox Backup Server oder ein NAS. Das sichert Datenbank, Fotos und Syncthing-Ordner.
-- **Datenbank zusätzlich**: täglich um 03:15 in `/srv/kitafoto/backup/` (14 Tage). Von Hand: `sudo /opt/kitafoto/server/backup.sh`.
-- **Wiederherstellen der Datenbank**: `cd /opt/kitafoto && sudo docker compose stop web worker`, dann die gewünschte Sicherung entpacken nach `/srv/kitafoto/data/kitafoto.sqlite` (Besitzer 33:33), `sudo docker compose start web worker`.
+- **Ganze VM**: In Proxmox unter *Rechenzentrum → Backup* einen täglichen Job für die PicSelect-VM anlegen (Modus „Snapshot“, Aufbewahrung z. B. 7 täglich, 4 wöchentlich), am besten auf einen Proxmox Backup Server oder ein NAS. Das sichert Datenbank, Fotos und Syncthing-Ordner.
+- **Datenbank zusätzlich**: täglich um 03:15 in `/srv/picselect/backup/` (14 Tage). Von Hand: `sudo /opt/picselect/server/backup.sh`.
+- **Wiederherstellen der Datenbank**: `cd /opt/picselect && sudo docker compose stop web worker`, dann die gewünschte Sicherung entpacken nach `/srv/picselect/data/picselect.sqlite` (Besitzer 33:33), `sudo docker compose start web worker`.
 - Einmal eine Wiederherstellung testen, bevor die Saison beginnt.
 
 ## 9. Wartung
 
 | Was | Befehl (auf der VM) |
 |---|---|
-| Zustand auf einen Blick | `sudo /opt/kitafoto/server/status.sh` |
-| Protokoll Hintergrunddienst | `cd /opt/kitafoto && sudo docker compose logs -f worker` |
+| Zustand auf einen Blick | `sudo /opt/picselect/server/status.sh` |
+| Protokoll Hintergrunddienst | `cd /opt/picselect && sudo docker compose logs -f worker` |
 | Protokoll Galerie | `sudo docker compose logs -f web` |
 | Neustart | `sudo docker compose restart` |
-| Update auf neue Version | in der VM: `curl -fsSL https://raw.githubusercontent.com/GITHUB_REPO/main/install-von-github.sh \| sudo bash -s -- --update` |
-| Einstellungen ändern | `sudo nano /opt/kitafoto/.env`, danach `sudo docker compose up -d` und `sudo systemctl restart kitafoto-firewall` |
+| Update auf neue Version | in der VM: `curl -fsSL https://raw.githubusercontent.com/xploxxxxx/PicSelect/main/install-von-github.sh \| sudo bash -s -- --update` |
+| Einstellungen ändern | `sudo nano /opt/picselect/.env`, danach `sudo docker compose up -d` und `sudo systemctl restart picselect-firewall` |
 | Debian-Updates | laufen automatisch (unattended-upgrades) |
 
 ## 10. Fehlerbehebung
@@ -174,7 +174,7 @@ Die Syncthing-Oberfläche des Servers erreichst du bei Bedarf per SSH-Tunnel: `s
 | Problem | Lösung |
 |---|---|
 | Admin zeigt „Hintergrunddienst meldet sich nicht“ | `sudo docker compose ps` und `logs worker` – meist hilft `sudo docker compose up -d` |
-| Import startet nicht | Liegt der Ordner unter `/srv/kitafoto/sync/import/`? Syncthing am Mac fertig („Aktuell“)? Der Server wartet 90 Sekunden nach der letzten Änderung. |
+| Import startet nicht | Liegt der Ordner unter `/srv/picselect/sync/import/`? Syncthing am Mac fertig („Aktuell“)? Der Server wartet 90 Sekunden nach der letzten Änderung. |
 | Karten werden nicht erkannt | Karte größer und schärfer fotografieren (A6 statt A7), kein Gegenlicht; zur Not im Import-Auftrag das Ziel von Hand wählen |
 | Falsche Reihenfolge | Kamera-Uhrzeit prüfen; unter Automatik „Reihenfolge: Dateiname“ wählen; Ordner neu einlesen |
 | Mails kommen nicht an | Automatik → Testmail; unter „Verschickte Mails“ steht der Fehler. SPF/DKIM der Absenderdomain prüfen. |

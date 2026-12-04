@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# KitaFoto – Installation in der VM (Debian 12/13)
+# PicSelect – Installation in der VM (Debian 12/13)
 #
-# Aufruf (als root bzw. mit sudo), im entpackten KitaFoto-Ordner:
+# Aufruf (als root bzw. mit sudo), im entpackten PicSelect-Ordner:
 #   sudo bash server/install.sh --domain galerie.lotharprokop.com --proxy-ip 192.168.1.10 [--admin-net 192.168.1.0/24] [--yes]
 #
 # Was passiert:
 #   1. Docker, nftables, sqlite3, qemu-guest-agent und automatische Sicherheitsupdates installieren
-#   2. App nach /opt/kitafoto kopieren, .env anlegen (bestehende .env bleibt)
+#   2. App nach /opt/picselect kopieren, .env anlegen (bestehende .env bleibt)
 #   3. Container bauen und starten (Galerie, Hintergrunddienst, Syncthing)
-#   4. Syncthing-Ordner „KitaFoto Import“ und „KitaFoto Austausch“ anlegen
+#   4. Syncthing-Ordner „PicSelect Import“ und „PicSelect Austausch“ anlegen
 #   5. Firewall (nur nginx darf auf die Galerie, Syncthing-Port offen) und tägliche Datenbanksicherung einrichten
 # Das Skript kann gefahrlos mehrfach laufen.
 set -euo pipefail
 
-APP_DIR=/opt/kitafoto
+APP_DIR=/opt/picselect
 SRC_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 DOMAIN=""; PROXY_IP=""; ADMIN_NET=""; WEB_PORT=8080; YES=0
 
@@ -35,7 +35,7 @@ done
 
 [[ $EUID -eq 0 ]] || die "Bitte mit sudo bzw. als root starten."
 [[ -f /etc/debian_version ]] || die "Dieses Skript ist für Debian gedacht."
-[[ -f "$SRC_DIR/docker-compose.yml" && -d "$SRC_DIR/www" ]] || die "Bitte aus dem entpackten KitaFoto-Ordner starten (docker-compose.yml fehlt)."
+[[ -f "$SRC_DIR/docker-compose.yml" && -d "$SRC_DIR/www" ]] || die "Bitte aus dem entpackten PicSelect-Ordner starten (docker-compose.yml fehlt)."
 
 ask() { # ask VAR "Frage" [Vorgabe]
   local var=$1 q=$2 def=${3:-} cur=${!1:-}
@@ -96,7 +96,7 @@ fi
 chmod 600 "$APP_DIR/.env"
 envget() { grep -E "^$1=" "$APP_DIR/.env" | tail -1 | cut -d= -f2-; }
 DATA_PATH=$(envget DATA_PATH); SYNC_PATH=$(envget SYNC_PATH); BACKUP_PATH=$(envget BACKUP_PATH)
-DATA_PATH=${DATA_PATH:-/srv/kitafoto/data}; SYNC_PATH=${SYNC_PATH:-/srv/kitafoto/sync}; BACKUP_PATH=${BACKUP_PATH:-/srv/kitafoto/backup}
+DATA_PATH=${DATA_PATH:-/srv/picselect/data}; SYNC_PATH=${SYNC_PATH:-/srv/picselect/sync}; BACKUP_PATH=${BACKUP_PATH:-/srv/picselect/backup}
 
 say "Ordner anlegen"
 mkdir -p "$DATA_PATH" "$SYNC_PATH"/{import,st-config} "$SYNC_PATH"/austausch/{Bearbeitung,Fertig,Labor} "$BACKUP_PATH"
@@ -115,9 +115,9 @@ say "Syncthing einrichten"
 
 # ---- 5. Firewall und Sicherung ------------------------------------------------------------
 say "Firewall einrichten"
-cat > /etc/systemd/system/kitafoto-firewall.service <<UNIT
+cat > /etc/systemd/system/picselect-firewall.service <<UNIT
 [Unit]
-Description=KitaFoto Firewall (nftables)
+Description=PicSelect Firewall (nftables)
 Wants=network-pre.target
 Before=network-pre.target
 
@@ -130,20 +130,20 @@ ExecStart=$APP_DIR/server/firewall.sh
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now kitafoto-firewall.service >/dev/null && echo "   aktiv" || warn "Firewall konnte nicht gestartet werden (läuft die VM als LXC-Container?)"
+systemctl enable --now picselect-firewall.service >/dev/null && echo "   aktiv" || warn "Firewall konnte nicht gestartet werden (läuft die VM als LXC-Container?)"
 
 say "Tägliche Datenbanksicherung einrichten"
-cat > /etc/systemd/system/kitafoto-backup.service <<UNIT
+cat > /etc/systemd/system/picselect-backup.service <<UNIT
 [Unit]
-Description=KitaFoto Datenbanksicherung
+Description=PicSelect Datenbanksicherung
 
 [Service]
 Type=oneshot
 ExecStart=$APP_DIR/server/backup.sh
 UNIT
-cat > /etc/systemd/system/kitafoto-backup.timer <<UNIT
+cat > /etc/systemd/system/picselect-backup.timer <<UNIT
 [Unit]
-Description=KitaFoto Datenbanksicherung täglich
+Description=PicSelect Datenbanksicherung täglich
 
 [Timer]
 OnCalendar=*-*-* 03:15:00
@@ -153,12 +153,12 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now kitafoto-backup.timer >/dev/null
+systemctl enable --now picselect-backup.timer >/dev/null
 
 # nginx-Konfiguration für den Reverse Proxy ausfüllen
 VM_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
 BASE=$(envget KF_BASE_URL); HOST=${BASE#https://}; HOST=${HOST#http://}; HOST=${HOST%%/*}
-sed -e "s#galerie.example.at#${HOST}#g" -e "s#VM_IP:8080#${VM_IP}:$(envget WEB_PORT)#g" "$APP_DIR/nginx/kitafoto.conf" > "$APP_DIR/nginx-fuer-den-proxy.conf"
+sed -e "s#galerie.example.at#${HOST}#g" -e "s#VM_IP:8080#${VM_IP}:$(envget WEB_PORT)#g" "$APP_DIR/nginx/picselect.conf" > "$APP_DIR/nginx-fuer-den-proxy.conf"
 
 # ---- Zusammenfassung --------------------------------------------------------------------
 sleep 3
@@ -166,7 +166,7 @@ ID=$("$APP_DIR/server/syncthing-setup.sh" --id 2>/dev/null || true)
 cat <<INFO
 
 ────────────────────────────────────────────────────────────────────────
- KitaFoto läuft.
+ PicSelect läuft.
 
  Galerie in der VM:   http://${VM_IP}:$(envget WEB_PORT)  (von außen nur über nginx)
  Öffentlich:          ${BASE}

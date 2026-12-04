@@ -716,8 +716,8 @@ case 'mail_tpl_save':
 
 case 'mail_test':
     $to = trim((string)($_POST['to'] ?? ''));
-    [$ok, $err] = smtp_send($to, 'KitaFoto Testmail', "Der Mailversand funktioniert.\n");
-    q('INSERT INTO mail_log (to_addr, subject, kind, ok, error) VALUES (?, ?, ?, ?, ?)', [$to, 'KitaFoto Testmail', 'test', $ok ? 1 : 0, $err ?: null]);
+    [$ok, $err] = smtp_send($to, 'PicSelect Testmail', "Der Mailversand funktioniert.\n");
+    q('INSERT INTO mail_log (to_addr, subject, kind, ok, error) VALUES (?, ?, ?, ?, ?)', [$to, 'PicSelect Testmail', 'test', $ok ? 1 : 0, $err ?: null]);
     flash($ok ? 'Testmail an ' . $to . ' verschickt.' : 'Testmail fehlgeschlagen: ' . $err, $ok ? 'ok' : 'err');
     redirect('admin.php?a=auto');
 

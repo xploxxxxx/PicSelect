@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 function admin_head(string $title, string $nav = ''): void
 {
-    $studio = setting('studio_name', 'KitaFoto');
+    $studio = setting('studio_name', 'PicSelect');
     ?><!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -40,7 +40,7 @@ function view_setup(): void
     admin_head('Einrichtung');
     ?>
     <div class="card" style="max-width:560px;margin:30px auto">
-      <h1>Willkommen bei KitaFoto</h1>
+      <h1>Willkommen bei PicSelect</h1>
       <p class="muted">Einmalige Einrichtung: Lege deinen Admin-Zugang an.</p>
       <form method="post">
         <?= csrf_field() ?>
@@ -215,7 +215,7 @@ function view_kg(array $kg, string $tab): void
             <li>Fragebogen auf Papier oder <a href="admin.php?a=kg&tab=reg&id=<?= $id ?>">online</a>: Eltern wählen das Paket und stimmen den AGB und dem Fotografieren zu</li>
             <li><a href="admin.php?a=kg&tab=cards&id=<?= $id ?>">QR-Karten je Gruppe und Paket erzeugen</a> und drucken, dazu Gruppenkarten, Pause-Karte und Shooting-Liste</li>
             <li>Am Fototag die passende Karte ausgeben: <b>erst die Karte fotografieren, dann das Kind</b>. Vor dem Gruppenfoto die Gruppenkarte. Gruppenbild-Kinder bekommen nur ihre Karte.</li>
-            <li>In Capture One mit der Vorgabe „KitaFoto Import“ in den Import-Ordner exportieren. Der Server ordnet automatisch zu (<a href="admin.php?a=kg&tab=import&id=<?= $id ?>">Import</a>).</li>
+            <li>In Capture One mit der Vorgabe „PicSelect Import“ in den Import-Ordner exportieren. Der Server ordnet automatisch zu (<a href="admin.php?a=kg&tab=import&id=<?= $id ?>">Import</a>).</li>
             <li>Eltern scannen die Karte, tragen sich ein, markieren Lieblingsfotos und bestellen. Erinnerungen gehen automatisch raus.</li>
             <li>Nach Bestellschluss: Bearbeitungsliste kommt in den Austausch-Ordner, fertige Fotos nach „Fertig“ legen. Labor-Ordner und Download-Links entstehen automatisch (<a href="admin.php?a=kg&tab=orders&id=<?= $id ?>#ablauf">Stand</a>).</li>
           </ol>
@@ -550,7 +550,7 @@ function view_kg(array $kg, string $tab): void
         ?>
         <div class="card">
           <h2 style="margin-top:0">Import am Server</h2>
-          <p>Exportiere aus Capture One mit der Vorgabe „KitaFoto Import“ in den Syncthing-Ordner <b>KitaFoto Import</b>, je Fototag ein Unterordner. Sobald der Ordner fertig übertragen ist, sucht der Server die QR-Karten und ordnet die Fotos zu. Eindeutige Importe gehen automatisch online, bei Unklarheiten bekommst du unter <a href="admin.php?a=imports">Import</a> eine Prüfliste.</p>
+          <p>Exportiere aus Capture One mit der Vorgabe „PicSelect Import“ in den Syncthing-Ordner <b>PicSelect Import</b>, je Fototag ein Unterordner. Sobald der Ordner fertig übertragen ist, sucht der Server die QR-Karten und ordnet die Fotos zu. Eindeutige Importe gehen automatisch online, bei Unklarheiten bekommst du unter <a href="admin.php?a=imports">Import</a> eine Prüfliste.</p>
           <?php if (SYNC_IMPORT === '' || !is_dir(SYNC_IMPORT)): ?><div class="flash flash-warn">Der Import-Ordner ist auf diesem Server nicht eingerichtet. Nutze den Import im Browser unten.</div><?php endif; ?>
           <?php if ($pending): ?><p><b>Laufend oder zu prüfen:</b> <?php foreach ($pending as $j): ?><a class="badge <?= $j['status'] === 'pruefen' ? 'offen' : '' ?>" href="admin.php?a=import_job&id=<?= $j['id'] ?>"><?= h($j['folder']) ?> · <?= h(IMPORT_STATUS[$j['status']] ?? $j['status']) ?></a> <?php endforeach; ?></p><?php endif; ?>
           <?php if ($jobs): ?>
@@ -682,7 +682,7 @@ function view_kg(array $kg, string $tab): void
           <div class="tablewrap"><table class="flow">
             <tr><td>1</td><td><b>Bestellschluss</b><br><span class="small muted"><?= $kg['order_deadline'] ? date_de($kg['order_deadline']) : 'nicht gesetzt' ?></span></td>
               <td><?= $kg['closed_at'] ? '<span class="badge bezahlt">erreicht</span>' : (ordering_open($kg) ? '<span class="badge">läuft</span>' : '<span class="badge offen">vorbei</span>') ?></td><td class="right"><?= $kg['closed_at'] ? $runBtn('reopen', 'Zurücksetzen') : '' ?></td></tr>
-            <tr><td>2</td><td><b>Bearbeitungsliste</b> in Austausch/Bearbeitung/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted"><?= $fs['ordered'] ?> bestellte Fotos · am Mac „KitaFoto Bearbeitung holen“ starten</span></td>
+            <tr><td>2</td><td><b>Bearbeitungsliste</b> in Austausch/Bearbeitung/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted"><?= $fs['ordered'] ?> bestellte Fotos · am Mac „PicSelect Bearbeitung holen“ starten</span></td>
               <td><?= $kg['edit_exported_at'] ? '<span class="badge bezahlt">' . h(date('d.m. H:i', strtotime($kg['edit_exported_at'] . ' UTC'))) . '</span>' : '<span class="badge">offen</span>' ?></td><td class="right"><?= $runBtn('edit', $kg['edit_exported_at'] ? 'Neu schreiben' : 'Jetzt schreiben', !$kg['edit_exported_at']) ?></td></tr>
             <tr><td>3</td><td><b>Fertig bearbeitet</b> in Austausch/Fertig/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted">JPG, Dateiname wie beim Import<?= $fs['missing'] && count($fs['missing']) <= 8 ? ' · fehlt: ' . h(implode(', ', $fs['missing'])) : '' ?></span></td>
               <td><span class="badge <?= $fs['ordered'] && !$fs['missing'] ? 'bezahlt' : ($fs['done'] ? 'offen' : '') ?>"><?= $fs['done'] ?> von <?= $fs['ordered'] ?></span></td><td class="right"><?= $runBtn('finals', 'Jetzt prüfen') ?></td></tr>
@@ -879,9 +879,9 @@ function view_cards(array $kg): void
     if (!empty($_GET['special'])) {
         $title = 'Sonderkarten';
         foreach (rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$kg['id']]) as $g) {
-            $cards[] = ['type' => 'group', 'qr' => 'KITAFOTO:G:' . $g['code'], 'name' => $g['name']];
+            $cards[] = ['type' => 'group', 'qr' => 'PICSELECT:G:' . $g['code'], 'name' => $g['name']];
         }
-        $cards[] = ['type' => 'pause', 'qr' => 'KITAFOTO:PAUSE'];
+        $cards[] = ['type' => 'pause', 'qr' => 'PICSELECT:PAUSE'];
     }
     $a7 = $cfg['size'] === 'a7';
     ?><!doctype html>
@@ -1451,7 +1451,7 @@ function view_imports(): void
     ?>
     <h1>Import</h1>
     <div class="card">
-      <p style="margin-top:0">Exportiere aus Capture One mit der Vorgabe <b>KitaFoto Import</b> in den Syncthing-Ordner <b>KitaFoto Import</b>, je Fototag ein Unterordner. Sobald ein Ordner fertig übertragen ist (90 Sekunden ohne Änderung), sucht der Server die QR-Karten und ordnet die Fotos zu. Kunde und Gruppe erkennt er an den Karten, der Ordnername ist egal.</p>
+      <p style="margin-top:0">Exportiere aus Capture One mit der Vorgabe <b>PicSelect Import</b> in den Syncthing-Ordner <b>PicSelect Import</b>, je Fototag ein Unterordner. Sobald ein Ordner fertig übertragen ist (90 Sekunden ohne Änderung), sucht der Server die QR-Karten und ordnet die Fotos zu. Kunde und Gruppe erkennt er an den Karten, der Ordnername ist egal.</p>
       <p class="small muted" style="margin-bottom:0">Import-Ordner am Server: <span class="mono"><?= h(SYNC_IMPORT ?: 'nicht eingerichtet') ?></span><?= SYNC_IMPORT && !is_dir(SYNC_IMPORT) ? ' <b>(fehlt)</b>' : '' ?> · Hintergrunddienst: <?= worker_alive() ? '<span class="badge bezahlt">läuft</span>' : '<span class="badge storniert">meldet sich nicht</span>' ?></p>
     </div>
     <div class="card">

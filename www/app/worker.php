@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// KitaFoto – Hintergrunddienst
+// PicSelect – Hintergrunddienst
 //   php app/worker.php            läuft dauerhaft (im Container „worker“)
 //   php app/worker.php once       ein Durchlauf mit allen Aufgaben
 //   php app/worker.php mail ADR   Testmail senden
@@ -16,7 +16,7 @@ if ($cmd === 'once') {
     exit(0);
 }
 if ($cmd === 'mail') {
-    [$ok, $err] = smtp_send((string)($argv[2] ?? ''), 'KitaFoto Testmail', "Der Mailversand funktioniert.\n");
+    [$ok, $err] = smtp_send((string)($argv[2] ?? ''), 'PicSelect Testmail', "Der Mailversand funktioniert.\n");
     echo $ok ? "OK\n" : "Fehler: $err\n";
     exit($ok ? 0 : 1);
 }

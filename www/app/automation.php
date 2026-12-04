@@ -154,14 +154,14 @@ function parse_card(?string $text): array
     if ($text === null || $text === '') {
         return ['kind' => null];
     }
-    if (stripos($text, 'KITAFOTO:PAUSE') !== false) {
+    if (stripos($text, 'PICSELECT:PAUSE') !== false) {
         return ['kind' => 'pause'];
     }
-    if (preg_match('/KITAFOTO:G:([A-Z2-9]{8})/i', $text, $m)) {
+    if (preg_match('/PICSELECT:G:([A-Z2-9]{8})/i', $text, $m)) {
         $g = row('SELECT * FROM groups_ WHERE code = ?', [strtoupper($m[1])]);
         return $g ? ['kind' => 'group', 'ref' => (int)$g['id'], 'kg' => (int)$g['kg_id']] : ['kind' => 'unknown', 'note' => 'Unbekannte Gruppenkarte ' . $m[1]];
     }
-    if (preg_match('/(?:[?&]c=|KITAFOTO:C:)([A-Z2-9]{8})/i', $text, $m)) {
+    if (preg_match('/(?:[?&]c=|PICSELECT:C:)([A-Z2-9]{8})/i', $text, $m)) {
         $c = row('SELECT c.*, pk.n_photos FROM children c LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.code = ?', [strtoupper($m[1])]);
         return $c ? ['kind' => 'child', 'ref' => (int)$c['id'], 'kg' => (int)$c['kg_id'], 'nosolo' => $c['n_photos'] !== null && (int)$c['n_photos'] === 0]
             : ['kind' => 'unknown', 'note' => 'Unbekannter Code ' . strtoupper($m[1])];
@@ -472,7 +472,7 @@ function export_edit(array $kg): array
     file_put_contents($dir . '/bearbeitung.csv', $csv);
     file_put_contents($dir . '/dateinamen.txt', implode("\n", array_values(array_unique(array_column($list, 'file')))) . "\n");
     file_put_contents($dir . '/LIESMICH.txt', "Bestellte Fotos: " . count($list) . " (Stand " . date('d.m.Y H:i') . ")\n\n" .
-        "1. Am Mac „KitaFoto Bearbeitung holen“ starten: holt die Originale (RAW) dieser Fotos in einen lokalen Ordner.\n" .
+        "1. Am Mac „PicSelect Bearbeitung holen“ starten: holt die Originale (RAW) dieser Fotos in einen lokalen Ordner.\n" .
         "2. Bearbeiten und als JPG mit unverändertem Dateinamen exportieren nach:\n   Austausch/Fertig/" . kg_folder($kg) . "/\n" .
         "3. Der Server erkennt die fertigen Dateien, legt den Labor-Ordner an und verschickt die Download-Links.\n");
     if (!is_file($fertig . '/LIESMICH.txt')) {

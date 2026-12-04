@@ -1,4 +1,4 @@
-/* KitaFoto – Foto-Import mit QR-Erkennung (läuft komplett im Browser) */
+/* PicSelect – Foto-Import mit QR-Erkennung (läuft komplett im Browser) */
 (function () {
   const KF = window.KF;
   const $ = s => document.querySelector(s);
@@ -24,14 +24,14 @@
   function parseQR(text) {
     if (!text) return null;
     const t = text.trim();
-    if (/KITAFOTO:PAUSE/i.test(t)) return {kind: 'pause'};
-    let m = t.match(/KITAFOTO:G:([A-Z2-9]{8})/i);
+    if (/PICSELECT:PAUSE/i.test(t)) return {kind: 'pause'};
+    let m = t.match(/PICSELECT:G:([A-Z2-9]{8})/i);
     if (m) {
       const code = m[1].toUpperCase(), g = KF.map.groups[code];
       return g ? {kind: 'group', target: 'group:' + g.id, label: 'Gruppe ' + g.name, code}
                : {kind: 'unknown', label: 'Unbekannte Gruppenkarte ' + code, code};
     }
-    m = t.match(/(?:[?&]c=|KITAFOTO:C:)([A-Z2-9]{8})/i);
+    m = t.match(/(?:[?&]c=|PICSELECT:C:)([A-Z2-9]{8})/i);
     if (m) {
       const code = m[1].toUpperCase(), c = KF.map.children[code];
       if (c) return {kind: 'child', target: 'child:' + c.id, label: c.name + (c.group ? ' (' + c.group + ')' : ''), code};

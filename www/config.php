@@ -1,5 +1,5 @@
 <?php
-// KitaFoto – Konfiguration
+// PicSelect – Konfiguration
 // Auf dem Server kommt alles aus den Umgebungsvariablen (Datei .env neben docker-compose.yml).
 // Alle anderen Einstellungen (Studio-Name, Texte, Preise, Mail …) machst du im Admin-Bereich.
 $env = static fn(string $k, string $d = ''): string => (string)(getenv($k) !== false ? getenv($k) : $d);

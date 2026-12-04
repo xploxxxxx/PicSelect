@@ -82,7 +82,7 @@ if (!IS_CLI) {
     @mkdir(DATA_DIR . '/sessions', 0770, true);
     session_save_path(DATA_DIR . '/sessions');
     ini_set('session.gc_maxlifetime', (string)(3 * 86400));
-    session_name('kitafoto');
+    session_name('picselect');
     session_set_cookie_params([
         'lifetime' => 0,
         'path' => '/',

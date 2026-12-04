@@ -1,4 +1,4 @@
-# KitaFoto – Prüfliste
+# PicSelect – Prüfliste
 
 Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigste: ein kompletter Durchgang mit einem Probe-Kunden, bevor der erste echte Kindergarten kommt.
 
@@ -17,9 +17,9 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 
 - [ ] Installation von GitHub (`install-von-github.sh`) ohne Fehler durchgelaufen
 - [ ] VM startet automatisch mit dem Host (Option „Beim Booten starten“ ist gesetzt)
-- [ ] `sudo /opt/kitafoto/server/status.sh`: alle drei Container „running“, Hintergrunddienst „läuft“, Firewall „aktiv“
+- [ ] `sudo /opt/picselect/server/status.sh`: alle drei Container „running“, Hintergrunddienst „läuft“, Firewall „aktiv“
 - [ ] Syncthing-Geräte-ID des Servers notiert
-- [ ] `/opt/kitafoto/.env`: `KF_BASE_URL` (https!) und `KF_TRUSTED_PROXIES` stimmen
+- [ ] `/opt/picselect/.env`: `KF_BASE_URL` (https!) und `KF_TRUSTED_PROXIES` stimmen
 
 ## C. Proxy, Zertifikat, Firewall
 
@@ -45,12 +45,12 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 
 - [ ] `mac-verbinden.sh` mit der Geräte-ID des Mac ausgeführt
 - [ ] Am Mac: Server als Gerät hinzugefügt (Adresse `tcp://<feste IP>:22000`), Status „Verbunden“
-- [ ] KitaFoto Import → `~/KitaFoto/Import`, Ordnertyp **Nur senden**
-- [ ] KitaFoto Austausch → `~/KitaFoto/Austausch`, Senden & Empfangen
+- [ ] PicSelect Import → `~/PicSelect/Import`, Ordnertyp **Nur senden**
+- [ ] PicSelect Austausch → `~/PicSelect/Austausch`, Senden & Empfangen
 - [ ] Im Austausch-Ordner am Mac erscheinen `Bearbeitung`, `Fertig`, `Labor`
 - [ ] Syncthing-Oberfläche am Server per SSH-Tunnel geöffnet und Passwort gesetzt
-- [ ] Capture-One-Vorgaben „KitaFoto Import“ (2500 px, Dateiname = Bildname, EXIF ja, GPS nein) und „KitaFoto Fertig“ angelegt
-- [ ] `KitaFoto Bearbeitung holen.command` abgelegt und einmal per Rechtsklick → Öffnen gestartet
+- [ ] Capture-One-Vorgaben „PicSelect Import“ (2500 px, Dateiname = Bildname, EXIF ja, GPS nein) und „PicSelect Fertig“ angelegt
+- [ ] `PicSelect Bearbeitung holen.command` abgelegt und einmal per Rechtsklick → Öffnen gestartet
 
 ## F. Testlauf mit Probe-Kunde
 
@@ -60,7 +60,7 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Online-Fragebogen öffnen und ein Kind mit eigener E-Mail anmelden → Bestätigungsmail kommt
 - [ ] Gruppen- und Pause-Karte drucken
 - [ ] Probe-Shooting (z. B. Kuscheltiere): Testbild, Gruppenkarte, Gruppenfoto, je Kinderkarte 3–5 Fotos, Pause-Karte, ein Bild
-- [ ] Mit „KitaFoto Import“ exportieren → unter Admin → Import erscheint der Auftrag, alle Karten erkannt
+- [ ] Mit „PicSelect Import“ exportieren → unter Admin → Import erscheint der Auftrag, alle Karten erkannt
 - [ ] Zuordnung stimmt (Kind, Gruppe, Anzahl), Fotos sind online
 - [ ] Nach ca. 10 Minuten: das online angemeldete Kind bekommt „Fotos sind online“
 - [ ] Am Handy: QR-Code einer Karte ohne Namen scannen → Eintragen → Galerie
@@ -73,8 +73,8 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Erinnerung testen: Bestellschluss auf morgen setzen, ein Kind mit E-Mail ohne Bestellung → Erinnerung kommt zwischen 9 und 20 Uhr
 - [ ] Bestellschluss auf gestern setzen → binnen 10 Minuten `Austausch/Bearbeitung/<Kunde>/bearbeitung.csv` am Mac, Mail an dich
 - [ ] Galerie zeigt „Bestellfrist abgelaufen“, Bestellen nicht mehr möglich
-- [ ] „KitaFoto Bearbeitung holen“: richtige Originale in `~/Pictures/KitaFoto Bearbeitung/Test/…`
-- [ ] Bearbeitet mit „KitaFoto Fertig“ exportieren → unter Bestellungen „x von x“ fertig
+- [ ] „PicSelect Bearbeitung holen“: richtige Originale in `~/Pictures/PicSelect Bearbeitung/Test/…`
+- [ ] Bearbeitet mit „PicSelect Fertig“ exportieren → unter Bestellungen „x von x“ fertig
 - [ ] `Austausch/Labor/<Kunde>/` mit Format-Ordnern, Mengen im Dateinamen, `LIESMICH.txt` stimmt mit den Bestellungen überein
 - [ ] Download-Link-Mail kommt an, Einzel-Download und ZIP funktionieren am Handy und am PC
 - [ ] Kassaliste und Kuvert-Zettel drucken (QR-Code des Download-Links auf dem Zettel scannbar)
@@ -84,7 +84,7 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 ## G. Sicherung
 
 - [ ] Proxmox-Backup-Job für die VM angelegt, erster Lauf erfolgreich
-- [ ] `/srv/kitafoto/backup/` enthält die tägliche Datenbanksicherung
+- [ ] `/srv/picselect/backup/` enthält die tägliche Datenbanksicherung
 - [ ] Wiederherstellung einmal getestet (z. B. Sicherung als neue VM mit anderer ID starten, Netzwerk getrennt)
 
 ## H. Vor jedem Fototag
@@ -99,4 +99,4 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 
 - [ ] Alle Bestellungen bezahlt bzw. Restbeträge geklärt
 - [ ] Alle Download-Links verschickt (Bestellungen → Nach dem Bestellschluss)
-- [ ] Nach Ablauf der Download-Links: Kunde im Admin löschen, Ordner in `~/KitaFoto/Import` und `Austausch` aufräumen
+- [ ] Nach Ablauf der Download-Links: Kunde im Admin löschen, Ordner in `~/PicSelect/Import` und `Austausch` aufräumen

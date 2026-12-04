@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# KitaFoto – Firewall der VM (nftables, eigene Tabelle, andere Regeln bleiben unberührt)
+# PicSelect – Firewall der VM (nftables, eigene Tabelle, andere Regeln bleiben unberührt)
 #   Galerie-Port nur vom nginx-Proxy, Syncthing (22000) von überall, SSH aus FW_ADMIN_NET (leer = überall)
 set -euo pipefail
-ENV=/opt/kitafoto/.env
+ENV=/opt/picselect/.env
 envget() { grep -E "^$1=" "$ENV" | tail -1 | cut -d= -f2- | tr -d '[:space:]'; }
 PROXIES=$(envget KF_TRUSTED_PROXIES)
 PORT=$(envget WEB_PORT); PORT=${PORT:-8080}
@@ -23,9 +23,9 @@ web=""
 [[ ${#v6[@]} -gt 0 ]] && web+="    ip6 saddr { $(join "${v6[@]}") } tcp dport $PORT accept"$'\n'
 
 nft -f - <<NFT
-table inet kitafoto
-delete table inet kitafoto
-table inet kitafoto {
+table inet picselect
+delete table inet picselect
+table inet picselect {
   chain input {
     type filter hook input priority 0; policy drop;
     ct state established,related accept

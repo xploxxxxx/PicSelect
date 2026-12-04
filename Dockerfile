@@ -1,4 +1,4 @@
-# KitaFoto – Galerie, Admin und Hintergrunddienst (ein Image für web und worker)
+# PicSelect – Galerie, Admin und Hintergrunddienst (ein Image für web und worker)
 FROM php:8.3-apache
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -16,8 +16,8 @@ RUN a2enmod headers \
  && sed -ri 's/^Listen 80$/Listen ${APACHE_PORT}/' /etc/apache2/ports.conf \
  && sed -ri 's/<VirtualHost \*:80>/<VirtualHost *:${APACHE_PORT}>/' /etc/apache2/sites-available/000-default.conf \
  && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
-COPY server/apache-kitafoto.conf /etc/apache2/conf-enabled/kitafoto.conf
-COPY server/php.ini "$PHP_INI_DIR/conf.d/zz-kitafoto.ini"
+COPY server/apache-picselect.conf /etc/apache2/conf-enabled/picselect.conf
+COPY server/php.ini "$PHP_INI_DIR/conf.d/zz-picselect.ini"
 
 COPY www/ /var/www/html/
 RUN chown -R root:root /var/www/html && chmod -R a+rX,go-w /var/www/html

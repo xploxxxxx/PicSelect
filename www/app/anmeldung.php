@@ -6,8 +6,8 @@ declare(strict_types=1);
 $regCode = norm_code((string)($_GET['k'] ?? ''));
 $kg = $regCode !== '' ? row('SELECT * FROM kindergartens WHERE reg_code = ?', [$regCode]) : null;
 if (!$kg) {
-    page_head('Anmeldung');
-    echo '<div class="card" style="max-width:640px;margin:30px auto"><h1>Anmeldung</h1><p>Dieser Anmeldelink ist nicht gültig. Bitte den Link oder QR-Code vom Aushang im Kindergarten verwenden.</p></div>';
+    page_head(t('Anmeldung'));
+    echo '<div class="card" style="max-width:640px;margin:30px auto"><h1>' . h(t('Anmeldung')) . '</h1><p>' . h(t('Dieser Anmeldelink ist nicht gültig. Bitte den Link oder QR-Code vom Elternzettel verwenden.')) . '</p></div>';
     page_foot();
     exit;
 }
@@ -39,13 +39,13 @@ if ($post && $isOpen) {
         redirect($self);
     }
     if ($f['first_name'] === '' || $f['last_name'] === '') {
-        $errors[] = 'Bitte Vor- und Nachname des Kindes angeben.';
+        $errors[] = t('Bitte Vor- und Nachname des Kindes angeben.');
     }
     $gid = null;
     if ($groups) {
         $gid = (int)$f['group_id'];
         if (!in_array($gid, array_map('intval', array_column($groups, 'id')), true)) {
-            $errors[] = 'Bitte die Gruppe auswählen.';
+            $errors[] = t('Bitte die Gruppe auswählen.');
             $gid = null;
         }
     }
@@ -58,54 +58,57 @@ if ($post && $isOpen) {
             }
         }
         if (!$pkg) {
-            $errors[] = 'Bitte ein Paket auswählen.';
+            $errors[] = t('Bitte ein Paket auswählen.');
         }
     }
     if ($f['parent_name'] === '') {
-        $errors[] = 'Bitte deinen Namen angeben.';
+        $errors[] = t('Bitte deinen Namen angeben.');
     }
     if ($f['parent_email'] !== '' && !filter_var($f['parent_email'], FILTER_VALIDATE_EMAIL)) {
-        $errors[] = 'Die E-Mail-Adresse scheint nicht zu stimmen.';
+        $errors[] = t('Die E-Mail-Adresse scheint nicht zu stimmen.');
     }
     if (!isset($_POST['agree_terms']) || !isset($_POST['agree_consent'])) {
-        $errors[] = 'Bitte AGB und Einwilligung bestätigen.';
+        $errors[] = t('Bitte AGB und Einwilligung bestätigen.');
     }
     if (!$errors) {
         $dup = val('SELECT 1 FROM children WHERE kg_id = ? AND lower(first_name) = lower(?) AND lower(last_name) = lower(?)',
             [$kg['id'], $f['first_name'], $f['last_name']]);
         if ($dup) {
-            $errors[] = $f['first_name'] . ' ' . $f['last_name'] . ' ist bereits angemeldet. Für Änderungen melde dich bitte direkt bei uns' . ($contact ? ' (' . $contact . ')' : '') . '.';
+            $errors[] = t('{kind} ist bereits angemeldet. Für Änderungen melde dich bitte direkt bei uns.', ['kind' => $f['first_name'] . ' ' . $f['last_name']]) . ($contact ? ' ' . $contact : '');
         }
     }
     $ipKey = 'reg:' . client_ip();
     q('DELETE FROM code_attempts WHERE ts < ?', [time() - 3600]);
     if (!$errors && (int)val('SELECT COUNT(*) FROM code_attempts WHERE ip = ?', [$ipKey]) >= 30) {
-        $errors[] = 'Zu viele Anmeldungen in kurzer Zeit. Bitte später noch einmal versuchen.';
+        $errors[] = t('Zu viele Anmeldungen in kurzer Zeit. Bitte später noch einmal versuchen.');
     }
     if (!$errors) {
         $now = gmdate('Y-m-d H:i:s');
-        q('INSERT INTO children (kg_id, group_id, first_name, last_name, code, package_id, package_chosen_at, parent_name, parent_email, parent_phone, registered_at, terms_accepted_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        q('INSERT INTO children (kg_id, group_id, first_name, last_name, code, package_id, package_chosen_at, parent_name, parent_email, parent_phone, registered_at, terms_accepted_at, lang)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$kg['id'], $gid, $f['first_name'], $f['last_name'], gen_code(), $pkg ? $pkg['id'] : null, $pkg ? $now : null,
-             $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now]);
+             $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang()]);
         $newId = (int)db()->lastInsertId();
         q('INSERT INTO code_attempts (ip, ts) VALUES (?, ?)', [$ipKey, time()]);
         $_SESSION['reg_done'][] = $newId;
         $studio = setting('studio_name');
-        $summary = 'Kind: ' . $f['first_name'] . ' ' . $f['last_name'] . "\nKindergarten: " . $kg['name'] .
-            ($pkg ? "\nPaket: " . $pkg['name'] . ' (' . money((int)$pkg['price_cents']) . ')' : '');
+        $summary = fn() => t('Kind') . ': ' . $f['first_name'] . ' ' . $f['last_name'] . "\n" . t('Kindergarten') . ': ' . $kg['name'] .
+            ($pkg ? "\n" . t('Paket') . ': ' . t($pkg['name']) . ' (' . money((int)$pkg['price_cents']) . ')' : '');
         if ($f['parent_email'] !== '') {
-            send_template('registration', $f['parent_email'], ['eltern' => $f['parent_name'], 'details' => $summary], 'child:' . $newId);
+            send_template('registration', $f['parent_email'], ['eltern' => $f['parent_name'], 'details' => $summary()], 'child:' . $newId, lang());
         }
         if (setting('admin_email') !== '') {
+            $prevLang = lang_set('de');
+            $adminSummary = $summary();
+            lang_set($prevLang);
             send_mail(setting('admin_email'), 'Neue Anmeldung: ' . $f['first_name'] . ' ' . $f['last_name'],
-                $summary . "\nElternteil: " . $f['parent_name'] . ' ' . $f['parent_email'] . ' ' . $f['parent_phone'], 'admin', 'child:' . $newId);
+                $adminSummary . "\nElternteil: " . $f['parent_name'] . ' ' . $f['parent_email'] . ' ' . $f['parent_phone'] . (lang() !== 'de' ? "\nSprache: " . LANGS[lang()][1] : ''), 'admin', 'child:' . $newId);
         }
         redirect($self . '&ok=1');
     }
 }
 
-page_head('Anmeldung zum Fototag');
+page_head(t('Anmeldung zum Fototag'));
 
 // ---- Bestätigung ---------------------------------------------------------------
 $done = array_map('intval', $_SESSION['reg_done'] ?? []);
@@ -116,16 +119,16 @@ if (isset($_GET['ok']) && $done) {
         WHERE c.kg_id = ? AND c.id IN ($ph) ORDER BY c.id", array_merge([$kg['id']], $done));
     ?>
     <div class="card" style="max-width:640px;margin:20px auto">
-      <h1>Danke, die Anmeldung ist bei uns!</h1>
+      <h1><?= h(t('Danke, die Anmeldung ist bei uns!')) ?></h1>
       <table>
-        <tr><th>Kind</th><th>Gruppe</th><th>Paket</th></tr>
+        <tr><th><?= h(t('Kind')) ?></th><th><?= h(t('Gruppe')) ?></th><th><?= h(t('Paket')) ?></th></tr>
         <?php foreach ($list as $c): ?>
         <tr><td><b><?= h(child_name($c)) ?></b></td><td><?= h($c['gname']) ?></td>
-          <td><?= $c['pkg_name'] ? h($c['pkg_name']) . ' · ' . money((int)$c['price_cents']) : '–' ?></td></tr>
+          <td><?= $c['pkg_name'] ? h(t($c['pkg_name'])) . ' · ' . money((int)$c['price_cents']) : '–' ?></td></tr>
         <?php endforeach; ?>
       </table>
-      <p style="margin-top:14px">Am Fototag bekommt dein Kind eine Karte mit dem Zugangscode. Damit siehst du die Fotos online und wählst die Bilder für dein Paket. <?= h(kg_card_cfg($kg)['pay']) ?>.</p>
-      <?php if ($isOpen): ?><a class="btn ghost" href="<?= h($self) ?>">Weiteres Kind anmelden</a><?php endif; ?>
+      <p style="margin-top:14px"><?= h(t('Am Fototag bekommt dein Kind eine Karte mit dem Zugangscode. Damit siehst du die Fotos online und wählst die Bilder für dein Paket.')) ?> <?= h(t(kg_card_cfg($kg)['pay'])) ?>.</p>
+      <?php if ($isOpen): ?><a class="btn ghost" href="<?= h($self) ?>"><?= h(t('Weiteres Kind anmelden')) ?></a><?php endif; ?>
     </div>
     <?php
     page_foot();
@@ -134,8 +137,8 @@ if (isset($_GET['ok']) && $done) {
 
 // ---- Geschlossen -----------------------------------------------------------------
 if (!$isOpen) {
-    echo '<div class="card" style="max-width:640px;margin:30px auto"><h1>Anmeldung zum Fototag</h1><p class="muted">' . h($kg['name']) . '</p>' .
-        '<p>Die Anmeldung ist derzeit geschlossen.' . ($contact ? ' Bei Fragen: ' . h($contact) : '') . '</p></div>';
+    echo '<div class="card" style="max-width:640px;margin:30px auto"><h1>' . h(t('Anmeldung zum Fototag')) . '</h1><p class="muted">' . h($kg['name']) . '</p>' .
+        '<p>' . h(t('Die Anmeldung ist derzeit geschlossen.')) . ($contact ? ' ' . h(t('Bei Fragen:')) . ' ' . h($contact) : '') . '</p></div>';
     page_foot();
     exit;
 }
@@ -143,22 +146,23 @@ if (!$isOpen) {
 // ---- Formular --------------------------------------------------------------------
 ?>
 <div style="max-width:760px;margin:0 auto">
-  <h1>Anmeldung zum Fototag</h1>
-  <p class="muted"><?= h($kg['name']) ?><?= $kg['shoot_date'] ? ' · Fototag am ' . h(date_de($kg['shoot_date'])) : '' ?><?= $kg['reg_deadline'] ? ' · Anmeldung bis ' . h(date_de($kg['reg_deadline'])) : '' ?></p>
+  <h1><?= h(t('Anmeldung zum Fototag')) ?></h1>
+  <p class="muted"><?= h($kg['name']) ?><?= $kg['shoot_date'] ? ' · ' . h(t('Fototag am {datum}', ['datum' => date_de($kg['shoot_date'])])) : '' ?><?= $kg['reg_deadline'] ? ' · ' . h(t('Anmeldung bis {datum}', ['datum' => date_de($kg['reg_deadline'])])) : '' ?></p>
   <?php foreach ($errors as $e): ?><div class="flash flash-err"><?= h($e) ?></div><?php endforeach; ?>
   <form method="post" action="<?= h($self) ?>">
     <?= csrf_field() ?>
-    <input type="text" name="website" value="" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+    <input type="text" name="website" value="" tabindex="-1" autocomplete="off" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none" aria-hidden="true">
     <div class="card">
-      <h2 style="margin-top:0">Dein Kind</h2>
+      <h2 style="margin-top:0"><?= h(t('Dein Kind')) ?></h2>
       <div class="row">
-        <div><label for="fn">Vorname</label><input type="text" id="fn" name="first_name" required value="<?= h($f['first_name']) ?>"></div>
-        <div><label for="ln">Nachname</label><input type="text" id="ln" name="last_name" required value="<?= h($f['last_name']) ?>"></div>
+        <div><label for="fn"><?= h(t('Vorname')) ?></label><input type="text" id="fn" name="first_name" required value="<?= h($f['first_name']) ?>"></div>
+        <div><label for="ln"><?= h(t('Nachname')) ?></label><input type="text" id="ln" name="last_name" required value="<?= h($f['last_name']) ?>"></div>
       </div>
+      <p class="small muted" style="margin-top:4px"><?= h(t('Bitte den Namen in lateinischer Schrift eintragen, so wie er im Kindergarten bekannt ist.')) ?></p>
       <?php if ($groups): ?>
-      <label for="grp">Gruppe</label>
+      <label for="grp"><?= h(t('Gruppe')) ?></label>
       <select id="grp" name="group_id" required>
-        <option value="">Bitte wählen …</option>
+        <option value=""><?= h(t('Bitte wählen …')) ?></option>
         <?php foreach ($groups as $g): ?><option value="<?= $g['id'] ?>" <?= (string)$g['id'] === $f['group_id'] ? 'selected' : '' ?>><?= h($g['name']) ?></option><?php endforeach; ?>
       </select>
       <?php endif; ?>
@@ -166,8 +170,8 @@ if (!$isOpen) {
 
     <?php if ($packages): ?>
     <div class="card">
-      <h2 style="margin-top:0">Paket</h2>
-      <p class="muted">Die Wahl ist verbindlich. Sie bestimmt, ob und wie dein Kind fotografiert wird. Ein späterer Wechsel auf ein kleineres Paket ist nicht möglich.</p>
+      <h2 style="margin-top:0"><?= h(t('Paket')) ?></h2>
+      <p class="muted"><?= h(t('Die Wahl ist verbindlich. Sie bestimmt, ob und wie dein Kind fotografiert wird. Ein späterer Wechsel auf ein kleineres Paket ist nicht möglich.')) ?></p>
       <?php foreach ($pkgByGroup as $gidK => $list):
           $gname = '';
           foreach ($groups as $g) {
@@ -181,17 +185,17 @@ if (!$isOpen) {
         <?php foreach ($list as $pk): ?>
         <label class="pkg pkg-radio">
           <span style="display:flex;gap:8px;align-items:center"><input type="radio" name="package_id" value="<?= $pk['id'] ?>" required <?= (string)$pk['id'] === $f['package_id'] ? 'checked' : '' ?>>
-            <span class="pkg-name"><?= h($pk['name']) ?></span></span>
+            <span class="pkg-name"><?= h(t($pk['name'])) ?></span></span>
           <span class="pkg-price"><?= money((int)$pk['price_cents']) ?></span>
-          <?php if ($pk['description']): ?><span><?= nl2br(h($pk['description'])) ?></span><?php endif; ?>
-          <span class="small muted">Enthält: <?= h(package_contents($pk)) ?><?= digital_offer($pk) !== null ? '. Später optional: die Wunschfotos auch als Datei + ' . money(digital_offer($pk)) : '' ?></span>
-          <?php if ((int)$pk['n_photos'] === 0): ?><span class="small" style="color:var(--warn)">Dein Kind wird nicht einzeln fotografiert, es ist nur am Gruppenfoto.</span><?php endif; ?>
+          <?php if ($pk['description']): ?><span><?= nl2br(h(t($pk['description']))) ?></span><?php endif; ?>
+          <span class="small muted"><?= h(t('Enthält: {inhalt}', ['inhalt' => package_contents($pk)])) ?><?= digital_offer($pk) !== null ? '. ' . h(t('Später optional: die Wunschfotos auch als Datei + {betrag}', ['betrag' => money(digital_offer($pk))])) : '' ?></span>
+          <?php if ((int)$pk['n_photos'] === 0): ?><span class="small" style="color:var(--warn)"><?= h(t('Dein Kind wird nicht einzeln fotografiert, es ist nur am Gruppenfoto.')) ?></span><?php endif; ?>
         </label>
         <?php endforeach; ?>
         </div>
       </div>
       <?php endforeach; ?>
-      <p class="small muted pkg-hint" hidden>Bitte zuerst die Gruppe wählen.</p>
+      <p class="small muted pkg-hint" hidden><?= h(t('Bitte zuerst die Gruppe wählen.')) ?></p>
     </div>
     <script>
     (function(){
@@ -207,20 +211,21 @@ if (!$isOpen) {
     <?php endif; ?>
 
     <div class="card">
-      <h2 style="margin-top:0">Erziehungsberechtigte Person</h2>
-      <label for="pn">Dein Name</label><input type="text" id="pn" name="parent_name" required autocomplete="name" value="<?= h($f['parent_name']) ?>">
+      <h2 style="margin-top:0"><?= h(t('Erziehungsberechtigte Person')) ?></h2>
+      <label for="pn"><?= h(t('Dein Name')) ?></label><input type="text" id="pn" name="parent_name" required autocomplete="name" value="<?= h($f['parent_name']) ?>">
       <div class="row">
-        <div><label for="pe">E-Mail (optional, für die Bestätigung)</label><input type="email" id="pe" name="parent_email" autocomplete="email" value="<?= h($f['parent_email']) ?>"></div>
-        <div><label for="pp">Telefon (optional)</label><input type="tel" id="pp" name="parent_phone" autocomplete="tel" value="<?= h($f['parent_phone']) ?>"></div>
+        <div><label for="pe"><?= h(t('E-Mail (empfohlen: Bestätigung und Nachricht, wenn die Fotos online sind)')) ?></label><input type="email" id="pe" name="parent_email" autocomplete="email" dir="ltr" value="<?= h($f['parent_email']) ?>"></div>
+        <div><label for="pp"><?= h(t('Telefon (optional)')) ?></label><input type="tel" id="pp" name="parent_phone" autocomplete="tel" dir="ltr" value="<?= h($f['parent_phone']) ?>"></div>
       </div>
     </div>
 
     <div class="card">
-      <h2 style="margin-top:0">AGB und Einwilligung</h2>
-      <div class="terms"><?= nl2br(h(setting('terms_text'))) ?></div>
-      <label style="font-weight:400"><input type="checkbox" name="agree_terms" required <?= isset($_POST['agree_terms']) ? 'checked' : '' ?>> Ich habe die AGB gelesen und akzeptiere sie.</label>
-      <label style="font-weight:400"><input type="checkbox" name="agree_consent" required <?= isset($_POST['agree_consent']) ? 'checked' : '' ?>> <?= h(setting('consent_text')) ?></label>
-      <div class="actions"><button class="btn">Verbindlich anmelden</button></div>
+      <h2 style="margin-top:0"><?= h(t('AGB und Einwilligung')) ?></h2>
+      <?= lang_legal_note() ?>
+      <div class="terms" lang="de" dir="ltr"><?= nl2br(h(setting('terms_text'))) ?></div>
+      <label style="font-weight:400"><input type="checkbox" name="agree_terms" required <?= isset($_POST['agree_terms']) ? 'checked' : '' ?>> <?= h(t('Ich habe die AGB gelesen und akzeptiere sie.')) ?></label>
+      <label style="font-weight:400"><input type="checkbox" name="agree_consent" required <?= isset($_POST['agree_consent']) ? 'checked' : '' ?>> <?= h(t(setting('consent_text'))) ?></label>
+      <div class="actions"><button class="btn"><?= h(t('Verbindlich anmelden')) ?></button></div>
     </div>
   </form>
 </div>

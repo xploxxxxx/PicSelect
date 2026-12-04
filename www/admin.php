@@ -297,6 +297,22 @@ case 'print_shoot':
     view_print_shoot(kg_or_404($id));
     break;
 
+case 'print_compare':
+    view_print_compare(kg_or_404($id));
+    break;
+
+case 'expected_save':
+    $kg = kg_or_404($id);
+    $num = fn($v) => ($v === '' || $v === null) ? null : max(0, min(9999, (int)$v));
+    foreach ((array)($_POST['expected'] ?? []) as $gid => $v) {
+        q('UPDATE groups_ SET expected = ? WHERE id = ? AND kg_id = ?', [$num(trim((string)$v)), (int)$gid, $id]);
+    }
+    if (array_key_exists('kg_expected', $_POST)) {
+        q('UPDATE kindergartens SET expected = ? WHERE id = ?', [$num(trim((string)$_POST['kg_expected'])), $id]);
+    }
+    flash('Anzahl gespeichert.');
+    redirect('admin.php?a=kg&id=' . $id . '#stand');
+
 // ---- QR-Karten ---------------------------------------------------------------
 case 'cards':
     view_cards(kg_or_404($id));

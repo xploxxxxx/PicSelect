@@ -308,6 +308,18 @@ SQL);
         $pdo->exec('PRAGMA user_version = 6');
         $pdo->commit();
     }
+    if ($v < 7) {
+        // Soll-Anzahl Kinder (Abgleich mit dem Kindergarten) und Sprache der Eltern
+        $pdo->beginTransaction();
+        $pdo->exec(<<<'SQL'
+ALTER TABLE groups_ ADD COLUMN expected INTEGER;
+ALTER TABLE kindergartens ADD COLUMN expected INTEGER;
+ALTER TABLE children ADD COLUMN lang TEXT;
+ALTER TABLE orders ADD COLUMN lang TEXT;
+SQL);
+        $pdo->exec('PRAGMA user_version = 7');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

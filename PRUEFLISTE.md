@@ -57,7 +57,12 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Kunde „Test“ mit Bestellschluss in einer Woche anlegen, zwei Gruppen
 - [ ] In einer Gruppe einen Paketpreis ändern – andere Gruppe bleibt unverändert
 - [ ] Karten erzeugen: je Paket 1–2 Karten, Druckbogen drucken (A6)
-- [ ] Online-Fragebogen öffnen und ein Kind mit eigener E-Mail anmelden → Bestätigungsmail kommt
+- [ ] Elternzettel (A5) drucken, QR-Code mit dem Handy scannen → Anmeldeseite öffnet sich in der Sprache des Handys
+- [ ] Ein Kind auf Deutsch und eines in einer anderen Sprache (z. B. Türkisch) mit eigener E-Mail anmelden → Bestätigungsmails kommen in der jeweiligen Sprache
+- [ ] Sprachumschalter: Arabisch wählen → Seite läuft von rechts nach links, nichts ragt am Handy über den Rand
+- [ ] Übersicht → Anmeldestand: Anzahl je Gruppe eintragen, Balken und „x fehlen“ stimmen, auch in der Kundenliste
+- [ ] Abgleichsliste drucken: je Gruppe eine Seite, leere Zeilen für fehlende Kinder
+- [ ] Shooting-Liste: Karte für ein einzelnes Kind in A4 und alle Karten in A6 drucken, eine A4-Karte beim Probe-Shooting fotografieren → wird erkannt
 - [ ] Gruppen- und Pause-Karte drucken
 - [ ] Probe-Shooting (z. B. Kuscheltiere): Testbild, Gruppenkarte, Gruppenfoto, je Kinderkarte 3–5 Fotos, Pause-Karte, ein Bild
 - [ ] Mit „PicSelect Import“ exportieren → unter Admin → Import erscheint der Auftrag, alle Karten erkannt
@@ -91,7 +96,9 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 
 - [ ] Gruppen und Pakete des Kunden stimmen, Preise geprüft
 - [ ] Bestellschluss gesetzt
-- [ ] Genug Karten je Gruppe und Paket (plus Reserve), Gruppenkarten, Pause-Karte, Shooting-Liste gedruckt
+- [ ] Elternzettel rechtzeitig vor dem Anmeldeschluss ausgeteilt, Abgleichsliste mit dem Kindergarten durchgegangen
+- [ ] Anmeldestand vollständig (oder Karten ohne Namen für die fehlenden Kinder vorbereitet)
+- [ ] QR-Karten aller angemeldeten Kinder aus der Shooting-Liste gedruckt, dazu Gruppenkarten, Pause-Karte, Shooting-Liste
 - [ ] Kamera-Uhrzeit gestellt (bei zwei Kameras abgeglichen)
 - [ ] Am Mac genug Platz, Syncthing läuft
 

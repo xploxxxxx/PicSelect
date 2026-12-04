@@ -103,6 +103,7 @@ function view_dashboard(): void
         <span><span class="badge"><?= h($k['kind']) ?></span> <?= (int)$k['active'] ? '' : '<span class="badge">inaktiv</span>' ?><?= $k['closed_at'] ? ' <span class="badge">abgeschlossen</span>' : '' ?></span>
         <b class="custname"><?= h($k['name']) ?></b>
         <span class="small muted">Fototag <?= h(date_de($k['shoot_date']) ?: 'offen') ?> · Bestellschluss <?= h(date_de($k['order_deadline']) ?: 'offen') ?></span>
+        <?php $rp = reg_progress($k); ?><?= progress_html($rp['n'], $rp['expected']) ?>
         <span class="custnums"><span><b><?= (int)$k['n_groups'] ?></b> <?= (int)$k['n_groups'] === 1 ? 'Gruppe' : 'Gruppen' ?></span><span><b><?= (int)$k['n_children'] ?></b> Karten</span>
           <span><b><?= (int)$k['n_orders'] ?></b> <?= (int)$k['n_orders'] === 1 ? 'Bestellung' : 'Bestellungen' ?></span><span><b><?= money((int)$k['revenue']) ?></b></span>
           <?= (int)$k['open_cents'] ? '<span>davon offen <b>' . money((int)$k['open_cents']) . '</b></span>' : '' ?></span>
@@ -189,6 +190,32 @@ function view_kg(array $kg, string $tab): void
           <div class="stat"><span class="muted small">Umsatz</span><b><?= money((int)$st['revenue']) ?></b></div>
           <div class="stat"><span class="muted small">noch nicht bezahlt</span><b><?= money((int)$st['open_cents']) ?></b></div>
         </div>
+        <?php $rp = reg_progress($kg); ?>
+        <div class="card" id="stand">
+          <div class="grphead" style="margin-bottom:6px">
+            <h2 style="margin:0">Anmeldestand</h2>
+            <?= progress_html($rp['n'], $rp['expected']) ?>
+            <span class="grpbtns"><a class="btn small ghost" target="_blank" href="admin.php?a=print_compare&id=<?= $id ?>">Abgleichsliste drucken</a></span>
+          </div>
+          <p class="small muted" style="margin-top:0">Trag die Anzahl der Kinder laut Kindergarten ein. Dann siehst du sofort, ob alle angemeldet sind. Angemeldet zählt jedes Kind mit Namen: über den Fragebogen, eine eingetragene Karte oder von dir angelegt.</p>
+          <form method="post" action="admin.php?a=expected_save&id=<?= $id ?>">
+            <?= csrf_field() ?>
+            <?php if ($rp['groups']): ?>
+            <div class="tablewrap"><table class="regtable">
+              <tr><th>Gruppe</th><th>Kinder laut Kindergarten</th><th>Stand</th></tr>
+              <?php foreach ($rp['groups'] as $gid => $g): ?>
+              <tr><td><b><?= h($g['name']) ?></b></td>
+                <td><input type="number" min="0" max="999" name="expected[<?= $gid ?>]" value="<?= $g['expected'] ?? '' ?>" aria-label="Anzahl Kinder <?= h($g['name']) ?>"></td>
+                <td><?= progress_html($g['n'], $g['expected']) ?></td></tr>
+              <?php endforeach; ?>
+              <?php if ($rp['no_group']): ?><tr><td class="muted">ohne Gruppe</td><td></td><td class="small"><?= $rp['no_group'] ?> angemeldet</td></tr><?php endif; ?>
+            </table></div>
+            <?php else: ?>
+            <div class="row"><div><label for="kexp">Kinder laut Kindergarten</label><input type="number" min="0" max="9999" id="kexp" name="kg_expected" value="<?= h((string)($kg['expected'] ?? '')) ?>"></div><div></div></div>
+            <?php endif; ?>
+            <div class="actions"><button class="btn small">Anzahl speichern</button></div>
+          </form>
+        </div>
         <div class="grid2">
         <div class="card">
           <h2 style="margin-top:0">Einstellungen</h2>
@@ -266,6 +293,7 @@ function view_kg(array $kg, string $tab): void
               <div><input type="text" name="name" value="<?= h($g['name']) ?>" aria-label="Name der Gruppe" class="grpname"></div>
               <div class="shrink"><button class="btn small ghost" title="Umbenennen">✓</button></div>
             </form>
+            <?= progress_html((int)val('SELECT COUNT(*) FROM children c WHERE c.group_id = ? AND ' . SQL_REGISTERED, [$g['id']]), $g['expected'] === null ? null : (int)$g['expected']) ?>
             <span class="small muted"><?= (int)$g['n'] ? (int)$g['n'] . ' Karten · ' . ($stc['eingetragen'] + $stc['bestellt']) . ' eingetragen · ' . $stc['bestellt'] . ' bestellt' : 'noch keine Karten' ?> · <?= (int)$g['np'] ?> Gruppenfotos</span>
             <span class="grpbtns">
               <a class="btn small" href="admin.php?a=kg&id=<?= $id ?>&tab=cards&g=<?= $g['id'] ?>">QR-Karten dieser Gruppe →</a>
@@ -300,7 +328,7 @@ function view_kg(array $kg, string $tab): void
         $regs = rows('SELECT c.*, g.name AS gname, pk.name AS pkg_name FROM children c LEFT JOIN groups_ g ON g.id = c.group_id
             LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? AND c.registered_at IS NOT NULL ORDER BY c.registered_at DESC', [$id]);
         $byPkg = rows('SELECT COALESCE(pk.name, \'ohne Paket\') AS name, COUNT(*) AS n, SUM(CASE WHEN pk.n_photos > 0 OR pk.id IS NULL THEN 1 ELSE 0 END) AS solo
-            FROM children c LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? GROUP BY pk.id ORDER BY pk.sort, pk.id', [$id]);
+            FROM children c LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? GROUP BY pk.name ORDER BY MIN(pk.sort), MIN(pk.id)', [$id]);
         $nGroups = (int)val('SELECT COUNT(*) FROM groups_ WHERE kg_id = ?', [$id]);
         ?>
         <div class="grid2">
@@ -322,8 +350,9 @@ function view_kg(array $kg, string $tab): void
             <div style="display:flex;gap:16px;align-items:center;margin-top:12px;flex-wrap:wrap">
               <div id="regqr" style="width:130px;background:#fff;padding:6px;border-radius:6px"></div>
               <div style="flex:1;min-width:180px">
-                <p class="small muted" style="margin-top:0">Den Link kann der Kindergarten per Mail oder Eltern-App verschicken. Für die Garderobe gibt es einen Aushang mit QR-Code und Paketübersicht.</p>
-                <a class="btn ghost" target="_blank" href="admin.php?a=reg_poster&id=<?= $id ?>">Aushang drucken</a>
+                <p class="small muted" style="margin-top:0">Jedes Kind bekommt einen Elternzettel mit nach Hause. Die Eltern scannen den QR-Code und melden ihr Kind selbst an, auch in ihrer Sprache. Den Link kann der Kindergarten zusätzlich per Mail oder Eltern-App verschicken.</p>
+                <a class="btn ghost" target="_blank" href="admin.php?a=reg_poster&id=<?= $id ?>&slips=1">Elternzettel zum Mitgeben (A5)</a>
+                <a class="btn ghost" target="_blank" href="admin.php?a=reg_poster&id=<?= $id ?>">Aushang A4</a>
               </div>
             </div>
             <script src="assets/qrcode.js"></script>
@@ -332,6 +361,8 @@ function view_kg(array $kg, string $tab): void
         </div>
         <div class="card">
           <h2 style="margin-top:0">Stand</h2>
+          <?php $rp = reg_progress($kg); ?>
+          <p><?= progress_html($rp['n'], $rp['expected']) ?> <a class="small" href="admin.php?a=kg&id=<?= $id ?>#stand">Anzahl eintragen</a> · <a class="small" target="_blank" href="admin.php?a=print_compare&id=<?= $id ?>">Abgleichsliste drucken</a></p>
           <div class="stats">
             <?php foreach ($byPkg as $b): ?><div class="stat"><span class="muted small"><?= h($b['name']) ?></span><b><?= (int)$b['n'] ?></b></div><?php endforeach; ?>
             <div class="stat"><span class="muted small">einzeln zu fotografieren</span><b><?= (int)array_sum(array_column($byPkg, 'solo')) ?></b></div>
@@ -348,7 +379,7 @@ function view_kg(array $kg, string $tab): void
               <td><a href="admin.php?a=child&id=<?= $r['id'] ?>"><?= h(child_name($r)) ?></a></td>
               <td><?= h($r['gname']) ?></td>
               <td><?= h($r['pkg_name'] ?? '–') ?></td>
-              <td><?= h($r['parent_name']) ?></td>
+              <td><?= h($r['parent_name']) ?><?= !empty($r['lang']) && $r['lang'] !== 'de' && isset(LANGS[$r['lang']]) ? ' <span class="badge" title="Sprache der Eltern">' . h(LANGS[$r['lang']][1]) . '</span>' : '' ?></td>
               <td class="small"><?= h($r['parent_email']) ?><?= $r['parent_email'] && $r['parent_phone'] ? '<br>' : '' ?><?= h($r['parent_phone']) ?></td>
               <td class="small nowrap"><?= h(date('d.m. H:i', strtotime($r['registered_at'] . ' UTC'))) ?></td>
             </tr>
@@ -506,7 +537,7 @@ function view_kg(array $kg, string $tab): void
                 <p style="margin-top:14px"><b>Sonderkarten:</b> Gruppenkarte vor dem Gruppenfoto fotografieren; nach der Pause-Karte werden Bilder nicht zugeordnet.</p>
                 <div class="actions" style="margin-top:0">
                   <a class="btn ghost" target="_blank" href="admin.php?a=cards&id=<?= $id ?>&special=1">Gruppen- und Pause-Karten</a>
-                  <a class="btn ghost" target="_blank" href="admin.php?a=print_shoot&id=<?= $id ?>">Shooting-Liste</a>
+                  <a class="btn ghost" target="_blank" href="admin.php?a=print_shoot&id=<?= $id ?>">Shooting-Liste mit QR-Karten je Kind</a>
                 </div>
                 <p class="small muted">QR-Adresse: <span class="mono"><?= h(base_url()) ?>/?c=…</span> – falls falsch, unter <a href="admin.php?a=settings">Einstellungen</a> korrigieren, <b>bevor</b> du druckst.</p>
               </div>
@@ -792,7 +823,7 @@ function view_child(array $c, array $kg): void
         <p class="small">Eltern-Link: <a href="<?= h($link) ?>" target="_blank" class="mono"><?= h($link) ?></a></p>
         <?php if ($c['claimed_at'] && !$c['registered_at']): ?>
         <h3>Eingetragen über die Karte</h3>
-        <p class="small" style="margin-top:0">Am <?= h(date('d.m.Y H:i', strtotime($c['claimed_at'] . ' UTC'))) ?> von <b><?= h($c['parent_name']) ?></b><?= $c['parent_email'] ? ' · ' . h($c['parent_email']) : '' ?><?= $c['parent_phone'] ? ' · ' . h($c['parent_phone']) : '' ?>. AGB akzeptiert.</p>
+        <p class="small" style="margin-top:0">Am <?= h(date('d.m.Y H:i', strtotime($c['claimed_at'] . ' UTC'))) ?> von <b><?= h($c['parent_name']) ?></b><?= !empty($c['lang']) && isset(LANGS[$c['lang']]) ? ' (Sprache: ' . h(LANGS[$c['lang']][1]) . ')' : '' ?><?= $c['parent_email'] ? ' · ' . h($c['parent_email']) : '' ?><?= $c['parent_phone'] ? ' · ' . h($c['parent_phone']) : '' ?>. AGB akzeptiert.</p>
         <?php elseif (!$c['registered_at'] && $c['parent_email']): ?>
         <p class="small">E-Mail der Eltern: <?= h($c['parent_email']) ?></p>
         <?php endif; ?>
@@ -843,10 +874,18 @@ function view_cards(array $kg): void
         $title = 'Druckbogen';
     } elseif (!empty($_GET['preview'])) {
         $sample = true;
+    } elseif (!empty($_GET['child'])) {
+        $where .= ' AND c.id = ?';
+        $params[] = (int)$_GET['child'];
+        $title = 'QR-Karte';
     } else {
         if (!empty($_GET['named'])) {
             $where .= " AND c.card_type = 'named'";
             $title = 'Namenskarten';
+        }
+        if (!empty($_GET['shoot'])) {
+            $where .= ' AND ' . SQL_REGISTERED;
+            $title = 'QR-Karten Shooting-Liste';
         }
         if (!empty($_GET['group'])) {
             $where .= ' AND c.group_id = ?';
@@ -883,7 +922,9 @@ function view_cards(array $kg): void
         }
         $cards[] = ['type' => 'pause', 'qr' => 'PICSELECT:PAUSE'];
     }
-    $a7 = $cfg['size'] === 'a7';
+    $size = in_array($_GET['size'] ?? '', ['a4', 'a6', 'a7'], true) ? $_GET['size'] : ($cfg['size'] === 'a7' ? 'a7' : 'a6');
+    $a7 = $size === 'a7';
+    $per = ['a4' => 1, 'a6' => 4, 'a7' => 8][$size];
     ?><!doctype html>
 <html lang="de"><head><meta charset="utf-8"><title><?= h($title) ?> <?= h($kg['name']) ?></title>
 <style>
@@ -916,17 +957,29 @@ function view_cards(array $kg): void
   .a7 .pk{font-size:7pt;padding:.5mm 2mm;margin-top:1mm}.a7 .line{width:100%;padding-top:3mm;font-size:7pt}
   .a7 .info{font-size:7pt;margin-top:1.5mm}.a7 .addr{font-size:7.5pt}.a7 .code{font-size:9.5pt}
   .a7 .big{font-size:14pt;margin:0}
+  /* A4: eine Karte pro Seite, großer QR-Code */
+  .a4 .page{grid-template-columns:1fr;grid-template-rows:1fr}
+  .a4 .c{border:0;padding:22mm 20mm 18mm}
+  .a4 .studio{font-size:14pt}.a4 .kg{font-size:16pt;margin-top:2mm}
+  .a4 .qr{width:125mm;height:125mm;margin:10mm 0 8mm}
+  .a4 .name{font-size:34pt}.a4 .group{font-size:20pt;margin-top:2mm}
+  .a4 .pk{font-size:14pt;padding:1.5mm 6mm;margin-top:5mm;border-width:.6mm}
+  .a4 .line{font-size:12pt;padding-top:14mm}
+  .a4 .info{font-size:12.5pt}.a4 .addr{font-size:14pt}.a4 .code{font-size:22pt;margin:3mm 0}
+  .a4 .big{font-size:48pt;margin-top:12mm}
   .bar{position:fixed;top:0;left:0;right:0;background:#222;color:#fff;padding:10px;text-align:center;font-size:14px;z-index:2}
   .bar button{font-size:14px;padding:6px 14px;margin-left:10px}
   @media print{body{background:#fff}.page{margin:0}.bar{display:none}}
-</style></head><body class="<?= $a7 ? 'a7' : 'a6' ?>">
-<div class="bar"><?= count($cards) ?> Karten · <?= $a7 ? 'A7, 8' : 'A6, 4' ?> pro Seite · A4 hochformat, Skalierung 100 %, ohne Ränder drucken <button onclick="print()">Drucken</button></div>
+</style></head><body class="<?= $size ?>">
+<div class="bar"><?= count($cards) ?> <?= count($cards) === 1 ? 'Karte' : 'Karten' ?> · <?= ['a4' => 'A4, eine', 'a6' => 'A6, 4', 'a7' => 'A7, 8'][$size] ?> pro Seite · A4 hochformat, Skalierung 100 %, ohne Ränder drucken
+  <?php foreach (['a7' => 'A7', 'a6' => 'A6', 'a4' => 'A4'] as $sz => $lbl): if ($sz !== $size): ?><a style="color:#fff;margin-left:10px" href="<?= h('admin.php?' . http_build_query(array_merge($_GET, ['size' => $sz]))) ?>"><?= $lbl ?></a><?php endif; endforeach; ?>
+  <button onclick="print()">Drucken</button></div>
 <div id="out"></div>
 <script src="assets/qrcode.js"></script>
 <script>
 const cards = <?= json_encode($cards, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 const cfg = <?= json_encode($cfg, JSON_UNESCAPED_UNICODE) ?>, kg = <?= json_encode($kg['name']) ?>;
-const deadline = <?= json_encode(date_de($kg['order_deadline'])) ?>, a7 = <?= $a7 ? 'true' : 'false' ?>, per = a7 ? 8 : 4;
+const deadline = <?= json_encode(date_de($kg['order_deadline'])) ?>, a7 = <?= $a7 ? 'true' : 'false' ?>, per = <?= $per ?>;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function qr(text){ const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({cellSize:4, margin:2, scalable:true}); }
 const head = () => (cfg.studio ? `<div class="studio">${esc(cfg.studio)}</div>` : '') + (cfg.show_kg ? `<div class="kg">${esc(kg)}</div>` : '');
@@ -1273,17 +1326,90 @@ function view_ordered_photos(array $kg): void
     admin_foot();
 }
 
+/** Elternzettel zum Mitgeben: zwei A5-Zettel pro A4-Blatt (in der Mitte schneiden). */
+function view_reg_slips(array $kg, string $link, array $packages): void
+{
+    $studio = setting('studio_name');
+    $n = max(2, min(400, (int)($_GET['n'] ?? 0) ?: (int)(reg_progress($kg)['expected'] ?? 0) ?: 2));
+    $n += $n % 2;
+    $langs = implode(' · ', array_map(fn($l) => LANGS[$l][0], array_keys(array_slice(LANGS, 1, null, true))));
+    ?><!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Elternzettel <?= h($kg['name']) ?></title>
+<style>
+  @page{size:A4;margin:0}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#111;background:#888}
+  .page{width:210mm;height:297mm;background:#fff;margin:10mm auto;page-break-after:always;display:grid;grid-template-rows:1fr 1fr}
+  .slip{padding:11mm 13mm 9mm;display:flex;flex-direction:column;border-bottom:.2mm dashed #bbb;overflow:hidden}
+  .slip:last-child{border-bottom:0}
+  .studio{font-size:9pt;letter-spacing:.08em;text-transform:uppercase;color:#555}
+  h1{font-size:20pt;margin:1.5mm 0 0;line-height:1.1} .sub{font-size:11.5pt;color:#333;margin-top:1mm}
+  .main{display:flex;gap:8mm;align-items:center;margin:5mm 0 4mm}
+  .qr{width:46mm;flex:0 0 46mm} .qr svg{width:100%;height:auto;display:block}
+  .main h2{font-size:14pt;margin:0 0 2mm} .main ol{margin:0;padding-left:5mm;font-size:10.5pt;line-height:1.45}
+  .link{font-family:ui-monospace,Menlo,monospace;font-size:9pt;word-break:break-all;margin-top:2mm;color:#333}
+  .dl{font-weight:700;font-size:11pt;margin-top:2mm}
+  table{width:100%;border-collapse:collapse;font-size:9.5pt} td{border-top:.25mm solid #aaa;padding:1.3mm 1mm;vertical-align:top} td.p{text-align:right;font-weight:700;white-space:nowrap}
+  .langs{margin-top:auto;font-size:8.5pt;color:#333;border-top:.3mm solid #111;padding-top:2mm;line-height:1.5}
+  .langs b{font-size:9pt}
+  .muted{color:#555}
+  .bar{position:fixed;top:0;left:0;right:0;background:#222;color:#fff;padding:10px;text-align:center;font-size:14px;z-index:2}
+  .bar input{width:70px;margin:0 6px} .bar button{font-size:14px;padding:5px 12px;margin-left:8px}
+  @media print{body{background:#fff}.page{margin:0}.bar{display:none}}
+</style></head><body>
+<form class="bar" method="get"><input type="hidden" name="a" value="reg_poster"><input type="hidden" name="id" value="<?= (int)$kg['id'] ?>"><input type="hidden" name="slips" value="1">
+  Anzahl Zettel <input type="number" name="n" min="2" max="400" value="<?= $n ?>"><button>Übernehmen</button> · 2 Zettel (A5) pro A4-Blatt, in der Mitte schneiden <button type="button" onclick="print()">Drucken</button></form>
+<?php
+    $slip = '<div class="slip"><div class="studio">' . h($studio) . '</div><h1>Fototag' . ($kg['shoot_date'] ? ' am ' . h(date_de($kg['shoot_date'])) : '') . '</h1>' .
+        '<div class="sub">' . h($kg['name']) . '</div><div class="main"><div class="qr">%QR%</div><div><h2>Bitte melde dein Kind online an</h2><ol>' .
+        '<li>QR-Code mit dem Handy scannen</li><li>Kind eintragen und Paket wählen</li><li>Am Fototag bekommt dein Kind die Karte zur Online-Galerie</li></ol>' .
+        ($kg['reg_deadline'] ? '<div class="dl">Anmeldung bis ' . h(date_de($kg['reg_deadline'])) . '</div>' : '') . '<div class="link">' . h($link) . '</div></div></div>';
+    if ($packages) {
+        $slip .= '<table>';
+        foreach ($packages as $pk) {
+            $slip .= '<tr><td><b>' . h($pk['name']) . '</b> <span class="muted">' . h(package_contents($pk)) . ((int)$pk['n_photos'] === 0 ? ', kein Einzelfoto' : '') . '</span></td><td class="p">' . money((int)$pk['price_cents']) . '</td></tr>';
+        }
+        $slip .= '</table>';
+    }
+    $slip .= '<div class="langs"><b>🌐 Die Anmeldung gibt es auch in deiner Sprache</b> · Also in your language · ' . h($langs) . '</div></div>';
+    echo '<div id="out">';
+    for ($i = 0; $i < $n; $i += 2) {
+        echo '<div class="page">' . $slip . $slip . '</div>';
+    }
+    echo '</div>';
+    ?>
+<script src="assets/qrcode.js"></script>
+<script>(function(){ var q = qrcode(0, 'M'); q.addData(<?= json_encode($link) ?>); q.make(); var svg = q.createSvgTag({cellSize: 4, margin: 0, scalable: true});
+  document.querySelectorAll('.qr').forEach(function(el){ el.innerHTML = svg; }); })();</script>
+</body></html>
+<?php
+}
+
 function view_reg_poster(array $kg): void
 {
     $link = base_url() . '/?a=' . kg_reg_code($kg);
     // Pakete aller Gruppen, gleiche Pakete (Name + Preis) nur einmal
     $packages = [];
-    foreach (rows('SELECT id FROM groups_ WHERE kg_id = ?', [$kg['id']]) ?: [['id' => null]] as $g) {
+    foreach (rows('SELECT id, name FROM groups_ WHERE kg_id = ? ORDER BY name', [$kg['id']]) ?: [['id' => null, 'name' => '']] as $g) {
         foreach (packages_for($g['id'] ? (int)$g['id'] : null) as $pk) {
-            $packages[$pk['name'] . '|' . $pk['price_cents']] = $pk;
+            $key = $pk['name'] . '|' . $pk['price_cents'];
+            $packages[$key] = $packages[$key] ?? $pk + ['groups' => []];
+            $packages[$key]['groups'][] = $g['name'];
         }
     }
+    // Gleicher Paketname mit verschiedenen Preisen: Gruppen dazuschreiben
+    $byName = array_count_values(array_column($packages, 'name'));
+    foreach ($packages as &$pk) {
+        if ($byName[$pk['name']] > 1) {
+            $pk['name'] .= ' (' . implode(', ', array_filter($pk['groups'])) . ')';
+        }
+    }
+    unset($pk);
     $packages = array_values($packages);
+    if (!empty($_GET['slips'])) {
+        view_reg_slips($kg, $link, $packages);
+        return;
+    }
     $studio = setting('studio_name');
     ?><!doctype html>
 <html lang="de"><head><meta charset="utf-8"><title>Aushang <?= h($kg['name']) ?></title>
@@ -1321,9 +1447,82 @@ function view_reg_poster(array $kg): void
   <?php endforeach; ?>
 </table>
 <?php endif; ?>
-<p class="muted" style="margin-top:6mm">Die Paketwahl ist verbindlich. Am Fototag bekommt jedes Kind eine Karte mit dem Zugangscode zur Online-Galerie. <?= h(kg_card_cfg($kg)['pay']) ?>.<?= setting('contact') ? ' Fragen: ' . h(setting('contact')) : '' ?></p>
+<p style="margin-top:5mm;font-size:10pt;border-top:.3mm solid #111;padding-top:2mm"><b>🌐 Die Anmeldung gibt es auch in deiner Sprache</b> · Also in your language · <?= h(implode(' · ', array_map(fn($l) => $l[0], array_slice(LANGS, 1)))) ?></p>
+<p class="muted" style="margin-top:4mm">Die Paketwahl ist verbindlich. Am Fototag bekommt jedes Kind eine Karte mit dem Zugangscode zur Online-Galerie. <?= h(kg_card_cfg($kg)['pay']) ?>.<?= setting('contact') ? ' Fragen: ' . h(setting('contact')) : '' ?></p>
 <script src="assets/qrcode.js"></script>
 <script>(function(){ var q = qrcode(0, 'M'); q.addData(<?= json_encode($link) ?>); q.make(); document.getElementById('qr').innerHTML = q.createSvgTag({cellSize: 4, margin: 0, scalable: true}); })();</script>
+</body></html>
+<?php
+}
+
+function view_print_compare(array $kg): void
+{
+    $rp = reg_progress($kg);
+    $children = rows("SELECT c.*, pk.name AS pkg_name FROM children c LEFT JOIN packages pk ON pk.id = c.package_id
+        WHERE c.kg_id = ? AND " . SQL_REGISTERED . " ORDER BY c.last_name COLLATE NOCASE, c.first_name COLLATE NOCASE, c.id", [$kg['id']]);
+    $sections = [];
+    foreach ($rp['groups'] as $gid => $g) {
+        $sections[$gid] = $g + ['list' => []];
+    }
+    foreach ($children as $c) {
+        $gid = (int)$c['group_id'];
+        if (!isset($sections[$gid])) {
+            $sections[$gid] = ['name' => 'Ohne Gruppe', 'n' => 0, 'expected' => null, 'list' => []];
+        }
+        $sections[$gid]['list'][] = $c;
+        if ($gid === 0) {
+            $sections[0]['n']++;
+        }
+    }
+    if (!$rp['groups'] && isset($sections[0])) {
+        $sections[0]['name'] = 'Alle Kinder';
+        $sections[0]['expected'] = $rp['expected'];
+    }
+    $via = fn(array $c) => $c['registered_at'] ? 'Fragebogen' : ($c['claimed_at'] ? 'Karte' : 'Studio');
+    ?><!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Abgleichsliste <?= h($kg['name']) ?></title>
+<style>
+  @page{size:A4;margin:13mm}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:10.5pt;color:#111;margin:0 auto;max-width:184mm;padding:8mm 0}
+  .studio{font-size:9pt;letter-spacing:.08em;text-transform:uppercase;color:#555}
+  h1{font-size:16pt;margin:1mm 0} h2{font-size:13pt;margin:0 0 1mm}
+  .sum{font-size:11pt;margin:2mm 0 4mm} .muted{color:#555} .small{font-size:9pt}
+  section{margin-top:8mm} @media print{.sep section{page-break-before:always;margin-top:0} .sep section:first-of-type{page-break-before:auto}}
+  .state{font-size:11pt;margin-bottom:3mm} .state b.ok{color:#1d6b47} .state b.miss{color:#b42318}
+  table{width:100%;border-collapse:collapse} th,td{border:.25mm solid #999;padding:1.8mm 2mm;text-align:left} th{background:#eee;font-size:9pt}
+  tr{page-break-inside:avoid} td.nr{width:9mm;color:#666;text-align:right} td.box,th.box{width:14mm;text-align:center}
+  tr.blank td{height:7mm}
+  .bar{margin-bottom:6mm;display:flex;gap:16px;align-items:center;font-size:13px} @media print{.bar{display:none}body{padding:0}}
+</style></head><body class="sep">
+<div class="bar"><button onclick="print()">Drucken</button>
+  <label><input type="checkbox" checked onchange="document.body.classList.toggle('sep', this.checked)"> jede Gruppe auf eigener Seite (zum Austeilen an die Gruppen)</label></div>
+<div class="studio"><?= h(setting('studio_name')) ?></div>
+<h1>Abgleichsliste <?= h($kg['name']) ?></h1>
+<div class="sum"><?= $kg['shoot_date'] ? 'Fototag ' . h(date_de($kg['shoot_date'])) . ' · ' : '' ?>
+  <?= $rp['expected'] !== null ? '<b>' . $rp['n'] . ' von ' . $rp['expected'] . '</b> Kindern angemeldet' . ($rp['expected'] > $rp['n'] ? ', <b>' . ($rp['expected'] - $rp['n']) . ($rp['expected'] - $rp['n'] === 1 ? ' fehlt' : ' fehlen') . '</b>' : '') : '<b>' . $rp['n'] . '</b> Kinder angemeldet' ?>
+  · Stand <?= date('d.m.Y H:i') ?></div>
+<p class="small muted">Bitte mit der Gruppenliste vergleichen: Stimmt ein Kind, abhaken. Fehlt ein Kind, unten eintragen – die Eltern bekommen dann noch einmal den Elternzettel.</p>
+<?php foreach ($sections as $sec):
+    $n = count($sec['list']);
+    $exp = $sec['expected'];
+    $miss = $exp !== null ? max(0, $exp - $n) : 0;
+    $blank = $exp !== null ? $miss : 4; ?>
+<section>
+  <div class="studio"><?= h($kg['name']) ?></div>
+  <h2><?= h($sec['name'] === 'Alle Kinder' || $sec['name'] === 'Ohne Gruppe' ? $sec['name'] : 'Gruppe ' . $sec['name']) ?></h2>
+  <div class="state"><?php if ($exp !== null): ?><b class="<?= $miss ? 'miss' : 'ok' ?>"><?= $n ?> von <?= $exp ?> angemeldet</b><?= $miss ? ' · ' . $miss . ($miss === 1 ? ' fehlt' : ' fehlen') : ' · vollständig' ?><?php else: ?><b><?= $n ?> angemeldet</b> · Anzahl laut Kindergarten: ______<?php endif; ?></div>
+  <table>
+    <tr><th></th><th>Nachname</th><th>Vorname</th><th>Paket</th><th>über</th><th class="box">stimmt</th></tr>
+    <?php foreach ($sec['list'] as $i => $c): ?>
+    <tr><td class="nr"><?= $i + 1 ?></td><td><b><?= h($c['last_name']) ?></b></td><td><?= h($c['first_name']) ?></td><td><?= h($c['pkg_name'] ?? '–') ?></td><td class="small"><?= $via($c) ?></td><td class="box">☐</td></tr>
+    <?php endforeach; ?>
+    <?php if ($blank): ?><tr><th colspan="6">Noch nicht angemeldet<?= $exp !== null ? ' (' . $miss . ')' : '' ?> – bitte Namen eintragen</th></tr>
+    <?php for ($i = 0; $i < $blank; $i++): ?><tr class="blank"><td class="nr"><?= $n + $i + 1 ?></td><td></td><td></td><td></td><td></td><td class="box"></td></tr><?php endfor; ?>
+    <?php endif; ?>
+  </table>
+</section>
+<?php endforeach; ?>
+<p class="small muted" style="margin-top:8mm">Enthält personenbezogene Daten. Nach dem Abgleich bitte vernichten.</p>
 </body></html>
 <?php
 }
@@ -1351,21 +1550,29 @@ function view_print_shoot(array $kg): void
   h1{font-size:15pt;margin:0 0 2mm} h2{font-size:12.5pt;margin:8mm 0 2mm;page-break-after:avoid}
   table{width:100%;border-collapse:collapse} th,td{border:.25mm solid #999;padding:1.8mm 2mm;text-align:left} th{background:#eee;font-size:9pt}
   tr{page-break-inside:avoid} .box{width:22mm;text-align:center} .no{color:#777} .muted{color:#666}
-  .bar{margin-bottom:6mm} @media print{.bar{display:none}}
+  .bar{margin-bottom:6mm;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;background:#f3f3f3;padding:8px 10px;border-radius:6px}
+  .cl a{display:inline-block;padding:1px 6px;border:1px solid #999;border-radius:4px;color:#111;text-decoration:none;font-size:9pt;margin:0 2px}
+  .cl a:hover{background:#eee}
+  @media print{.bar,.cl{display:none}}
 </style></head><body>
-<div class="bar"><button onclick="print()">Drucken</button></div>
+<?php $cardUrl = fn(array $extra) => h('admin.php?' . http_build_query(array_merge(['a' => 'cards', 'id' => $kg['id'], 'shoot' => 1], $extra))); ?>
+<div class="bar"><button onclick="print()">Liste drucken</button>
+  <b>QR-Karten aller Kinder dieser Liste:</b> <span class="cl"><a target="_blank" href="<?= $cardUrl(['size' => 'a7']) ?>">A7</a><a target="_blank" href="<?= $cardUrl(['size' => 'a6']) ?>">A6</a><a target="_blank" href="<?= $cardUrl(['size' => 'a4']) ?>">A4 (eine pro Seite)</a></span></div>
 <h1><?= h(setting('studio_name')) ?> – Shooting-Liste <?= h($kg['name']) ?></h1>
 <div class="muted"><?= $kg['shoot_date'] ? 'Fototag ' . h(date_de($kg['shoot_date'])) . ' · ' : '' ?><?= count($children) ?> Kinder · Stand <?= date('d.m.Y H:i') ?></div>
 <?php foreach ($byGroup as $gname => $list):
     $solo = count(array_filter($list, fn($c) => $c['pkg_name'] === null || (int)$c['n_photos'] > 0)); ?>
-<h2>Gruppe <?= h($gname) ?><?= $list ? ' <span class="muted" style="font-weight:400">· ' . $solo . ' von ' . count($list) . ' einzeln</span>' : '' ?></h2>
+<?php $gid = (int)($list[0]['group_id'] ?? val('SELECT id FROM groups_ WHERE kg_id = ? AND name = ?', [$kg['id'], $gname]));
+    $gexp = $gid ? val('SELECT expected FROM groups_ WHERE id = ?', [$gid]) : null; ?>
+<h2>Gruppe <?= h($gname) ?><?= $list ? ' <span class="muted" style="font-weight:400">· ' . $solo . ' von ' . count($list) . ' einzeln' . ($gexp !== null && $gexp !== false ? ' · ' . count($list) . ' von ' . (int)$gexp . ' angemeldet' : '') . '</span>' : '' ?>
+  <?php if ($list && $gid): ?><span class="cl" style="font-weight:400"> Karten: <a target="_blank" href="<?= $cardUrl(['group' => $gid, 'size' => 'a7']) ?>">A7</a><a target="_blank" href="<?= $cardUrl(['group' => $gid, 'size' => 'a6']) ?>">A6</a><a target="_blank" href="<?= $cardUrl(['group' => $gid, 'size' => 'a4']) ?>">A4</a></span><?php endif; ?></h2>
 <?php if (!empty($anonBy[$gname])): ?>
 <p><b>Karten ohne Namen</b> (Karte laut Fragebogen ausgeben, erst die Karte fotografieren, dann das Kind):
 <?php foreach ($anonBy[$gname] as $r): ?> <?= (int)$r['n'] ?>× <?= h($r['pkg_name']) ?><?= (int)$r['n_photos'] === 0 ? ' (nur austeilen)' : '' ?> ·<?php endforeach; ?></p>
 <?php endif; ?>
 <?php if ($list): ?>
 <table>
-  <tr><th>Kind</th><th>Paket</th><th>Einzelfoto</th><th class="box">fotografiert</th><th>Notiz</th></tr>
+  <tr><th>Kind</th><th>Paket</th><th>Einzelfoto</th><th class="box">fotografiert</th><th>Notiz</th><th class="cl">QR-Karte</th></tr>
   <?php foreach ($list as $c):
       $isSolo = $c['pkg_name'] === null || (int)$c['n_photos'] > 0; ?>
   <tr<?= $isSolo ? '' : ' class="no"' ?>>
@@ -1374,6 +1581,7 @@ function view_print_shoot(array $kg): void
     <td><?= $isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : 'ja') : 'nein, nur Gruppenfoto' ?></td>
     <td class="box"><?= $isSolo ? '☐' : '–' ?></td>
     <td></td>
+    <td class="cl nowrap"><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a6']) ?>">A6</a><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a4']) ?>">A4</a></td>
   </tr>
   <?php endforeach; ?>
 </table>
@@ -1654,7 +1862,7 @@ function view_auto(): void
     </div>
     <details class="card" id="texte">
       <summary><b>Mailtexte</b></summary>
-      <p class="small muted">Platzhalter: {eltern} {kind} {kunde} {link} {frist} {paket} {studio} – je nach Mail auch {tage} {favoriten} {bestellung} {summe} {zahlung} {bis} {details}. Leer lassen = Standardtext.</p>
+      <p class="small muted">Platzhalter: {eltern} {kind} {kunde} {link} {frist} {paket} {studio} – je nach Mail auch {tage} {favoriten} {bestellung} {summe} {zahlung} {bis} {details}. Leer lassen = Standardtext. Die Texte hier gelten für deutschsprachige Eltern. Eltern, die eine andere Sprache gewählt haben, bekommen die mitgelieferte Übersetzung des Standardtexts.</p>
       <form method="post" action="admin.php?a=mail_tpl_save">
         <?= csrf_field() ?>
         <?php foreach (MAIL_TEMPLATES as $k => [$subj, $body]): ?>

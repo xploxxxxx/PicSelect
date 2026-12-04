@@ -366,12 +366,12 @@ function child_mail_vars(array $c, array $kg): array
 {
     $pkg = !empty($c['package_id']) ? row('SELECT name FROM packages WHERE id = ?', [$c['package_id']]) : null;
     return [
-        'eltern' => trim((string)($c['parent_name'] ?? '')) ?: 'liebe Eltern',
-        'kind' => trim($c['first_name'] . ' ' . $c['last_name']) ?: 'deinem Kind',
+        'eltern' => trim((string)($c['parent_name'] ?? '')) ?: t('liebe Eltern'),
+        'kind' => trim($c['first_name'] . ' ' . $c['last_name']) ?: t('deinem Kind'),
         'kunde' => $kg['name'],
-        'link' => base_url() . '/?c=' . $c['code'],
-        'frist' => $kg['order_deadline'] ? date_de($kg['order_deadline']) : 'bald',
-        'paket' => $pkg ? $pkg['name'] : 'Paket',
+        'link' => base_url() . '/?c=' . $c['code'] . (lang() !== 'de' ? '&lang=' . lang() : ''),
+        'frist' => $kg['order_deadline'] ? date_de($kg['order_deadline']) : t('bald'),
+        'paket' => $pkg ? t($pkg['name']) : t('Paket'),
     ];
 }
 
@@ -400,7 +400,10 @@ function notify_online(): int
             continue;
         }
         q('INSERT OR IGNORE INTO reminders (child_id, kind) VALUES (?, ?)', [$c['id'], 'online']);
-        if (send_template('online', $c['parent_email'], child_mail_vars($c, $kg), 'child:' . $c['id'])) {
+        $prevLang = lang_set($c['lang'] ?? null);
+        $vars = child_mail_vars($c, $kg);
+        lang_set($prevLang);
+        if (send_template('online', $c['parent_email'], $vars, 'child:' . $c['id'], $c['lang'] ?? null)) {
             $n++;
         }
     }
@@ -436,12 +439,14 @@ function reminders_run(bool $ignoreHour = false): int
             [$kg['id'], $kind]);
         foreach ($list as $c) {
             $fav = count(favorites_of((int)$c['id']));
+            $prevLang = lang_set($c['lang'] ?? null);
             $vars = child_mail_vars($c, $kg) + [
-                'tage' => $left === 1 ? '1 Tag' : $left . ' Tage',
-                'favoriten' => $fav ? ' Du hast schon ' . ($fav === 1 ? 'ein Lieblingsfoto' : $fav . ' Lieblingsfotos') . ' markiert, aber noch nicht bestellt.' : '',
+                'tage' => $left === 1 ? t('1 Tag') : t('{n} Tage', ['n' => $left]),
+                'favoriten' => $fav ? ' ' . ($fav === 1 ? t('Du hast schon ein Lieblingsfoto markiert, aber noch nicht bestellt.') : t('Du hast schon {n} Lieblingsfotos markiert, aber noch nicht bestellt.', ['n' => $fav])) : '',
             ];
+            lang_set($prevLang);
             q('INSERT OR IGNORE INTO reminders (child_id, kind) VALUES (?, ?)', [$c['id'], $kind]);
-            if (send_template('reminder', $c['parent_email'], $vars, 'child:' . $c['id'])) {
+            if (send_template('reminder', $c['parent_email'], $vars, 'child:' . $c['id'], $c['lang'] ?? null)) {
                 $n++;
             }
         }
@@ -693,9 +698,12 @@ function deliveries_run(?array $kg = null, bool $send = true): array
         if ($send && !$d['sent_at'] && filter_var((string)$o['email'], FILTER_VALIDATE_EMAIL)) {
             $c = row('SELECT * FROM children WHERE id = ?', [$o['child_id']]) ?: ['first_name' => '', 'last_name' => '', 'code' => '', 'parent_name' => ''];
             $k = $kg ?: row('SELECT * FROM kindergartens WHERE id = ?', [$o['kg_id']]);
-            $vars = ['eltern' => $o['parent_name'], 'kind' => trim($c['first_name'] . ' ' . $c['last_name']) ?: 'deinem Kind',
-                'kunde' => $k['name'] ?? '', 'link' => base_url() . '/?d=' . $d['token'], 'bis' => date_de($d['expires_at'])];
-            if (send_template('delivery', $o['email'], $vars, 'order:' . $o['id'])) {
+            $ol = $o['lang'] ?? null;
+            $prevLang = lang_set($ol);
+            $vars = ['eltern' => $o['parent_name'], 'kind' => trim($c['first_name'] . ' ' . $c['last_name']) ?: t('deinem Kind'),
+                'kunde' => $k['name'] ?? '', 'link' => base_url() . '/?d=' . $d['token'] . ($ol && $ol !== 'de' ? '&lang=' . $ol : ''), 'bis' => date_de($d['expires_at'])];
+            lang_set($prevLang);
+            if (send_template('delivery', $o['email'], $vars, 'order:' . $o['id'], $ol)) {
                 q('UPDATE deliveries SET sent_at = CURRENT_TIMESTAMP WHERE id = ?', [$d['id']]);
                 $sent++;
             }

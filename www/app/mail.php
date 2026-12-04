@@ -33,12 +33,16 @@ const MAIL_TEMPLATE_LABELS = [
     'registration' => 'Bestätigung Online-Fragebogen',
 ];
 
-/** Betreff und Text einer Vorlage mit eingesetzten Werten. */
-function mail_template(string $kind, array $vars): array
+/** Betreff und Text einer Vorlage mit eingesetzten Werten. Für andere Sprachen gilt die mitgelieferte Übersetzung. */
+function mail_template(string $kind, array $vars, ?string $lang = null): array
 {
     [$subj, $body] = MAIL_TEMPLATES[$kind];
     $subj = setting('mail_subj_' . $kind) !== '' ? setting('mail_subj_' . $kind) : $subj;
     $body = setting('mail_body_' . $kind) !== '' ? setting('mail_body_' . $kind) : $body;
+    $lang = lang_valid($lang) ?? 'de';
+    if ($lang !== 'de' && ($tr = lang_mail($kind, $lang))) {
+        [$subj, $body] = $tr;
+    }
     $vars += ['studio' => setting('studio_name', 'Fotostudio')];
     $repl = [];
     foreach ($vars as $k => $v) {
@@ -173,9 +177,9 @@ function send_mail(string $to, string $subject, string $body, string $kind = 'in
     return $ok;
 }
 
-/** Vorlage einsetzen und senden. */
-function send_template(string $kind, string $to, array $vars, string $ref = ''): bool
+/** Vorlage einsetzen und senden ($lang = Sprache der Eltern). */
+function send_template(string $kind, string $to, array $vars, string $ref = '', ?string $lang = null): bool
 {
-    [$subj, $body] = mail_template($kind, $vars);
+    [$subj, $body] = mail_template($kind, $vars, $lang);
     return send_mail($to, $subj, $body, $kind, $ref);
 }

@@ -236,3 +236,30 @@ table.flow td{vertical-align:middle}
 .xsum{text-align:right;color:var(--accent);font-weight:600}
 .pkgset-title{margin-top:0}
 @media (max-width:560px){.orow{align-items:flex-start}.orow>img{width:60px;height:75px}}
+
+/* Anmeldestand */
+.prog{display:inline-flex;align-items:center;gap:8px;font-size:.88rem;flex-wrap:wrap}
+.prog .pbar{display:inline-block;width:110px;height:8px;border-radius:99px;background:var(--line);overflow:hidden;flex:0 0 auto}
+.prog .pbar i{display:block;height:100%;border-radius:99px;background:#9aa3ad}
+.prog.ok .pbar i{background:#2f8a5f}.prog.part .pbar i{background:#d08a1e}.prog.low .pbar i{background:#c2412d}
+.prog.ok b:first-child{color:#1d6b47}
+.regtable td,.regtable th{vertical-align:middle}
+.regtable input[type=number]{width:90px;margin:0}
+
+/* Sprachauswahl */
+.langsw{margin:0;display:flex;align-items:center;gap:6px}
+.langlbl{display:flex;align-items:center;gap:4px;margin:0;font-weight:400}
+.langsw select{width:auto;max-width:11rem;margin:0;padding:5px 26px 5px 8px;font-size:.9rem;min-height:34px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.langnote{margin:0 0 6px}
+@media (max-width:520px){header.top .wrap{gap:10px}.langsw select{max-width:8.5rem}}
+
+/* Rechts-nach-links (Arabisch, Persisch, Dari, Paschtu) */
+[dir=rtl] body,[dir=rtl] input,[dir=rtl] select,[dir=rtl] textarea,[dir=rtl] button{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,"Noto Sans Arabic","Geeza Pro",Roboto,sans-serif}
+[dir=rtl] .right{text-align:left}
+[dir=rtl] .xsum{text-align:left}
+[dir=rtl] .pkgline{border-left:0;border-right:4px solid var(--accent);border-radius:8px 0 0 8px}
+[dir=rtl] .pickmark{left:auto;right:8px}
+[dir=rtl] .gal .ph .img form.favform{right:auto;left:8px}
+[dir=rtl] .list-steps{padding-left:0;padding-right:1.2em}
+[dir=rtl] .terms[dir=ltr]{text-align:left}

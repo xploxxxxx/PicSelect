@@ -51,7 +51,7 @@ function base_url(): string
 
 function money(int $cents): string
 {
-    return number_format($cents / 100, 2, ',', '.') . ' €';
+    return bidi_ltr(number_format($cents / 100, 2, ',', '.') . ' €');
 }
 
 function parse_money(string $s): int
@@ -147,7 +147,7 @@ function is_admin(): bool
 function child_name(array $c): string
 {
     $n = trim(($c['first_name'] ?? '') . ' ' . ($c['last_name'] ?? ''));
-    return $n !== '' ? $n : 'Karte ' . fmt_code($c['code']);
+    return $n !== '' ? $n : t('Karte') . ' ' . fmt_code($c['code']);
 }
 
 function date_de(?string $d): string
@@ -301,7 +301,8 @@ function parse_pkg_items(?string $s): array
 
 function fmt_pkg_items(?string $s): string
 {
-    return implode(', ', array_map(fn($i) => $i[0] . '× ' . str_replace('x', '×', $i[1]), parse_pkg_items($s)));
+    $out = implode(', ', array_map(fn($i) => $i[0] . '× ' . str_replace('x', '×', $i[1]), parse_pkg_items($s)));
+    return $out === '' ? '' : bidi_ltr($out);
 }
 
 /** Aktive Pakete einer Gruppe; ohne Gruppe die Vorlagen. */
@@ -381,9 +382,9 @@ function digital_offer(array $pkg): ?int
 function digital_label(int $n, bool $withGroup): string
 {
     if ($withGroup) {
-        return $n === 1 ? 'dein Paket-Foto' : 'alle ' . $n . ' Fotos deines Pakets';
+        return $n === 1 ? t('dein Paket-Foto') : t('alle {n} Fotos deines Pakets', ['n' => $n]);
     }
-    return $n === 1 ? 'dein Wunschfoto' : 'deine ' . $n . ' Wunschfotos';
+    return $n === 1 ? t('dein Wunschfoto') : t('deine {n} Wunschfotos', ['n' => $n]);
 }
 
 /** Das bereits bestellte Paket eines Kindes mit den dafür gewählten Fotos (für das nachträgliche Datei-Upgrade). */
@@ -499,11 +500,11 @@ function package_contents(array $pkg): string
     $n = (int)$pkg['n_photos'];
     if ($n > 0) {
         $items = fmt_pkg_items($pkg['portrait_items']);
-        $parts[] = ($n === 1 ? '1 Wunschfoto' : $n . ' Wunschfotos') . ($items ? ' (' . ($n > 1 ? 'je ' : '') . $items . ')' : '');
+        $parts[] = ($n === 1 ? t('1 Wunschfoto') : t('{n} Wunschfotos', ['n' => $n])) . ($items ? ' (' . ($n > 1 ? t('je {inhalt}', ['inhalt' => $items]) : $items) . ')' : '');
     }
     if ((int)$pkg['with_group']) {
         $items = fmt_pkg_items($pkg['group_items']);
-        $parts[] = 'Gruppenfoto' . ($items ? ' (' . $items . ')' : '');
+        $parts[] = t('Gruppenfoto') . ($items ? ' (' . $items . ')' : '');
     }
     return implode(' + ', $parts);
 }
@@ -653,15 +654,15 @@ function product_short(array $pr): string
 {
     $codes = array_map(fn($i) => mb_strtolower($i[1]), parse_pkg_items($pr['lab_code']));
     if ($codes === ['digital']) {
-        return 'Datei';
+        return t('Datei');
     }
     if (count($codes) === 2 && in_array('digital', $codes, true)) {
-        return 'Abzug + Datei';
+        return t('Abzug + Datei');
     }
     if (count($codes) === 1) {
-        return 'Abzug ' . str_replace('x', '×', $codes[0]);
+        return t('Abzug {format}', ['format' => bidi_ltr(str_replace('x', '×', $codes[0]))]);
     }
-    return $pr['name'];
+    return t($pr['name']);
 }
 
 function worker_log(string $msg, string $level = 'info'): void
@@ -670,4 +671,40 @@ function worker_log(string $msg, string $level = 'info'): void
     if (IS_CLI) {
         fwrite(STDERR, date('H:i:s') . " [$level] $msg\n");
     }
+}
+
+// ---- Anmeldestand (Abgleich mit dem Kindergarten) -------------------------------------
+
+/** Ein Kind zählt als angemeldet, sobald es einen Namen hat (Fragebogen, eingetragene Karte oder von dir angelegt). */
+const SQL_REGISTERED = "(c.card_type <> 'anon' OR c.claimed_at IS NOT NULL)";
+
+/**
+ * Stand je Gruppe und gesamt: n = angemeldet, expected = Soll laut Kindergarten (null = nicht angegeben).
+ * Das Gesamt-Soll ist die Summe der Gruppen; ohne Angaben in den Gruppen gilt die Angabe beim Kunden.
+ */
+function reg_progress(array $kg): array
+{
+    $groups = [];
+    foreach (rows('SELECT g.id, g.name, g.expected, (SELECT COUNT(*) FROM children c WHERE c.group_id = g.id AND ' . SQL_REGISTERED . ') AS n
+        FROM groups_ g WHERE g.kg_id = ? ORDER BY g.name', [$kg['id']]) as $g) {
+        $groups[(int)$g['id']] = ['name' => $g['name'], 'n' => (int)$g['n'], 'expected' => $g['expected'] === null ? null : (int)$g['expected']];
+    }
+    $n = (int)val('SELECT COUNT(*) FROM children c WHERE c.kg_id = ? AND ' . SQL_REGISTERED, [$kg['id']]);
+    $exp = array_filter(array_column($groups, 'expected'), fn($e) => $e !== null);
+    $expected = $exp ? array_sum($exp) : (($kg['expected'] ?? null) === null ? null : (int)$kg['expected']);
+    $noGroup = (int)val('SELECT COUNT(*) FROM children c WHERE c.kg_id = ? AND c.group_id IS NULL AND ' . SQL_REGISTERED, [$kg['id']]);
+    return ['groups' => $groups, 'n' => $n, 'expected' => $expected, 'no_group' => $noGroup];
+}
+
+/** Fortschrittsbalken „18 / 22 angemeldet“ – grün, wenn alle da sind. */
+function progress_html(int $n, ?int $expected, string $label = 'angemeldet'): string
+{
+    if ($expected === null || $expected <= 0) {
+        return '<span class="prog none" title="Anzahl laut Kindergarten noch nicht eingetragen"><span class="pbar"><i style="width:0"></i></span><span><b>' . $n . '</b> ' . h($label) . ' · Soll offen</span></span>';
+    }
+    $pct = min(100, (int)round($n / $expected * 100));
+    $cls = $n >= $expected ? 'ok' : ($pct >= 75 ? 'part' : 'low');
+    $miss = $expected - $n;
+    $txt = '<b>' . $n . ' / ' . $expected . '</b> ' . h($label) . ($miss > 0 ? ' · <b>' . $miss . '</b> ' . ($miss === 1 ? 'fehlt' : 'fehlen') : ($miss < 0 ? ' · ' . (-$miss) . ' mehr als erwartet' : ' · vollständig'));
+    return '<span class="prog ' . $cls . '"><span class="pbar"><i style="width:' . $pct . '%"></i></span><span>' . $txt . '</span></span>';
 }

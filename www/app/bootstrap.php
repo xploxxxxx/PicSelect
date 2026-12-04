@@ -94,6 +94,7 @@ if (!IS_CLI) {
 }
 
 require APP_DIR . '/db.php';
+require APP_DIR . '/i18n.php';
 require APP_DIR . '/helpers.php';
 require APP_DIR . '/mail.php';
 require APP_DIR . '/automation.php';

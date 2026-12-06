@@ -320,6 +320,64 @@ SQL);
         $pdo->exec('PRAGMA user_version = 7');
         $pdo->commit();
     }
+    if ($v < 8) {
+        // „Keine Bestellung“ im Fragebogen: Kind nur beim Gruppenfoto, kein Paket
+        $pdo->exec('ALTER TABLE children ADD COLUMN no_order INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('PRAGMA user_version = 8');
+    }
+    if ($v < 9) {
+        // Pakete aus Produkten, Fototag als Zeitraum, manuelle Freigabe von Galerie und Downloads
+        $pdo->beginTransaction();
+        $pdo->exec(<<<'SQL'
+ALTER TABLE packages ADD COLUMN items TEXT;
+ALTER TABLE packages ADD COLUMN group_product_id INTEGER;
+ALTER TABLE packages ADD COLUMN group_qty INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE packages ADD COLUMN digital_extra_cents INTEGER;
+ALTER TABLE kindergartens ADD COLUMN shoot_date_to TEXT;
+ALTER TABLE kindergartens ADD COLUMN published_at TEXT;
+ALTER TABLE kindergartens ADD COLUMN downloads_released_at TEXT;
+INSERT OR IGNORE INTO settings (k, v) VALUES ('digital_extra_cents', '900');
+UPDATE kindergartens SET published_at = CURRENT_TIMESTAMP WHERE active = 1 AND EXISTS (SELECT 1 FROM photos p WHERE p.kg_id = kindergartens.id);
+UPDATE kindergartens SET downloads_released_at = CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM deliveries d JOIN orders o ON o.id = d.order_id WHERE o.kg_id = kindergartens.id);
+SQL);
+        // Fotosticker als Produkt (für die Pakete), falls es ihn noch nicht gibt
+        if (!$pdo->query("SELECT 1 FROM products WHERE lower(name) LIKE '%sticker%' OR lower(lab_code) LIKE '%sticker%'")->fetchColumn()) {
+            $pdo->exec("INSERT INTO products (name, description, lab_code, price_cents, sort, active) VALUES ('16x Fotosticker', '16 Sticker von einem Foto', '16x Fotosticker', 1200, 5, 1)");
+        }
+        // bisherige Inhalte („2x 13x18, 1x 20x30“) in Produkte umwandeln
+        foreach ($pdo->query('SELECT * FROM packages')->fetchAll() as $pk) {
+            $items = [];
+            foreach (parse_pkg_items($pk['portrait_items']) as [$qn, $code]) {
+                $items[] = ['p' => product_for_code($code), 'q' => $qn];
+            }
+            $grp = parse_pkg_items($pk['group_items']);
+            $gp = $grp ? product_for_code($grp[0][1]) : ((int)$pk['with_group'] ? product_for_code('13x18') : null);
+            $st = $pdo->prepare('UPDATE packages SET items = ?, group_product_id = ?, group_qty = ? WHERE id = ?');
+            $st->execute([json_encode($items), $gp, $grp ? $grp[0][0] : 1, $pk['id']]);
+        }
+        // Paket-Vorlagen wie besprochen; „Keine Bestellung“ gibt es jetzt im Fragebogen statt als Paket
+        $p1318 = product_for_code('13x18');
+        $stk = (int)$pdo->query("SELECT id FROM products WHERE lower(name) LIKE '%sticker%' OR lower(lab_code) LIKE '%sticker%' ORDER BY active DESC, id LIMIT 1")->fetchColumn();
+        $tpl = [
+            'Gruppenbild' => ['Nur das Gruppenfoto als Abzug.', 1600, 0, [], 0, 1],
+            'Standard-Paket' => ['1 Wunschfoto: 2 Abzüge 13×18 und Fotosticker, dazu das Gruppenfoto.', 3400, 1, [['p' => $p1318, 'q' => 2], ['p' => $stk, 'q' => 1]], 1200, 2],
+            'Premium-Paket' => ['Bis zu 5 Wunschfotos: 4 Abzüge 13×18 und Fotosticker, dazu das Gruppenfoto.', 5500, 5, [['p' => $p1318, 'q' => 4], ['p' => $stk, 'q' => 1]], 3900, 3],
+        ];
+        foreach ($tpl as $name => [$desc, $price, $n, $items, $dig, $sort]) {
+            $id = $pdo->query('SELECT id FROM packages WHERE group_id IS NULL AND name = ' . $pdo->quote($name))->fetchColumn();
+            $vals = [$desc, $price, $n, json_encode($items), 1, $p1318, 1, $dig, 0, $sort, 1];
+            if ($id) {
+                $pdo->prepare('UPDATE packages SET description=?, price_cents=?, n_photos=?, items=?, with_group=?, group_product_id=?, group_qty=?, digital_price_cents=?, digital_group=?, sort=?, active=? WHERE id = ?')
+                    ->execute(array_merge($vals, [$id]));
+            } else {
+                $pdo->prepare('INSERT INTO packages (description, price_cents, n_photos, items, with_group, group_product_id, group_qty, digital_price_cents, digital_group, sort, active, name, portrait_items, group_items) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,\'\',\'\')')
+                    ->execute(array_merge($vals, [$name]));
+            }
+        }
+        $pdo->exec("UPDATE packages SET active = 0 WHERE name = 'Keine Bestellung'");
+        $pdo->exec('PRAGMA user_version = 9');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

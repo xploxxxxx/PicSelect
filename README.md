@@ -1,6 +1,6 @@
 # PicSelect
 
-Online-Galerie und Bestellsystem für Kindergarten- und Schulfotos (QR-Karten, Pakete, Nachbestellung, Labor-Export, Download-Links), mit Syncthing-Anbindung an den Mac.
+Online-Galerie und Bestellsystem für Kindergarten- und Schulfotos (QR-Karten, Pakete, Bestell-Assistent, Stücklisten, Download-Links, Preiskalkulation, Update aus dem Admin), mit Syncthing-Anbindung an den Mac.
 
 ## Installation auf Proxmox
 

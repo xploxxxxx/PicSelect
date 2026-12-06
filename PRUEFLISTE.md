@@ -47,7 +47,7 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Am Mac: Server als Gerät hinzugefügt (Adresse `tcp://<feste IP>:22000`), Status „Verbunden“
 - [ ] PicSelect Import → `~/PicSelect/Import`, Ordnertyp **Nur senden**
 - [ ] PicSelect Austausch → `~/PicSelect/Austausch`, Senden & Empfangen
-- [ ] Im Austausch-Ordner am Mac erscheinen `Bearbeitung`, `Fertig`, `Labor`
+- [ ] Im Austausch-Ordner am Mac erscheinen `Bearbeitung` und `Fertig`
 - [ ] Syncthing-Oberfläche am Server per SSH-Tunnel geöffnet und Passwort gesetzt
 - [ ] Capture-One-Vorgaben „PicSelect Import“ (2500 px, Dateiname = Bildname, EXIF ja, GPS nein) und „PicSelect Fertig“ angelegt
 - [ ] `PicSelect Bearbeitung holen.command` abgelegt und einmal per Rechtsklick → Öffnen gestartet
@@ -80,7 +80,9 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Galerie zeigt „Bestellfrist abgelaufen“, Bestellen nicht mehr möglich
 - [ ] „PicSelect Bearbeitung holen“: richtige Originale in `~/Pictures/PicSelect Bearbeitung/Test/…`
 - [ ] Bearbeitet mit „PicSelect Fertig“ exportieren → unter Bestellungen „x von x“ fertig
-- [ ] `Austausch/Labor/<Kunde>/` mit Format-Ordnern, Mengen im Dateinamen, `LIESMICH.txt` stimmt mit den Bestellungen überein
+- [ ] `Austausch/Bearbeitung/<Kunde>/` enthält `bearbeitung.csv` und `stueckliste.csv`; die Stückzahlen stimmen mit den Bestellungen überein (auch „Fotoliste & Stückliste“ als PDF)
+- [ ] Fertige Fotos ersetzen die Vorschauen in der Galerie; Download-Links gehen raus, sobald eine Bestellung komplett ist
+- [ ] „Download-Bereich freigeben“: QR-Code der Karte führt zu den Dateien
 - [ ] Download-Link-Mail kommt an, Einzel-Download und ZIP funktionieren am Handy und am PC
 - [ ] Kassaliste und Kuvert-Zettel drucken (QR-Code des Download-Links auf dem Zettel scannbar)
 - [ ] Bestellung als bezahlt markieren
@@ -107,3 +109,15 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Alle Bestellungen bezahlt bzw. Restbeträge geklärt
 - [ ] Alle Download-Links verschickt (Bestellungen → Nach dem Bestellschluss)
 - [ ] Nach Ablauf der Download-Links: Kunde im Admin löschen, Ordner in `~/PicSelect/Import` und `Austausch` aufräumen
+
+## Neu in 2.0
+
+- [ ] VM mit NAS-Platte: `df -h /srv/picselect/media` zeigt die NAS-Platte, Admin → System zeigt „eingebunden“ und die letzte Sicherung
+- [ ] Admin → System → Aktualisieren: Update läuft durch, danach sind Kunden, Bestellungen und Fotos unverändert da
+- [ ] Neuer Auftrag mit Gruppen und Kinderzahl: Gruppen, Soll-Zahlen und Karten ohne Paket entstehen
+- [ ] Galerie bleibt offline, bis sie freigegeben wird; erst dann geht die Mail „Fotos sind online“ raus
+- [ ] Eltern-Assistent: Lieblingsfotos → Paket füllen → übrige Fotos → Datei-Upgrade → Warenkorb; Preise stimmen mit der Preisliste
+- [ ] Datei-Upgrade bei mehr Fotos als im Paket: Upgrade + je weiterem Foto; nie teurer als Einzeldateien; nichts doppelt
+- [ ] Fragebogen: „Keine Bestellung“ wählbar, Kind steht in Shooting-Liste und auf der Karte als „nur Gruppenfoto“
+- [ ] PDFs: QR-Karten, Gruppen-/Pause-Karten, Shooting-Liste, Abgleichsliste, Elternzettel, Fotoliste
+- [ ] Preiskalkulation: Annahmen speichern, Grafik zeigt Prognose und echte Bestellungen

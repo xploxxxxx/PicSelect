@@ -11,10 +11,9 @@ Diese Anleitung führt dich von der leeren Proxmox-Umgebung bis zum ersten Kunde
  ~/PicSelect/Austausch   ◄─ Syncthing ──►   Austausch/
      Bearbeitung/                              Bearbeitung/   ← Liste der bestellten Fotos
      Fertig/                                   Fertig/        → bearbeitete Fotos vom Mac
-     Labor/                                    Labor/         ← fertiger Labor-Auftrag
                                            Galerie + Admin (Apache/PHP, Port 8080)
- Eltern (Handy) ── https ──► nginx-Proxy ──►    Hintergrunddienst (Import, Mails, Labor, Downloads)
-                                                 Datenbank, Vorschaubilder, fertige Dateien
+ Eltern (Handy) ── https ──► nginx-Proxy ──►    Hintergrunddienst (Import, Mails, Listen, Downloads)
+                                                 Datenbank (lokal), Fotos auf der NAS-Platte
 ```
 
 In der VM laufen drei Docker-Container:
@@ -22,10 +21,16 @@ In der VM laufen drei Docker-Container:
 | Container | Aufgabe |
 |---|---|
 | `web` | Galerie für Eltern, Admin-Bereich, Downloads |
-| `worker` | Hintergrunddienst: Import mit QR-Erkennung, Mails, Bestellschluss, Fertig-Ordner, Labor, Download-Links |
+| `worker` | Hintergrunddienst: Import mit QR-Erkennung, Mails, Bestellschluss, Fertig-Ordner, Download-Links |
 | `syncthing` | Ordnerabgleich mit dem Mac |
 
-Daten liegen in der VM unter `/srv/picselect/` (`data` = Datenbank und Bilder, `sync` = Syncthing-Ordner, `backup` = tägliche Datenbanksicherung). Die App liegt unter `/opt/picselect/`.
+Speicher:
+
+- `/srv/picselect/data` (Systemplatte der VM): **Datenbank** und Sitzungen – klein und schnell.
+- `/srv/picselect/media` (**eigene Platte vom NAS**, Name `picselect-media`): Fotos, fertige Dateien, Vorschauen, Syncthing-Ordner (`media/sync`) und die Datenbank-Sicherungen (`media/backup`, stündlich).
+- Die App liegt unter `/opt/picselect/`. Ein Update tauscht nur die App aus; Datenbank, Einstellungen und Fotos bleiben.
+
+**NAS-Platte einrichten**: Den NAS in Proxmox als Speicher einbinden (*Rechenzentrum → Speicher → Hinzufügen → NFS/SMB/iSCSI*). Das VM-Skript fragt nach diesem Speicher und legt dort eine zweite Platte an (Standard 500 GB). Bei einer bestehenden VM: *VM → Hardware → Hinzufügen → Festplatte*, Speicher = NAS, dann in der VM `sudo bash /opt/picselect/server/medien-platte.sh`. Das Skript formatiert nur eine **leere** Platte, bindet sie ein und zieht vorhandene Fotos um. Fehlt die Platte später (NAS aus), zeigt der Admin eine Warnung und Import/Übernahme pausieren, statt die Systemplatte vollzuschreiben.
 
 ---
 
@@ -94,7 +99,7 @@ Am Router/an der Firewall vor deiner festen IP: **TCP 22000 und UDP 22000 → VM
    - Erinnerungen (Standard: 7 und 1 Tag vor Bestellschluss), Abläufe nach dem Bestellschluss, Gültigkeit der Download-Links.
    - Mailtexte bei Bedarf anpassen (Platzhalter stehen dabei).
    - Oben siehst du, ob der Hintergrunddienst läuft und die Ordner bereit sind.
-4. **Vorlagen & Produkte**: Paket-Vorlagen (werden in neue Gruppen kopiert) und Einzelprodukte mit Preisen. Für den Überhang und „Noch ein Abzug“ werden die Produkte mit den Laborcodes `13x18`, `digital` und `13x18, digital` angeboten. Der Laborcode ist auch der Ordnername im Labor-Ordner.
+4. **Vorlagen & Produkte**: Paket-Vorlagen (werden in neue Gruppen kopiert) und Einzelprodukte mit Preisen. Für den Überhang und „Noch ein Abzug“ werden die Produkte mit den Laborcodes `13x18`, `digital` und `13x18, digital` angeboten. Der Laborcode erscheint in der Stückliste.
 
 ## 6. Mac einrichten
 
@@ -121,7 +126,7 @@ Die Syncthing-Oberfläche des Servers erreichst du bei Bedarf per SSH-Tunnel: `s
 
 **„PicSelect Import“** (für den Upload nach dem Fototag)
 - Format JPEG, Qualität 85, ICC-Profil sRGB
-- Skalierung: lange Kante **2500 px** (der Server braucht nur Vorschauen; spart Upload)
+- Skalierung: lange Kante **2000 px** – das ist zugleich die Vorschau in der Galerie (nur zur Auswahl, mit Wasserzeichen). Die Originale bleiben am Mac.
 - Speicherort: `~/PicSelect/Import`, Unterordner z. B. mit Datum und Kunde („2026-10-15 Sonnenschein“)
 - Dateiname: **[Bildname]** (unverändert! Darüber werden später RAW und fertige Datei zugeordnet)
 - Metadaten: EXIF behalten (Aufnahmezeit für die Reihenfolge), GPS weglassen
@@ -137,19 +142,20 @@ Die Syncthing-Oberfläche des Servers erreichst du bei Bedarf per SSH-Tunnel: `s
 
 ## 7. Ablauf je Kunde
 
-1. **Kunde anlegen** (Kunden → Neuen Kunden anlegen): Name, Art, Fototag, Bestellschluss.
-2. **Gruppen & Pakete**: Gruppen anlegen, Pakete werden aus der Vorlage (oder einer anderen Gruppe) kopiert. Preise oder Inhalte je Gruppe anpassen.
+1. **Neuer Auftrag** (Kunden → Neuer Auftrag): Name, Art, Fototag von–bis („bis“ optional), Bestellschluss und je Zeile eine Gruppe mit der Anzahl der Kinder (`Igelgruppe: 22`). Auf Wunsch entstehen gleich die QR-Karten ohne Paket (je Kind eine, plus Reserve). Das Paket einer solchen Karte steht fest, sobald sich die Eltern eintragen oder du es beim Kind zuweist. Oben bei jedem Kunden zeigt die **Ablauf-Leiste**, wo der Auftrag gerade steht.
+2. **Gruppen & Pakete**: Pakete werden aus der Vorlage (oder einer anderen Gruppe) kopiert. Ein Paket besteht aus **Produkten mit Stückzahl** (z. B. 2× Foto 13×18 + 1× Fotosticker), dazu die Zahl der Wunschfotos, das Gruppenfoto, Beschreibung, Preis, **Datei-Upgrade** (Preis für alle Paketfotos) und der **Preis je weiterem Foto** als Datei. Beispiel: Paket mit 4 Fotos, bestellt werden 6 → Upgrade + 2 × Preis je weiterem Foto. Nie mehr als die Einzeldateien kosten würden, und schon gekaufte Dateien werden nie doppelt verrechnet.
 3. **Anmeldung durch die Eltern**: Reiter Anmeldung → Anmeldung öffnen, Anmeldeschluss setzen, **Elternzettel zum Mitgeben (A5)** drucken. Jedes Kind nimmt einen Zettel mit nach Hause. Die Eltern scannen den QR-Code und melden ihr Kind selbst an: Name, Gruppe, Paket, AGB und Einwilligung. Wer eine E-Mail angibt, bekommt eine Bestätigung und später automatisch Bescheid, sobald die Fotos online sind. Der Aushang (A4) ist für die Garderobe.
 4. **Abgleich mit dem Kindergarten**: In der Übersicht unter **Anmeldestand** je Gruppe die Anzahl der Kinder laut Kindergarten eintragen. Der Balken zeigt, wie viele schon angemeldet sind (grün = vollständig), auch in der Kundenliste. **Abgleichsliste drucken** gibt je Gruppe eine Seite mit allen angemeldeten Kindern, einer Spalte zum Abhaken und leeren Zeilen für fehlende Kinder. Die Gruppenleitung trägt dort ein, wer noch fehlt; diese Eltern bekommen noch einmal den Zettel.
-5. **QR-Karten je Kind**: Reiter QR-Karten → **Shooting-Liste mit QR-Karten je Kind**. Dort gibt es oben die Karten aller angemeldeten Kinder, je Gruppe und in jeder Zeile die Karte für ein einzelnes Kind, jeweils in A7 (8 pro Blatt), A6 (4 pro Blatt) oder **A4 (eine große Karte pro Blatt)**. Dazu **Gruppen- und Pause-Karten**. Kinder, die nicht angemeldet sind, bekommen am Fototag eine Karte ohne Namen (QR-Karten → je Paket erzeugen); die Eltern tragen sich dann beim ersten Scannen ein.
+5. **QR-Karten je Kind**: Reiter QR-Karten → **Shooting-Liste mit QR-Karten je Kind**. Dort gibt es oben die Karten aller angemeldeten Kinder, je Gruppe und in jeder Zeile die Karte für ein einzelnes Kind, jeweils in A7 (8 pro Blatt), A6 (4 pro Blatt) oder **A4 (eine große Karte pro Blatt)**. Dazu **Gruppen- und Pause-Karten**. Kinder, die nicht angemeldet sind, bekommen am Fototag eine Karte ohne Namen (QR-Karten → „ohne Paket“ oder je Paket erzeugen); die Eltern tragen sich beim ersten Scannen ein und wählen das Paket. Wurde ein angemeldetes Kind versehentlich mit einer Karte ohne Namen fotografiert: beim Kind dieser Karte **„Karte einem angemeldeten Kind zuordnen“** – die Fotos wandern um. Alle Druckansichten gibt es auch als **PDF**.
 6. **Fototag**: Jedem Kind seine Karte geben (Karte mit Namen aus der Shooting-Liste oder Karte ohne Namen). **Erst die Karte fotografieren, dann das Kind.** Vor dem Gruppenfoto die Gruppenkarte. Gruppenbild-Kinder bekommen nur ihre Karte. Nach der Pause-Karte wird nichts zugeordnet (Testbilder, Geschwisterfotos). Kamera-Uhrzeit vorher prüfen, bei zwei Kameras abgleichen.
-7. **Export**: In Capture One alle Bilder des Tages mit „PicSelect Import“ exportieren. Syncthing lädt sie hoch. Ist der Ordner 90 Sekunden unverändert, sucht der Server die Karten und ordnet zu. Ohne Unklarheiten gehen die Fotos automatisch online, sonst steht unter **Import** eine Prüfliste mit Hinweisen (unbekannte Karte, Gruppenbild-Kind trotzdem fotografiert, viele Bilder vor der ersten Karte). Dort Ziel ändern und freigeben.
-8. **Eltern** scannen die Karte, tragen sich bei Karten ohne Namen ein (Name, E-Mail, AGB), markieren Lieblingsfotos, füllen das Paket, entscheiden über den Überhang und bestellen. Erinnerungen vor dem Bestellschluss gehen automatisch an alle mit E-Mail, die noch nicht bestellt haben.
-9. **Bestellschluss**: Der Server schreibt die Liste der bestellten Fotos nach `Austausch/Bearbeitung/<Kunde>/` und schickt dir eine Mail.
-10. **Bearbeiten**: Am Mac „PicSelect Bearbeitung holen“ starten, Kunden wählen, Aufnahme-Ordner wählen. Die bestellten Originale landen nach Gruppe und Kind sortiert in `~/Pictures/PicSelect Bearbeitung/<Kunde>/`. Bearbeiten und mit „PicSelect Fertig“ exportieren.
-11. **Automatisch danach**: Der Server übernimmt die fertigen Dateien, legt `Austausch/Labor/<Kunde>/` an (je Format ein Ordner, Dateiname `Bestellnr_MengeX_Datei.jpg`, dazu `labor.csv` und `LIESMICH.txt` mit Stückzahlen) und verschickt die Download-Links für bestellte Dateien. Den Stand siehst du beim Kunden unter **Bestellungen → Nach dem Bestellschluss**, dort lassen sich alle Schritte auch von Hand auslösen.
-12. **Ausgabe**: Kassaliste je Gruppe und Kuvert-Zettel drucken (auf dem Zettel steht bei Bestellungen mit Dateien der Download-Link mit QR-Code). Bezahlte Bestellungen markieren.
-13. **Abschluss**: Nach Ablauf der Download-Links den Kunden löschen (Übersicht → Kunden löschen). Die Ordner im Austausch-Ordner löschst du am Mac.
+7. **Export**: In Capture One alle Bilder des Tages mit „PicSelect Import“ exportieren. Syncthing lädt sie hoch. Ist der Ordner 90 Sekunden unverändert, sucht der Server die Karten und ordnet zu. Ohne Unklarheiten werden die Fotos automatisch übernommen, sonst steht unter **Import** eine Prüfliste mit Hinweisen (unbekannte Karte, Gruppenbild-Kind trotzdem fotografiert, viele Bilder vor der ersten Karte). Dort Ziel ändern und freigeben.
+8. **Galerie freigeben**: Fotos prüfen, dann in der Übersicht **Galerie jetzt freigeben**. Erst dann sehen Eltern die Fotos und bekommen die Mail „Fotos sind online“. Offline nehmen geht genauso.
+9. **Eltern** scannen die Karte, tragen sich bei Karten ohne Namen ein (Name, E-Mail, AGB) und bestellen in 5 Schritten: 1. Lieblingsfotos markieren, 2. Paket füllen (jedes Produkt bekommt ein Foto, das teuerste zuerst; dasselbe Foto darf mehrfach vorkommen), 3. übrige Lieblingsfotos einzeln dazunehmen oder weglassen (mit Upgrade-Angebot), 4. Datei-Upgrade, 5. Warenkorb mit Gruppenfoto (bei mehreren zur Auswahl) und Bestellen. Rechtsklick, Ziehen und Speichern-Tastenkürzel sind gesperrt, bei Bildschirmfoto-Taste oder wenn die Seite in den Hintergrund geht, werden die Fotos unscharf – ein echter Schutz ist im Browser nicht möglich, deshalb sind die Vorschauen klein und mit Wasserzeichen. Erinnerungen vor dem Bestellschluss gehen automatisch an alle mit E-Mail, die noch nicht bestellt haben.
+10. **Bestellschluss**: Der Server schreibt nach `Austausch/Bearbeitung/<Kunde>/` zwei Listen – `bearbeitung.csv` (alle ausgewählten Fotos) und `stueckliste.csv` (welches Foto in welchem Format wie oft, Pakete aufgelöst) – und schickt dir eine Mail. Beide gibt es auch unter **Bestellungen → Fotoliste & Stückliste** zum Drucken oder als PDF.
+11. **Bearbeiten**: Am Mac „PicSelect Bearbeitung holen“ starten, Kunden wählen, Aufnahme-Ordner wählen. Die bestellten Originale landen nach Gruppe und Kind sortiert in `~/Pictures/PicSelect Bearbeitung/<Kunde>/`. Bearbeiten und mit „PicSelect Fertig“ exportieren.
+12. **Automatisch danach**: Der Server übernimmt die fertigen Dateien – sie **ersetzen die Vorschauen** in der Galerie – und verschickt die Download-Links, sobald alle Dateien einer Bestellung fertig sind. Mit **Download-Bereich freigeben** kommen Eltern außerdem über den QR-Code ihrer Karte zu den Dateien, auch wenn die Galerie schon zu ist. Den Stand siehst du beim Kunden unter **Bestellungen → Nach dem Bestellschluss**, dort lassen sich alle Schritte auch von Hand auslösen.
+13. **Ausgabe**: Kassaliste je Gruppe und Kuvert-Zettel drucken (auf dem Zettel steht bei Bestellungen mit Dateien der Download-Link mit QR-Code). Bezahlte Bestellungen markieren.
+14. **Abschluss**: Nach Ablauf der Download-Links den Kunden löschen (Übersicht → Kunden löschen). Die Ordner im Austausch-Ordner löschst du am Mac.
 
 ### Sprachen im Elternbereich
 
@@ -164,7 +170,7 @@ Anmeldung, Galerie, Warenkorb, Bestellung und Download-Seite gibt es in 29 Sprac
 ## 8. Sicherung
 
 - **Ganze VM**: In Proxmox unter *Rechenzentrum → Backup* einen täglichen Job für die PicSelect-VM anlegen (Modus „Snapshot“, Aufbewahrung z. B. 7 täglich, 4 wöchentlich), am besten auf einen Proxmox Backup Server oder ein NAS. Das sichert Datenbank, Fotos und Syncthing-Ordner.
-- **Datenbank zusätzlich**: täglich um 03:15 in `/srv/picselect/backup/` (14 Tage). Von Hand: `sudo /opt/picselect/server/backup.sh`.
+- **Datenbank zusätzlich**: stündlich auf die NAS-Platte nach `/srv/picselect/media/backup/` (48 Stunden stündlich, danach eine pro Tag für 30 Tage, einstellbar mit `BACKUP_KEEP_DAYS` in `.env`), außerdem vor jedem Update. Von Hand: `sudo /opt/picselect/server/backup.sh`. Stand siehst du im Admin unter **System**.
 - **Wiederherstellen der Datenbank**: `cd /opt/picselect && sudo docker compose stop web worker`, dann die gewünschte Sicherung entpacken nach `/srv/picselect/data/picselect.sqlite` (Besitzer 33:33), `sudo docker compose start web worker`.
 - Einmal eine Wiederherstellung testen, bevor die Saison beginnt.
 
@@ -176,7 +182,7 @@ Anmeldung, Galerie, Warenkorb, Bestellung und Download-Seite gibt es in 29 Sprac
 | Protokoll Hintergrunddienst | `cd /opt/picselect && sudo docker compose logs -f worker` |
 | Protokoll Galerie | `sudo docker compose logs -f web` |
 | Neustart | `sudo docker compose restart` |
-| Update auf neue Version | in der VM: `curl -fsSL https://raw.githubusercontent.com/xploxxxxx/PicSelect/main/install-von-github.sh \| sudo bash -s -- --update` |
+| Update auf neue Version | im Admin unter **System → Aktualisieren** (sichert vorher die Datenbank), oder in der VM: `curl -fsSL https://raw.githubusercontent.com/xploxxxxx/PicSelect/main/install-von-github.sh \| sudo bash -s -- --update` |
 | Einstellungen ändern | `sudo nano /opt/picselect/.env`, danach `sudo docker compose up -d` und `sudo systemctl restart picselect-firewall` |
 | Debian-Updates | laufen automatisch (unattended-upgrades) |
 

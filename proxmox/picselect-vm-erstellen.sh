@@ -40,8 +40,10 @@ say "Angaben zur VM"
 DEF_ID=$(pvesh get /cluster/nextid 2>/dev/null || echo 120)
 ask VMID     "VM-ID" "$DEF_ID"
 ask VM_NAME  "Name der VM" "picselect"
-ask STORAGE  "Speicher für die Platte (pvesm status)" "local-lvm"
-ask DISK     "Plattengröße (Fotos, Vorschauen, Syncthing-Ordner)" "250G"
+ask STORAGE  "Speicher für die Systemplatte (pvesm status)" "local-lvm"
+ask DISK     "Größe der Systemplatte (System, Datenbank)" "32G"
+ask MEDIA_STORAGE "Speicher auf dem NAS für Fotos und Sicherungen (pvesm status, leer = keine eigene Platte)" ""
+ask MEDIA_SIZE "Größe der Medien-Platte auf dem NAS" "500G"
 ask CORES    "CPU-Kerne" "4"
 ask MEMORY   "Arbeitsspeicher in MB" "8192"
 ask BRIDGE   "Netzwerk-Bridge" "vmbr1"
@@ -65,6 +67,10 @@ fi
 [[ -n "$VM_GW" ]] || die "Gateway fehlt"
 [[ -n "$PROXY_IP" ]] || die "IP des Reverse-Proxys fehlt"
 pvesm status 2>/dev/null | awk 'NR>1{print $1}' | grep -qx "$STORAGE" || die "Speicher „$STORAGE“ gibt es nicht (pvesm status)"
+if [[ -n "$MEDIA_STORAGE" ]]; then
+  pvesm status 2>/dev/null | awk 'NR>1{print $1}' | grep -qx "$MEDIA_STORAGE" || die "Speicher „$MEDIA_STORAGE“ gibt es nicht (pvesm status)"
+  [[ "$MEDIA_SIZE" =~ ^[0-9]+G$ ]] || die "Größe der Medien-Platte bitte in G angeben, z. B. 500G"
+fi
 ip link show "$BRIDGE" >/dev/null 2>&1 || die "Bridge „$BRIDGE“ gibt es nicht"
 
 # SSH-Schlüssel
@@ -102,6 +108,11 @@ qm create "$VMID" --name "$VM_NAME" --ostype l26 --machine q35 --cpu host --core
   --description "PicSelect – Galerie $DOMAIN"
 qm set "$VMID" --scsi0 "$STORAGE:0,import-from=$IMG,discard=on,ssd=1,iothread=1" >/dev/null
 qm resize "$VMID" scsi0 "$DISK" >/dev/null
+if [[ -n "$MEDIA_STORAGE" ]]; then
+  # Medien-Platte auf dem NAS: Fotos, fertige Dateien, Syncthing-Ordner, Datenbank-Sicherungen
+  qm set "$VMID" --scsi1 "$MEDIA_STORAGE:${MEDIA_SIZE%G},discard=on,iothread=1" >/dev/null
+  echo "   Medien-Platte ${MEDIA_SIZE} auf $MEDIA_STORAGE angelegt"
+fi
 qm set "$VMID" --ide2 "$STORAGE:cloudinit" --boot order=scsi0 >/dev/null
 qm set "$VMID" --ciuser picselect --sshkeys "$SSH_PUB" --ipconfig0 "ip=$VM_IP,gw=$VM_GW" --nameserver "$VM_DNS" >/dev/null
 qm set "$VMID" --ciupgrade 1 >/dev/null 2>&1 || true

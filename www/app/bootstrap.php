@@ -6,6 +6,9 @@ define('ROOT_DIR', dirname(__DIR__));
 define('IS_CLI', PHP_SAPI === 'cli');
 $CONFIG = require ROOT_DIR . '/config.php';
 define('DATA_DIR', rtrim($CONFIG['data_dir'], '/'));
+define('MEDIA_DIR', rtrim((string)($CONFIG['media_dir'] ?: $CONFIG['data_dir']), '/'));
+// Fehlt die Medien-Platte (NAS nicht erreichbar), wird nichts auf die Systemplatte geschrieben
+define('MEDIA_OK', empty($CONFIG['media_required']) || is_file(MEDIA_DIR . '/.picselect-media'));
 define('SYNC_IMPORT', rtrim((string)$CONFIG['sync_import'], '/'));
 define('SYNC_EXCHANGE', rtrim((string)$CONFIG['sync_exchange'], '/'));
 
@@ -18,7 +21,7 @@ if (!empty($CONFIG['debug'])) {
 date_default_timezone_set('Europe/Vienna');
 mb_internal_encoding('UTF-8');
 
-foreach ([DATA_DIR, DATA_DIR . '/photos', DATA_DIR . '/cache', DATA_DIR . '/finals', DATA_DIR . '/tmp'] as $d) {
+foreach (array_merge([DATA_DIR, DATA_DIR . '/tmp'], MEDIA_OK ? [MEDIA_DIR . '/photos', MEDIA_DIR . '/cache', MEDIA_DIR . '/finals'] : []) as $d) {
     if (!is_dir($d)) {
         @mkdir($d, 0775, true);
     }
@@ -96,5 +99,6 @@ if (!IS_CLI) {
 require APP_DIR . '/db.php';
 require APP_DIR . '/i18n.php';
 require APP_DIR . '/helpers.php';
+require APP_DIR . '/packages.php';
 require APP_DIR . '/mail.php';
 require APP_DIR . '/automation.php';

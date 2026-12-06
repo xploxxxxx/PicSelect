@@ -26,13 +26,13 @@ if (!empty($_GET['zip'])) {
         http_response_code(404);
         exit;
     }
-    $zipPath = DATA_DIR . '/tmp/dl_' . $token . '.zip';
-    $newest = max(array_map(fn($p) => (int)@filemtime(DATA_DIR . '/finals/' . $p['final_file']), $photos));
+    $zipPath = MEDIA_DIR . '/cache/dl_' . $token . '.zip';
+    $newest = max(array_map(fn($p) => (int)@filemtime(MEDIA_DIR . '/finals/' . $p['final_file']), $photos));
     if (!is_file($zipPath) || filemtime($zipPath) < $newest) {
         $zip = new ZipArchive();
         $zip->open($zipPath . '.part', ZipArchive::CREATE | ZipArchive::OVERWRITE);
         foreach ($photos as $p) {
-            $zip->addFile(DATA_DIR . '/finals/' . $p['final_file'], $fileName($p));
+            $zip->addFile(MEDIA_DIR . '/finals/' . $p['final_file'], $fileName($p));
             $zip->setCompressionName($fileName($p), ZipArchive::CM_STORE);
         }
         $zip->close();
@@ -53,9 +53,9 @@ if (!isset($photos[$pid])) {
     exit;
 }
 $p = $photos[$pid];
-$src = DATA_DIR . '/finals/' . $p['final_file'];
+$src = MEDIA_DIR . '/finals/' . $p['final_file'];
 if (($_GET['s'] ?? '') === 't') { // kleine Vorschau
-    $thumb = DATA_DIR . '/cache/final_' . $pid . '_t.jpg';
+    $thumb = MEDIA_DIR . '/cache/final_' . $pid . '_t.jpg';
     if (!is_file($thumb) || filemtime($thumb) < filemtime($src)) {
         make_preview($src, $thumb, 600, 82);
     }

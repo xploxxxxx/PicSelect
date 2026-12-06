@@ -6,7 +6,6 @@ declare(strict_types=1);
 //   Import/                 vom Mac: Capture-One-Export, je Shooting ein Unterordner (Server liest nur)
 //   Austausch/Bearbeitung/<Kunde>/   Liste der bestellten Fotos (Server schreibt)
 //   Austausch/Fertig/<Kunde>/        bearbeitete Fotos vom Mac, gleicher Dateiname wie beim Import
-//   Austausch/Labor/<Kunde>/<Format>/ Dateien fürs Labor (Server schreibt)
 
 const IMPORT_EXT = ['jpg', 'jpeg'];
 const STABLE_SECONDS = 90;   // so lange darf sich in einem Ordner nichts mehr ändern, bevor er verarbeitet wird
@@ -163,7 +162,7 @@ function parse_card(?string $text): array
     }
     if (preg_match('/(?:[?&]c=|PICSELECT:C:)([A-Z2-9]{8})/i', $text, $m)) {
         $c = row('SELECT c.*, pk.n_photos FROM children c LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.code = ?', [strtoupper($m[1])]);
-        return $c ? ['kind' => 'child', 'ref' => (int)$c['id'], 'kg' => (int)$c['kg_id'], 'nosolo' => $c['n_photos'] !== null && (int)$c['n_photos'] === 0]
+        return $c ? ['kind' => 'child', 'ref' => (int)$c['id'], 'kg' => (int)$c['kg_id'], 'nosolo' => ($c['n_photos'] !== null && (int)$c['n_photos'] === 0) || (!$c['package_id'] && (int)($c['no_order'] ?? 0))]
             : ['kind' => 'unknown', 'note' => 'Unbekannter Code ' . strtoupper($m[1])];
     }
     return ['kind' => 'unknown', 'note' => 'Fremder QR-Code: ' . mb_substr($text, 0, 40)];
@@ -265,7 +264,7 @@ function import_analyze(int $jobId): void
             $currentNote = '';
             if ($card['kind'] === 'child') {
                 $current = 'child:' . $card['ref'];
-                $currentNote = $card['nosolo'] ? 'Paket „nur Gruppenbild“, trotzdem einzeln fotografiert' : '';
+                $currentNote = $card['nosolo'] ? 'Kind nur fürs Gruppenfoto (Gruppenbild oder keine Bestellung), trotzdem einzeln fotografiert' : '';
             } elseif ($card['kind'] === 'group') {
                 $current = 'group:' . $card['ref'];
             } else { // Pause oder unbekannte Karte: folgende Bilder nicht zuordnen
@@ -331,11 +330,11 @@ function import_publish(int $jobId): int
             continue;
         }
         $file = $kgId . '/' . bin2hex(random_bytes(10)) . '.jpg';
-        if (!make_preview(SYNC_IMPORT . '/' . $f['rel_path'], DATA_DIR . '/photos/' . $file)) {
+        if (!make_preview(SYNC_IMPORT . '/' . $f['rel_path'], MEDIA_DIR . '/photos/' . $file)) {
             q('UPDATE import_files SET note = ? WHERE id = ?', ['Konnte nicht gelesen werden', $f['id']]);
             continue;
         }
-        $info = @getimagesize(DATA_DIR . '/photos/' . $file) ?: [null, null];
+        $info = @getimagesize(MEDIA_DIR . '/photos/' . $file) ?: [null, null];
         q('INSERT INTO photos (kg_id, child_id, group_id, orig_name, file, width, height, sort, taken_at, import_job) VALUES (?,?,?,?,?,?,?,?,?,?)',
             [$kgId, $childId, $groupId, $orig, $file, $info[0], $info[1], (int)$f['seq'], $f['taken_at'], $jobId]);
         q('UPDATE import_files SET photo_id = ? WHERE id = ?', [(int)db()->lastInsertId(), $f['id']]);
@@ -475,11 +474,34 @@ function export_edit(array $kg): array
             $r['file'], implode(' | ', $r['uses']), implode(' ', $r['orders'])])) . "\n";
     }
     file_put_contents($dir . '/bearbeitung.csv', $csv);
+    // Stückliste: welches Foto in welchem Format/Produkt wie oft (Pakete sind aufgelöst)
+    $parts = [];
+    $sum = [];
+    foreach (lab_rows((int)$kg['id'], ['offen', 'bezahlt', 'in_produktion', 'ausgeliefert']) as $r) {
+        $code = is_digital_code($r['code']) ? 'Datei' : $r['code'];
+        $k = $r['photo_orig_name'] . '|' . $code;
+        $parts[$k] = ($parts[$k] ?? ['group' => $r['group_name'], 'file' => $r['photo_orig_name'], 'code' => $code, 'n' => 0, 'orders' => []]);
+        $parts[$k]['n'] += (int)$r['n'];
+        $parts[$k]['orders'][$r['order_no']] = true;
+        $sum[$code] = ($sum[$code] ?? 0) + (int)$r['n'];
+    }
+    ksort($parts);
+    $csv2 = "\xEF\xBB\xBFDatei;Format/Produkt;Stück;Gruppe;Bestellungen\n";
+    foreach ($parts as $r) {
+        $csv2 .= implode(';', array_map($clean, [$r['file'], $r['code'], $r['n'], $r['group'], implode(' ', array_keys($r['orders']))])) . "\n";
+    }
+    ksort($sum);
+    $csv2 .= "\nSumme;;;;\n";
+    foreach ($sum as $code => $n) {
+        $csv2 .= $clean($code) . ";;$n;;\n";
+    }
+    file_put_contents($dir . '/stueckliste.csv', $csv2);
     file_put_contents($dir . '/dateinamen.txt', implode("\n", array_values(array_unique(array_column($list, 'file')))) . "\n");
     file_put_contents($dir . '/LIESMICH.txt', "Bestellte Fotos: " . count($list) . " (Stand " . date('d.m.Y H:i') . ")\n\n" .
         "1. Am Mac „PicSelect Bearbeitung holen“ starten: holt die Originale (RAW) dieser Fotos in einen lokalen Ordner.\n" .
         "2. Bearbeiten und als JPG mit unverändertem Dateinamen exportieren nach:\n   Austausch/Fertig/" . kg_folder($kg) . "/\n" .
-        "3. Der Server erkennt die fertigen Dateien, legt den Labor-Ordner an und verschickt die Download-Links.\n");
+        "3. Der Server erkennt die fertigen Dateien, ersetzt damit die Vorschauen und verschickt die Download-Links.\n\n" .
+        "bearbeitung.csv = alle ausgewählten Fotos, stueckliste.csv = welches Foto in welchem Format wie oft.\n");
     if (!is_file($fertig . '/LIESMICH.txt')) {
         file_put_contents($fertig . '/LIESMICH.txt', "Hier die fertig bearbeiteten Fotos von „{$kg['name']}“ ablegen (JPG, Dateiname wie beim Import, Unterordner sind erlaubt).\n");
     }
@@ -572,8 +594,8 @@ function finals_scan(?int $onlyKg = null): array
                     continue;
                 }
                 $dest = $kgId . '/' . $p['id'] . '.jpg';
-                @mkdir(DATA_DIR . '/finals/' . $kgId, 0775, true);
-                if (@copy($path, DATA_DIR . '/finals/' . $dest)) {
+                @mkdir(MEDIA_DIR . '/finals/' . $kgId, 0775, true);
+                if (@copy($path, MEDIA_DIR . '/finals/' . $dest)) {
                     q('UPDATE photos SET final_file = ?, final_src_mtime = ?, final_at = CURRENT_TIMESTAMP WHERE id = ?', [$dest, $mt, $p['id']]);
                     $n++;
                 }
@@ -585,10 +607,6 @@ function finals_scan(?int $onlyKg = null): array
         }
     }
     foreach ($changed as $kg) {
-        $st = finals_status((int)$kg['id']);
-        if (setting('auto_lab', '1') === '1' && $st['ordered'] > 0 && !$st['missing']) {
-            build_lab($kg);
-        }
         if (setting('auto_deliver', '1') === '1') {
             deliveries_run($kg);
         }
@@ -596,70 +614,13 @@ function finals_scan(?int $onlyKg = null): array
     return $changed;
 }
 
-/** Labor-Ordner: je Format ein Unterordner, Dateiname Bestellnr_MengeX_Datei.jpg, dazu labor.csv. */
-function build_lab(array $kg): array
-{
-    $dir = exchange_dir('Labor', $kg);
-    if (!$dir) {
-        return ['ok' => false, 'msg' => 'Austausch-Ordner ist nicht eingerichtet'];
-    }
-    foreach (list_files($dir) as $old) { // vorherigen Stand ersetzen
-        @unlink($old);
-    }
-    foreach (glob($dir . '/*', GLOB_ONLYDIR) ?: [] as $sub) {
-        @rmdir($sub);
-    }
-    $rows = lab_rows((int)$kg['id'], ['offen', 'bezahlt', 'in_produktion']);
-    $finals = [];
-    foreach (rows('SELECT id, final_file FROM photos WHERE kg_id = ? AND final_file IS NOT NULL', [$kg['id']]) as $p) {
-        $finals[(int)$p['id']] = DATA_DIR . '/finals/' . $p['final_file'];
-    }
-    $csv = "\xEF\xBB\xBFFormat;Menge;Datei;Bestellnr;Gruppe;Kind\n";
-    $files = 0;
-    $prints = [];
-    $missing = [];
-    foreach ($rows as $r) {
-        if (is_digital_code($r['code'])) {
-            continue; // Dateien gehen per Download-Link an die Eltern
-        }
-        $src = $finals[(int)$r['photo_id']] ?? null;
-        $name = $r['order_no'] . '_' . $r['n'] . 'x_' . pathinfo((string)$r['photo_orig_name'], PATHINFO_FILENAME) . '.jpg';
-        $sub = $dir . '/' . slug($r['code'], 30);
-        if (!$src || !is_file($src)) {
-            $missing[] = $r['photo_orig_name'];
-            continue;
-        }
-        @mkdir($sub, 0775, true);
-        copy($src, $sub . '/' . $name);
-        $files++;
-        $prints[$r['code']] = ($prints[$r['code']] ?? 0) + (int)$r['n'];
-        $csv .= implode(';', [$r['code'], $r['n'], slug($r['code'], 30) . '/' . $name, $r['order_no'], $r['group_name'],
-            trim($r['first_name'] . ' ' . $r['last_name'])]) . "\n";
-    }
-    file_put_contents($dir . '/labor.csv', $csv);
-    $sum = [];
-    ksort($prints);
-    foreach ($prints as $code => $n) {
-        $sum[] = "$n × $code";
-    }
-    file_put_contents($dir . '/LIESMICH.txt', "Labor-Auftrag „{$kg['name']}“ – Stand " . date('d.m.Y H:i') . "\n\n" . implode("\n", $sum) .
-        "\n\nDateiname: Bestellnummer_MengeX_Datei.jpg – je Format ein Unterordner.\n" .
-        ($missing ? "\nACHTUNG, noch nicht fertig bearbeitet:\n" . implode("\n", array_unique($missing)) . "\n" : ''));
-    q('UPDATE kindergartens SET lab_built_at = CURRENT_TIMESTAMP WHERE id = ?', [$kg['id']]);
-    worker_log("Labor-Ordner „{$kg['name']}“: $files Dateien" . ($missing ? ', ' . count(array_unique($missing)) . ' Fotos fehlen noch' : ''));
-    return ['ok' => true, 'files' => $files, 'missing' => array_values(array_unique($missing)),
-        'msg' => "$files Dateien in Austausch/Labor/" . kg_folder($kg) . ($missing ? ' – ' . count(array_unique($missing)) . ' Fotos noch nicht fertig' : '')];
-}
-
 /** Fotos einer Bestellung, die als Datei bestellt wurden. */
 function order_digital_photos(int $orderId): array
 {
     $ids = [];
     foreach (rows('SELECT photo_id, lab_code FROM order_items WHERE order_id = ? AND photo_id IS NOT NULL', [$orderId]) as $i) {
-        foreach (parse_pkg_items($i['lab_code']) as [$q, $code]) {
-            if (is_digital_code($code)) {
-                $ids[(int)$i['photo_id']] = true;
-            }
+        if (product_has_file(['lab_code' => (string)$i['lab_code']])) {
+            $ids[(int)$i['photo_id']] = true;
         }
     }
     return array_keys($ids);
@@ -730,6 +691,16 @@ function worker_tick(bool $force = false): void
         }
         return false;
     };
+    if (!MEDIA_OK) { // Medien-Platte (NAS) fehlt: nichts importieren oder übernehmen, sonst landen Fotos auf der Systemplatte
+        if ($due('media_warn', 3600)) {
+            worker_log('Medien-Platte nicht eingebunden (' . MEDIA_DIR . ') – Import und fertige Fotos pausieren', 'error');
+        }
+        if ($due('mails', 600)) {
+            close_due();
+            reminders_run();
+        }
+        return;
+    }
     import_scan();
     foreach (rows("SELECT id FROM import_jobs WHERE status = 'neu' ORDER BY id") as $j) {
         import_analyze((int)$j['id']);

@@ -7,6 +7,10 @@ $env = static fn(string $k, string $d = ''): string => (string)(getenv($k) !== f
 return [
     // Datenbank, Vorschaubilder, fertige Dateien
     'data_dir' => $env('KF_DATA_DIR', __DIR__ . '/data'),
+    // Fotos, fertige Dateien und Vorschauen (auf dem Server: Medien-Platte vom NAS). Leer = wie data_dir.
+    'media_dir' => $env('KF_MEDIA_DIR'),
+    'media_required' => $env('KF_MEDIA_REQUIRED') === '1',
+    'update_repo' => $env('KF_UPDATE_REPO', 'xploxxxxx/PicSelect'),
 
     // Syncthing-Ordner: Import (vom Mac, nur lesen) und Austausch (Bearbeitung, Fertig, Labor)
     'sync_import' => $env('KF_SYNC_IMPORT'),

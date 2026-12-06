@@ -50,8 +50,9 @@ if ($post && $isOpen) {
         }
     }
     $pkg = null;
+    $noOrder = $f['package_id'] === 'none';
     $groupPkgs = $pkgByGroup[(int)$gid] ?? [];
-    if ($groupPkgs) {
+    if ($groupPkgs && !$noOrder) {
         foreach ($groupPkgs as $pk) {
             if ((int)$pk['id'] === (int)$f['package_id']) {
                 $pkg = $pk;
@@ -84,16 +85,16 @@ if ($post && $isOpen) {
     }
     if (!$errors) {
         $now = gmdate('Y-m-d H:i:s');
-        q('INSERT INTO children (kg_id, group_id, first_name, last_name, code, package_id, package_chosen_at, parent_name, parent_email, parent_phone, registered_at, terms_accepted_at, lang)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        q('INSERT INTO children (kg_id, group_id, first_name, last_name, code, package_id, package_chosen_at, parent_name, parent_email, parent_phone, registered_at, terms_accepted_at, lang, no_order)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$kg['id'], $gid, $f['first_name'], $f['last_name'], gen_code(), $pkg ? $pkg['id'] : null, $pkg ? $now : null,
-             $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang()]);
+             $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang(), $noOrder ? 1 : 0]);
         $newId = (int)db()->lastInsertId();
         q('INSERT INTO code_attempts (ip, ts) VALUES (?, ?)', [$ipKey, time()]);
         $_SESSION['reg_done'][] = $newId;
         $studio = setting('studio_name');
         $summary = fn() => t('Kind') . ': ' . $f['first_name'] . ' ' . $f['last_name'] . "\n" . t('Kindergarten') . ': ' . $kg['name'] .
-            ($pkg ? "\n" . t('Paket') . ': ' . t($pkg['name']) . ' (' . money((int)$pkg['price_cents']) . ')' : '');
+            ($pkg ? "\n" . t('Paket') . ': ' . t($pkg['name']) . ' (' . money((int)$pkg['price_cents']) . ')' : ($noOrder ? "\n" . t('Paket') . ': ' . t('Keine Bestellung') . ' – ' . t('Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.') : ''));
         if ($f['parent_email'] !== '') {
             send_template('registration', $f['parent_email'], ['eltern' => $f['parent_name'], 'details' => $summary()], 'child:' . $newId, lang());
         }
@@ -114,7 +115,7 @@ page_head(t('Anmeldung zum Fototag'));
 $done = array_map('intval', $_SESSION['reg_done'] ?? []);
 if (isset($_GET['ok']) && $done) {
     $ph = implode(',', array_fill(0, count($done), '?'));
-    $list = rows("SELECT c.*, g.name AS gname, pk.name AS pkg_name, pk.price_cents, pk.n_photos FROM children c
+    $list = rows("SELECT c.*, g.name AS gname, " . SQL_PKG_NAME . " AS pkg_name, pk.price_cents, pk.n_photos FROM children c
         LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN packages pk ON pk.id = c.package_id
         WHERE c.kg_id = ? AND c.id IN ($ph) ORDER BY c.id", array_merge([$kg['id']], $done));
     ?>
@@ -124,7 +125,7 @@ if (isset($_GET['ok']) && $done) {
         <tr><th><?= h(t('Kind')) ?></th><th><?= h(t('Gruppe')) ?></th><th><?= h(t('Paket')) ?></th></tr>
         <?php foreach ($list as $c): ?>
         <tr><td><b><?= h(child_name($c)) ?></b></td><td><?= h($c['gname']) ?></td>
-          <td><?= $c['pkg_name'] ? h(t($c['pkg_name'])) . ' · ' . money((int)$c['price_cents']) : '–' ?></td></tr>
+          <td><?= $c['pkg_name'] ? h(t($c['pkg_name'])) . ($c['price_cents'] !== null ? ' · ' . money((int)$c['price_cents']) : '') : '–' ?></td></tr>
         <?php endforeach; ?>
       </table>
       <p style="margin-top:14px"><?= h(t('Am Fototag bekommt dein Kind eine Karte mit dem Zugangscode. Damit siehst du die Fotos online und wählst die Bilder für dein Paket.')) ?> <?= h(t(kg_card_cfg($kg)['pay'])) ?>.</p>
@@ -192,6 +193,11 @@ if (!$isOpen) {
           <?php if ((int)$pk['n_photos'] === 0): ?><span class="small" style="color:var(--warn)"><?= h(t('Dein Kind wird nicht einzeln fotografiert, es ist nur am Gruppenfoto.')) ?></span><?php endif; ?>
         </label>
         <?php endforeach; ?>
+        <label class="pkg pkg-radio pkg-none">
+          <span style="display:flex;gap:8px;align-items:center"><input type="radio" name="package_id" value="none" required <?= $f['package_id'] === 'none' ? 'checked' : '' ?>>
+            <span class="pkg-name"><?= h(t('Keine Bestellung')) ?></span></span>
+          <span class="small muted"><?= h(t('Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.')) ?></span>
+        </label>
         </div>
       </div>
       <?php endforeach; ?>

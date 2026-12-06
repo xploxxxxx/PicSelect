@@ -9,7 +9,10 @@
 #   2. App nach /opt/picselect kopieren, .env anlegen (bestehende .env bleibt)
 #   3. Container bauen und starten (Galerie, Hintergrunddienst, Syncthing)
 #   4. Syncthing-Ordner „PicSelect Import“ und „PicSelect Austausch“ anlegen
-#   5. Firewall (nur nginx darf auf die Galerie, Syncthing-Port offen) und tägliche Datenbanksicherung einrichten
+#   5. Firewall (nur nginx darf auf die Galerie, Syncthing-Port offen), stündliche Datenbanksicherung,
+#      Update-Dienst für den Knopf im Admin-Bereich
+# Gibt es eine zweite, leere Platte (vom Proxmox-Skript auf dem NAS-Speicher angelegt), kommen Fotos,
+# Syncthing-Ordner und Sicherungen dorthin (server/medien-platte.sh).
 # Das Skript kann gefahrlos mehrfach laufen.
 set -euo pipefail
 
@@ -98,9 +101,15 @@ envget() { grep -E "^$1=" "$APP_DIR/.env" | tail -1 | cut -d= -f2-; }
 DATA_PATH=$(envget DATA_PATH); SYNC_PATH=$(envget SYNC_PATH); BACKUP_PATH=$(envget BACKUP_PATH)
 DATA_PATH=${DATA_PATH:-/srv/picselect/data}; SYNC_PATH=${SYNC_PATH:-/srv/picselect/sync}; BACKUP_PATH=${BACKUP_PATH:-/srv/picselect/backup}
 
+say "Medien-Platte (NAS) suchen"
+bash "$APP_DIR/server/medien-platte.sh" --yes || warn "Medien-Platte konnte nicht eingebunden werden – Fotos bleiben vorerst auf der Systemplatte."
+DATA_PATH=$(envget DATA_PATH); SYNC_PATH=$(envget SYNC_PATH); BACKUP_PATH=$(envget BACKUP_PATH); MEDIA_PATH=$(envget MEDIA_PATH)
+DATA_PATH=${DATA_PATH:-/srv/picselect/data}; SYNC_PATH=${SYNC_PATH:-/srv/picselect/sync}; BACKUP_PATH=${BACKUP_PATH:-/srv/picselect/backup}; MEDIA_PATH=${MEDIA_PATH:-$DATA_PATH}
+
 say "Ordner anlegen"
-mkdir -p "$DATA_PATH" "$SYNC_PATH"/{import,st-config} "$SYNC_PATH"/austausch/{Bearbeitung,Fertig,Labor} "$BACKUP_PATH"
+mkdir -p "$DATA_PATH" "$MEDIA_PATH" "$SYNC_PATH"/{import,st-config} "$SYNC_PATH"/austausch/{Bearbeitung,Fertig} "$BACKUP_PATH"
 chown -R 33:33 "$DATA_PATH" "$SYNC_PATH"   # 33 = www-data in den Containern
+chown 33:33 "$MEDIA_PATH"
 chmod 750 "$DATA_PATH"
 
 # ---- 3. Container ----------------------------------------------------------------------
@@ -132,7 +141,7 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now picselect-firewall.service >/dev/null && echo "   aktiv" || warn "Firewall konnte nicht gestartet werden (läuft die VM als LXC-Container?)"
 
-say "Tägliche Datenbanksicherung einrichten"
+say "Stündliche Datenbanksicherung einrichten (auf die Medien-Platte)"
 cat > /etc/systemd/system/picselect-backup.service <<UNIT
 [Unit]
 Description=PicSelect Datenbanksicherung
@@ -143,10 +152,10 @@ ExecStart=$APP_DIR/server/backup.sh
 UNIT
 cat > /etc/systemd/system/picselect-backup.timer <<UNIT
 [Unit]
-Description=PicSelect Datenbanksicherung täglich
+Description=PicSelect Datenbanksicherung stündlich
 
 [Timer]
-OnCalendar=*-*-* 03:15:00
+OnCalendar=*-*-* *:17:00
 Persistent=true
 
 [Install]
@@ -154,6 +163,30 @@ WantedBy=timers.target
 UNIT
 systemctl daemon-reload
 systemctl enable --now picselect-backup.timer >/dev/null
+
+say "Update-Dienst für den Admin-Bereich einrichten"
+# Der Knopf „Update“ im Admin legt eine Datei an; dieser Dienst sieht das und spielt die neue Version von GitHub ein.
+cat > /etc/systemd/system/picselect-update.path <<UNIT
+[Unit]
+Description=PicSelect Update auf Anforderung aus dem Admin-Bereich
+
+[Path]
+PathExists=$DATA_PATH/update-request
+Unit=picselect-update.service
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /etc/systemd/system/picselect-update.service <<UNIT
+[Unit]
+Description=PicSelect Update von GitHub
+
+[Service]
+Type=oneshot
+ExecStart=$APP_DIR/server/update-aus-admin.sh
+UNIT
+systemctl daemon-reload
+systemctl enable --now picselect-update.path >/dev/null
 
 # nginx-Konfiguration für den Reverse Proxy ausfüllen
 VM_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')

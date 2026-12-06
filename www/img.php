@@ -12,7 +12,7 @@ if (isset($_GET['if'])) {
         exit;
     }
     $size = ($_GET['s'] ?? '') === 'm' ? 1400 : 240;
-    $cache = DATA_DIR . '/cache/if_' . $f['id'] . '_' . $size . '.jpg';
+    $cache = MEDIA_DIR . '/cache/if_' . $f['id'] . '_' . $size . '.jpg';
     if (!is_file($cache) && !make_preview($src, $cache, $size, 80)) {
         http_response_code(500);
         exit;

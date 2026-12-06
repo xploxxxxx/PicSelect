@@ -1,10 +1,12 @@
 # PicSelect – Galerie, Admin und Hintergrunddienst (ein Image für web und worker)
+# chromium erzeugt die PDFs (Karten, Listen) aus den Druckansichten
 FROM php:8.3-apache
 
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       libvips-tools zbar-tools \
+      chromium fonts-dejavu-core fonts-liberation \
       libjpeg62-turbo-dev libpng-dev libfreetype-dev libzip-dev \
  && docker-php-ext-configure gd --with-jpeg --with-freetype \
  && docker-php-ext-install -j"$(nproc)" gd exif zip pcntl opcache \
@@ -20,6 +22,7 @@ COPY server/apache-picselect.conf /etc/apache2/conf-enabled/picselect.conf
 COPY server/php.ini "$PHP_INI_DIR/conf.d/zz-picselect.ini"
 
 COPY www/ /var/www/html/
+COPY VERSION /var/www/html/VERSION
 RUN chown -R root:root /var/www/html && chmod -R a+rX,go-w /var/www/html
 
 HEALTHCHECK --interval=60s --timeout=10s --start-period=20s \

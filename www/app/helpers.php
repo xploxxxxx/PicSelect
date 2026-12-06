@@ -172,8 +172,8 @@ function ordering_open(array $kg): bool
 
 function gallery_open(array $kg): bool
 {
-    if (!(int)$kg['active']) {
-        return false;
+    if (!(int)$kg['active'] || (array_key_exists('published_at', $kg) && empty($kg['published_at']))) {
+        return false; // erst online, wenn im Admin freigegeben
     }
     if (!empty($kg['gallery_until'])) {
         return time() <= strtotime($kg['gallery_until'] . ' 23:59:59');
@@ -183,24 +183,26 @@ function gallery_open(array $kg): bool
 
 function photo_path(array $p): string
 {
-    return DATA_DIR . '/photos/' . $p['file'];
+    return MEDIA_DIR . '/photos/' . $p['file'];
 }
 
 /**
  * Liefert den Pfad einer (gecachten) Bildvariante.
- * $size: 't' = Vorschau 480px, 'm' = Großansicht 1600px, beide mit Wasserzeichen.
+ * $size: 't' = Vorschau 480px, 'm' = Großansicht 2000px, beide mit Wasserzeichen.
  *        'a' = Admin-Vorschau 480px ohne Wasserzeichen.
  */
 function photo_variant(array $p, string $size): ?string
 {
-    $src = photo_path($p);
+    // Ist das Foto fertig bearbeitet, ersetzt die fertige Datei das Original (auch in der Galerie)
+    $final = !empty($p['final_file']) ? MEDIA_DIR . '/finals/' . $p['final_file'] : '';
+    $src = $final !== '' && is_file($final) ? $final : photo_path($p);
     if (!is_file($src)) {
         return null;
     }
-    $max = $size === 'm' ? 1600 : 480;
+    $max = $size === 'm' ? 2000 : 480;
     $wm = $size !== 'a';
     $ver = setting('wm_version', '1');
-    $cache = DATA_DIR . '/cache/' . $p['id'] . '_' . $size . ($wm ? '_v' . $ver : '') . '.jpg';
+    $cache = MEDIA_DIR . '/cache/' . $p['id'] . '_' . $size . ($wm ? '_v' . $ver : '') . ($src === $final ? '_f' . (int)($p['final_src_mtime'] ?? 0) : '') . '.jpg';
     if (is_file($cache)) {
         return $cache;
     }
@@ -273,7 +275,7 @@ function apply_watermark($img): void
 
 function clear_variant_cache(): void
 {
-    foreach (glob(DATA_DIR . '/cache/*.jpg') ?: [] as $f) {
+    foreach (glob(MEDIA_DIR . '/cache/*.jpg') ?: [] as $f) {
         @unlink($f);
     }
 }
@@ -314,19 +316,6 @@ function packages_for(?int $groupId): array
     return rows('SELECT * FROM packages WHERE active = 1 AND group_id IS NULL ORDER BY sort, price_cents, id');
 }
 
-/** Pakete einer Gruppe aus einer Vorlage (null = Paket-Vorlagen) oder einer anderen Gruppe kopieren. */
-function copy_packages(int $toGroup, ?int $fromGroup = null): int
-{
-    $src = $fromGroup
-        ? rows('SELECT * FROM packages WHERE group_id = ? ORDER BY sort, id', [$fromGroup])
-        : rows('SELECT * FROM packages WHERE group_id IS NULL ORDER BY sort, id');
-    foreach ($src as $t) {
-        q('INSERT INTO packages (name, description, price_cents, n_photos, with_group, portrait_items, group_items, active, sort, digital_price_cents, digital_group, group_id)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [$t['name'], $t['description'], $t['price_cents'], $t['n_photos'], $t['with_group'],
-            $t['portrait_items'], $t['group_items'], $t['active'], $t['sort'], $t['digital_price_cents'], $t['digital_group'], $toGroup]);
-    }
-    return count($src);
-}
 
 function package_required(?array $child = null): bool
 {
@@ -364,19 +353,6 @@ function is_digital_code(string $code): bool
     return mb_strtolower(trim($code)) === 'digital';
 }
 
-/** Preis des Datei-Upgrades für dieses Paket in Cent – oder null, wenn es keines gibt (kein Preis oder Dateien sind schon im Paket). */
-function digital_offer(array $pkg): ?int
-{
-    if ((int)($pkg['digital_price_cents'] ?? 0) <= 0) {
-        return null;
-    }
-    foreach (parse_pkg_items($pkg['portrait_items']) as [$q, $code]) {
-        if (is_digital_code($code)) {
-            return null;
-        }
-    }
-    return (int)$pkg['digital_price_cents'];
-}
 
 /** Wortlaut, welche Fotos das Datei-Upgrade umfasst. */
 function digital_label(int $n, bool $withGroup): string
@@ -397,15 +373,17 @@ function ordered_package_info(int $childId): ?array
         return null;
     }
     $photos = [];
+    $all = [];
     foreach (rows("SELECT DISTINCT i.photo_id, p.group_id FROM order_items i JOIN photos p ON p.id = i.photo_id
         WHERE i.order_id = ? AND i.kind = 'pkg_photo' ORDER BY i.id", [$o['order_id']]) as $r) {
+        $all[(int)$r['photo_id']] = (bool)$r['group_id'];
         if (!$r['group_id'] || (int)$pkg['digital_group']) {
             $photos[] = (int)$r['photo_id'];
         }
     }
     $has = (bool)val("SELECT 1 FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.child_id = ? AND o.status <> 'storniert'
         AND (i.kind = 'addon' OR (i.kind = 'pkg_photo' AND lower(i.lab_code) = 'digital')) LIMIT 1", [$childId]);
-    return ['pkg' => $pkg, 'photos' => $photos, 'has_digital' => $has];
+    return ['pkg' => $pkg, 'photos' => $photos, 'photos_all' => $all, 'has_digital' => $has];
 }
 
 /**
@@ -416,14 +394,16 @@ function lab_rows(int $kgId, array $statuses): array
 {
     $ph = implode(',', array_fill(0, count($statuses), '?'));
     $items = rows("SELECT o.id AS order_id, o.order_no, o.status, i.photo_id, c.first_name, c.last_name, c.code AS child_code, g.name AS group_name,
-            i.product_name, i.lab_code, i.qty, i.photo_orig_name, i.kind
+            i.product_name, i.product_id, i.lab_code, i.qty, i.photo_orig_name, i.kind
         FROM order_items i JOIN orders o ON o.id = i.order_id
         LEFT JOIN children c ON c.id = o.child_id LEFT JOIN groups_ g ON g.id = c.group_id
         WHERE o.kg_id = ? AND o.status IN ($ph) AND i.kind <> 'package' AND i.photo_orig_name IS NOT NULL
         ORDER BY g.name, c.last_name, c.first_name, o.order_no, i.id", array_merge([$kgId], $statuses));
     $out = [];
     foreach ($items as $r) {
-        $parts = parse_pkg_items($r['lab_code']) ?: [[1, $r['product_name']]];
+        // Laborcodes des Produkts („13x18, digital“ → 13x18 und digital). Nur alte Paket-Zeilen ohne Produkt haben Mengen im Code („2x 13x18“).
+        $parts = $r['product_id'] ? array_map(fn($c) => [1, $c], array_values(array_filter(array_map('trim', explode(',', (string)$r['lab_code']))))) : parse_pkg_items($r['lab_code']);
+        $parts = $parts ?: [[1, $r['product_name']]];
         foreach ($parts as [$q, $code]) {
             $key = $r['order_id'] . '|' . mb_strtolower($code) . '|' . ($r['photo_id'] ?: $r['photo_orig_name']);
             if (!isset($out[$key])) {
@@ -493,21 +473,6 @@ function package_upgrades(array $current): array
     return rows('SELECT * FROM packages WHERE active = 1 AND group_id IS NULL AND price_cents > ? ORDER BY price_cents, sort, id', [$current['price_cents']]);
 }
 
-/** Was im Paket steckt, als Satz für Eltern. */
-function package_contents(array $pkg): string
-{
-    $parts = [];
-    $n = (int)$pkg['n_photos'];
-    if ($n > 0) {
-        $items = fmt_pkg_items($pkg['portrait_items']);
-        $parts[] = ($n === 1 ? t('1 Wunschfoto') : t('{n} Wunschfotos', ['n' => $n])) . ($items ? ' (' . ($n > 1 ? t('je {inhalt}', ['inhalt' => $items]) : $items) . ')' : '');
-    }
-    if ((int)$pkg['with_group']) {
-        $items = fmt_pkg_items($pkg['group_items']);
-        $parts[] = t('Gruppenfoto') . ($items ? ' (' . $items . ')' : '');
-    }
-    return implode(' + ', $parts);
-}
 
 const ORDER_STATUS = [
     'offen' => 'Offen (nicht bezahlt)',
@@ -652,14 +617,14 @@ function overflow_products(): array
 /** Kurzer Name eines Produkts für Knöpfe ("Foto 13×18" → "Abzug 13×18"). */
 function product_short(array $pr): string
 {
-    $codes = array_map(fn($i) => mb_strtolower($i[1]), parse_pkg_items($pr['lab_code']));
+    $codes = product_codes($pr);
     if ($codes === ['digital']) {
         return t('Datei');
     }
     if (count($codes) === 2 && in_array('digital', $codes, true)) {
         return t('Abzug + Datei');
     }
-    if (count($codes) === 1) {
+    if (count($codes) === 1 && preg_match('/^\d+x\d+$/', $codes[0])) {
         return t('Abzug {format}', ['format' => bidi_ltr(str_replace('x', '×', $codes[0]))]);
     }
     return t($pr['name']);
@@ -707,4 +672,106 @@ function progress_html(int $n, ?int $expected, string $label = 'angemeldet'): st
     $miss = $expected - $n;
     $txt = '<b>' . $n . ' / ' . $expected . '</b> ' . h($label) . ($miss > 0 ? ' · <b>' . $miss . '</b> ' . ($miss === 1 ? 'fehlt' : 'fehlen') : ($miss < 0 ? ' · ' . (-$miss) . ' mehr als erwartet' : ' · vollständig'));
     return '<span class="prog ' . $cls . '"><span class="pbar"><i style="width:' . $pct . '%"></i></span><span>' . $txt . '</span></span>';
+}
+
+/** Paketname für Listen: ohne Paket, aber „Keine Bestellung“ gewählt → dieser Text (Kind nur beim Gruppenfoto). */
+const SQL_PKG_NAME = "COALESCE(pk.name, CASE WHEN c.no_order = 1 THEN 'Keine Bestellung' END)";
+
+
+/** Fototag als Text: „12.03.2027“ oder „12.03.–14.03.2027“ (das Ende ist optional). */
+function shoot_dates(array $kg): string
+{
+    $a = (string)($kg['shoot_date'] ?? '');
+    $b = (string)($kg['shoot_date_to'] ?? '');
+    if ($a === '') {
+        return '';
+    }
+    if ($b === '' || $b <= $a) {
+        return date_de($a);
+    }
+    return (substr($a, 0, 4) === substr($b, 0, 4) ? date('d.m.', strtotime($a)) : date_de($a)) . '–' . date_de($b);
+}
+
+/** Wo steht der Auftrag? Schritte mit Zustand done/now/todo für die Ablauf-Leiste im Admin. */
+function kg_process(array $kg): array
+{
+    $id = (int)$kg['id'];
+    $n = row("SELECT
+        (SELECT COUNT(*) FROM groups_ WHERE kg_id = :k) AS groups,
+        (SELECT COUNT(*) FROM packages p JOIN groups_ g ON g.id = p.group_id WHERE g.kg_id = :k AND p.active = 1) AS packages,
+        (SELECT COUNT(*) FROM children WHERE kg_id = :k) AS cards,
+        (SELECT COUNT(*) FROM children WHERE kg_id = :k AND (registered_at IS NOT NULL OR claimed_at IS NOT NULL OR card_type = 'named')) AS reg,
+        (SELECT COUNT(*) FROM photos WHERE kg_id = :k) AS photos,
+        (SELECT COUNT(*) FROM orders WHERE kg_id = :k AND status <> 'storniert') AS orders,
+        (SELECT COUNT(*) FROM deliveries d JOIN orders o ON o.id = d.order_id WHERE o.kg_id = :k AND d.sent_at IS NOT NULL) AS sent", ['k' => $id]);
+    $fs = function_exists('finals_status') ? finals_status($id) : ['ordered' => 0, 'missing' => []];
+    $closed = !empty($kg['closed_at']) || (!empty($kg['order_deadline']) && time() > strtotime($kg['order_deadline'] . ' 23:59:59'));
+    $steps = [
+        ['Gruppen & Pakete', 'groups', $n['groups'] > 0 && $n['packages'] > 0, $n['groups'] ? $n['groups'] . ' Gruppen' : 'noch keine'],
+        ['Anmeldung', 'reg', $n['reg'] > 0, $n['reg'] . ' angemeldet'],
+        ['QR-Karten', 'cards', $n['cards'] > 0, $n['cards'] . ' Karten'],
+        ['Fototag & Import', 'import', $n['photos'] > 0, $n['photos'] ? $n['photos'] . ' Fotos' : (shoot_dates($kg) ?: 'Datum offen')],
+        ['Galerie freigeben', 'overview', !empty($kg['published_at']), !empty($kg['published_at']) ? 'online' : 'offline'],
+        ['Bestellungen', 'orders', $closed, $n['orders'] . ' · bis ' . (date_de($kg['order_deadline']) ?: 'offen')],
+        ['Bearbeiten', 'orders', $closed && $fs['ordered'] > 0 && !$fs['missing'], $fs['ordered'] ? ($fs['ordered'] - count($fs['missing'])) . ' von ' . $fs['ordered'] . ' fertig' : '–'],
+        ['Dateien & Download', 'orders', !empty($kg['downloads_released_at']), $n['sent'] . ' Links verschickt'],
+    ];
+    $out = [];
+    $cur = null;
+    foreach ($steps as $i => [$label, $tab, $done, $info]) {
+        if (!$done && $cur === null) {
+            $cur = $i;
+        }
+        $out[] = ['label' => $label, 'tab' => $tab, 'state' => $done ? 'done' : ($cur === $i ? 'now' : 'todo'), 'info' => $info];
+    }
+    return $out;
+}
+
+// ---- Version und Update ------------------------------------------------------------------
+
+function app_version(): string
+{
+    foreach ([dirname(APP_DIR) . '/VERSION', dirname(APP_DIR, 2) . '/VERSION'] as $f) {
+        if (is_file($f)) {
+            return trim((string)file_get_contents($f));
+        }
+    }
+    return '0';
+}
+
+/** Neueste Version auf GitHub (zwischengespeichert, höchstens alle 6 Stunden abgefragt). */
+function latest_version(bool $refresh = false): ?string
+{
+    global $CONFIG;
+    $repo = (string)($CONFIG['update_repo'] ?? '');
+    if ($repo === '' || !preg_match('#^[\w.-]+/[\w.-]+$#', $repo)) {
+        return null;
+    }
+    $checked = (int)setting('update_checked', '0');
+    if ($refresh || time() - $checked > 6 * 3600) {
+        $ctx = stream_context_create(['http' => ['timeout' => 4, 'header' => "User-Agent: PicSelect\r\n"]]);
+        $v = @file_get_contents('https://raw.githubusercontent.com/' . $repo . '/main/VERSION?t=' . time(), false, $ctx);
+        set_setting('update_checked', (string)time());
+        if ($v !== false && preg_match('/^\d+(\.\d+){0,3}$/', trim($v))) {
+            set_setting('update_latest', trim($v));
+        }
+    }
+    $v = setting('update_latest', '');
+    return $v !== '' ? $v : null;
+}
+
+function update_available(): bool
+{
+    $l = setting('update_latest', '');
+    return $l !== '' && version_compare($l, app_version(), '>');
+}
+
+/** Stand eines über den Admin ausgelösten Updates: [Zustand, Zeitpunkt] oder null. */
+function update_status(): ?array
+{
+    if (is_file(DATA_DIR . '/update-request')) {
+        return ['wartet', (int)filemtime(DATA_DIR . '/update-request')];
+    }
+    $s = is_file(DATA_DIR . '/update-status') ? trim((string)file_get_contents(DATA_DIR . '/update-status')) : '';
+    return preg_match('/^(laeuft|fertig|fehler) (\d+)$/', $s, $m) ? [$m[1], (int)$m[2]] : null;
 }

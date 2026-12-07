@@ -166,7 +166,7 @@ ALTER TABLE children ADD COLUMN registered_at TEXT;
 ALTER TABLE children ADD COLUMN terms_accepted_at TEXT;
 INSERT OR IGNORE INTO settings (k, v) VALUES
  ('terms_text', 'Hier stehen deine AGB (unter Einstellungen anpassen): Preise, Zahlungsweise, Lieferung, Rückgabe.'),
- ('consent_text', 'Ich bin erziehungsberechtigt und willige ein, dass mein Kind im Kindergarten fotografiert wird und die Fotos in einer passwortgeschützten Online-Galerie zur Bestellung bereitgestellt werden.');
+ ('consent_text', 'Ich bin erziehungsberechtigt und willige ein, dass mein Kind im Kindergarten fotografiert wird und die Fotos in einer passwortgeschützten Online-Galerie nur für mich zur Auswahl und Bestellung bereitgestellt werden. Die Einwilligung kann ich jederzeit widerrufen.');
 PRAGMA user_version = 4;
 SQL);
     }
@@ -376,6 +376,43 @@ SQL);
         }
         $pdo->exec("UPDATE packages SET active = 0 WHERE name = 'Keine Bestellung'");
         $pdo->exec('PRAGMA user_version = 9');
+        $pdo->commit();
+    }
+    if ($v < 10) {
+        // 2.2: Paket aus der Anmeldung als Untergrenze, getrennte Zustimmungen, Admin-Protokoll, Fristen, Datenschutz-Seiten
+        $pdo->beginTransaction();
+        $pdo->exec(<<<'SQL'
+ALTER TABLE children ADD COLUMN reg_package_id INTEGER;
+ALTER TABLE children ADD COLUMN consent_gallery INTEGER;
+ALTER TABLE children ADD COLUMN consent_group INTEGER;
+ALTER TABLE children ADD COLUMN cart_json TEXT;
+UPDATE children SET reg_package_id = package_id WHERE package_id IS NOT NULL;
+UPDATE children SET consent_gallery = 1, consent_group = 1 WHERE registered_at IS NOT NULL OR claimed_at IS NOT NULL;
+ALTER TABLE kindergartens ADD COLUMN offline_at TEXT;
+ALTER TABLE kindergartens ADD COLUMN purged_at TEXT;
+CREATE TABLE IF NOT EXISTS admin_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  admin_id INTEGER,
+  admin_name TEXT,
+  ip TEXT,
+  action TEXT NOT NULL,
+  ref TEXT,
+  details TEXT
+);
+CREATE INDEX IF NOT EXISTS admin_log_ts ON admin_log(ts);
+CREATE TRIGGER IF NOT EXISTS children_reg_package AFTER INSERT ON children
+  WHEN NEW.reg_package_id IS NULL AND NEW.package_id IS NOT NULL
+  BEGIN UPDATE children SET reg_package_id = NEW.package_id WHERE id = NEW.id; END;
+INSERT OR IGNORE INTO settings (k, v) VALUES ('gallery_offline_days', '14');
+INSERT OR IGNORE INTO settings (k, v) VALUES ('delete_unordered_months', '6');
+INSERT OR IGNORE INTO settings (k, v) VALUES ('admin_log_days', '365');
+INSERT OR IGNORE INTO settings (k, v) VALUES ('privacy_page', '');
+UPDATE settings SET v = 'Ich bin erziehungsberechtigt und willige ein, dass mein Kind im Kindergarten fotografiert wird und die Fotos in einer passwortgeschützten Online-Galerie nur für mich zur Auswahl und Bestellung bereitgestellt werden. Die Einwilligung kann ich jederzeit widerrufen.'
+  WHERE k = 'consent_text' AND v LIKE 'Ich bin erziehungsberechtigt und willige ein, dass mein Kind im Kindergarten fotografiert wird und die Fotos in einer passwortgeschützten Online-Galerie zur Bestellung bereitgestellt werden.%';
+INSERT OR IGNORE INTO settings (k, v) VALUES ('imprint_page', '');
+SQL);
+        $pdo->exec('PRAGMA user_version = 10');
         $pdo->commit();
     }
 }

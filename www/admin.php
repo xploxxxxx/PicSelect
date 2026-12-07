@@ -30,7 +30,7 @@ if (!$hasAdmin) {
 }
 
 // ---- PDF: Chromium auf diesem Server holt die Druckansicht mit einem einmaligen Schlüssel ----
-const PDF_ROUTES = ['cards', 'print_shoot', 'print_compare', 'reg_poster', 'print_orders', 'print_parts'];
+const PDF_ROUTES = ['cards', 'print_shoot', 'print_compare', 'reg_poster', 'print_orders', 'print_parts', 'logo', 'child_info'];
 if (!is_admin() && isset($_GET['pdftoken']) && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
     $tf = DATA_DIR . '/pdf-tokens/' . preg_replace('/[^a-f0-9]/', '', (string)$_GET['pdftoken']);
     if (is_file($tf) && filemtime($tf) > time() - 120) {
@@ -60,8 +60,10 @@ if (!is_admin()) {
         if ($ad && password_verify((string)($_POST['password'] ?? ''), $ad['pass_hash'])) {
             session_regenerate_id(true);
             $_SESSION['admin_id'] = (int)$ad['id'];
+            admin_log('Anmeldung im Admin');
             redirect('admin.php');
         }
+        admin_log('Fehlgeschlagene Anmeldung', '', 'Benutzer: ' . mb_substr(trim($_POST['username'] ?? ''), 0, 40));
         flash('Login fehlgeschlagen.', 'err');
         redirect('admin.php');
     }
@@ -71,6 +73,32 @@ if (!is_admin()) {
 
 if ($post) {
     check_csrf();
+}
+
+// ---- Protokoll: jede Änderung und jeder Export im Admin (DSGVO) ----
+const LOG_NAMES = [
+    'kg_new' => 'Kunde angelegt', 'kg_save' => 'Kunde geändert', 'kg_delete' => 'Kunde gelöscht', 'group_add' => 'Gruppe angelegt', 'group_rename' => 'Gruppe umbenannt',
+    'group_delete' => 'Gruppe gelöscht', 'children_add' => 'Kinder angelegt', 'child_save' => 'Kind geändert', 'child_group' => 'Kind in andere Gruppe verschoben',
+    'child_package' => 'Paket eines Kindes geändert', 'child_merge' => 'Karte einem Kind zugeordnet', 'child_delete' => 'Kind gelöscht', 'child_purge' => 'Kind vollständig gelöscht',
+    'kg_reg_save' => 'Anmeldung geändert', 'expected_save' => 'Kinderzahl gespeichert', 'cards_create' => 'Karten erzeugt', 'card_cfg_save' => 'Kartentext geändert',
+    'package_new' => 'Paket angelegt', 'package_save' => 'Paket geändert', 'package_delete' => 'Paket gelöscht', 'package_setting' => 'Paket-Einstellung geändert',
+    'upload' => 'Fotos hochgeladen', 'photos_action' => 'Fotos bearbeitet', 'order_note' => 'Bestellnotiz geändert', 'product_save' => 'Produkt gespeichert',
+    'product_delete' => 'Produkt gelöscht', 'password' => 'Passwort geändert', 'import_job_save' => 'Import geprüft', 'import_job_delete' => 'Import gelöscht',
+    'import_rescan' => 'Import neu eingelesen', 'auto_save' => 'Automatik geändert', 'mail_tpl_save' => 'Mailvorlage geändert', 'mail_test' => 'Testmail', 'kg_run' => 'Schritt ausgelöst',
+    'system_update' => 'Update angestoßen', 'calc_save' => 'Preiskalkulation geändert',
+    'export_lab' => 'Stückliste exportiert', 'export_edit' => 'Bearbeitungsliste exportiert', 'pdf' => 'PDF erstellt', 'child_info' => 'Auskunft zu einem Kind erstellt',
+];
+$logSkip = ['order_status', 'order_mail', 'settings_save']; // protokollieren selbst genauer
+if (isset(LOG_NAMES[$a]) && !in_array($a, $logSkip, true) && ($post || in_array($a, ['export_lab', 'export_edit', 'pdf', 'child_info'], true))) {
+    $det = [];
+    foreach (array_merge($_GET, $post ? $_POST : []) as $k => $v) {
+        if (in_array($k, ['a', 'csrf', 'password', 'password2', 'old', 'new', 'new2', 'pdftoken'], true) || is_array($v)) {
+            continue;
+        }
+        $det[] = $k . '=' . mb_substr((string)$v, 0, 60);
+    }
+    $logId = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
+    admin_log(LOG_NAMES[$a], $logId ? $a . ':' . $logId : $a, implode(', ', $det));
 }
 
 function kg_or_404(int $id): array
@@ -89,14 +117,6 @@ function json_out($data, int $status = 200): void
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
     exit;
-}
-
-function delete_photo_files(array $p): void
-{
-    @unlink(photo_path($p));
-    foreach (glob(MEDIA_DIR . '/cache/' . $p['id'] . '_*.jpg') ?: [] as $f) {
-        @unlink($f);
-    }
 }
 
 function find_or_create_group(int $kgId, string $name, ?int $fromGroup = null): ?int
@@ -330,8 +350,8 @@ case 'child_group': // Kind in eine andere Gruppe verschieben (z. B. falsch ange
                     $msg .= ' Die Bestellung bleibt unverändert.';
                 }
             }
-            q('UPDATE children SET group_id = ?, package_id = ?, package_chosen_at = CASE WHEN ? IS NULL THEN NULL ELSE package_chosen_at END WHERE id = ?',
-                [$gid ?: null, $newPk ? (int)$newPk : null, $newPk, $id]);
+            q('UPDATE children SET group_id = ?, package_id = ?, reg_package_id = ?, package_chosen_at = CASE WHEN ? IS NULL THEN NULL ELSE package_chosen_at END WHERE id = ?',
+                [$gid ?: null, $newPk ? (int)$newPk : null, $newPk ? (int)$newPk : null, $newPk, $id]);
             flash(child_name($c) . ': ' . $msg);
         }
     }
@@ -346,7 +366,7 @@ case 'child_package':
             $pk = 0;
         }
         $none = ($_POST['package_id'] ?? '') === 'none';
-        q('UPDATE children SET package_id = ?, package_chosen_at = ?, no_order = ? WHERE id = ?', [$pk ?: null, $pk ? gmdate('Y-m-d H:i:s') : null, $none ? 1 : 0, $id]);
+        q('UPDATE children SET package_id = ?, reg_package_id = ?, package_chosen_at = ?, no_order = ? WHERE id = ?', [$pk ?: null, $pk ?: null, $pk ? gmdate('Y-m-d H:i:s') : null, $none ? 1 : 0, $id]);
         flash($none ? 'Keine Bestellung eingetragen: Das Kind ist nur beim Gruppenfoto dabei.' : ($pk ? 'Paketwahl geändert.' : 'Paketwahl zurückgesetzt – die Eltern können neu wählen.'));
     }
     redirect('admin.php?a=child&id=' . $id);
@@ -362,7 +382,7 @@ case 'child_merge': // Fotos einer (anonymen) Karte einem angemeldeten Kind zuor
     q('UPDATE photos SET child_id = ? WHERE child_id = ?', [$t['id'], $id]);
     q('INSERT OR IGNORE INTO favorites (child_id, photo_id) SELECT ?, photo_id FROM favorites WHERE child_id = ?', [$t['id'], $id]);
     if (!$t['package_id'] && $c['package_id']) {
-        q('UPDATE children SET package_id = ?, package_chosen_at = CURRENT_TIMESTAMP WHERE id = ?', [$c['package_id'], $t['id']]);
+        q('UPDATE children SET package_id = ?, reg_package_id = ?, package_chosen_at = CURRENT_TIMESTAMP WHERE id = ?', [$c['package_id'], $c['reg_package_id'] ?? $c['package_id'], $t['id']]);
     }
     if (!$t['group_id'] && $c['group_id']) {
         q('UPDATE children SET group_id = ? WHERE id = ?', [$c['group_id'], $t['id']]);
@@ -373,6 +393,38 @@ case 'child_merge': // Fotos einer (anonymen) Karte einem angemeldeten Kind zuor
     db()->commit();
     flash('Fotos zugeordnet zu ' . child_name($t) . '. Die Karte ' . fmt_code($c['code']) . ' ist entfernt.');
     redirect('admin.php?a=child&id=' . $t['id']);
+
+case 'child_info': // Auskunft nach Art. 15 DSGVO
+    $c = row('SELECT * FROM children WHERE id = ?', [$id]);
+    if (!$c) {
+        redirect('admin.php');
+    }
+    view_child_info($c);
+    exit;
+
+case 'child_purge': // vollständig löschen (Art. 17 DSGVO); Bestellungen bleiben wegen der Aufbewahrungspflicht, ohne Verbindung zum Kind
+    $c = row('SELECT * FROM children WHERE id = ?', [$id]);
+    if (!$c || ($_POST['confirm'] ?? '') !== 'LÖSCHEN') {
+        flash('Zum Löschen bitte LÖSCHEN eintippen.', 'err');
+        redirect('admin.php?a=child&id=' . $id);
+    }
+    db()->beginTransaction();
+    foreach (rows('SELECT * FROM photos WHERE child_id = ?', [$id]) as $p) {
+        delete_photo_files($p);
+    }
+    q('DELETE FROM photos WHERE child_id = ?', [$id]);
+    q('DELETE FROM favorites WHERE child_id = ?', [$id]);
+    q('DELETE FROM reminders WHERE child_id = ?', [$id]);
+    q("DELETE FROM mail_log WHERE ref = ?", ['child:' . $id]);
+    q('UPDATE orders SET child_id = NULL WHERE child_id = ?', [$id]);
+    q('DELETE FROM children WHERE id = ?', [$id]);
+    db()->commit();
+    flash('Alle Daten des Kindes sind gelöscht. Bestellungen bleiben wegen der Aufbewahrungspflicht (7 Jahre) ohne Verbindung zum Kind erhalten.');
+    redirect('admin.php?a=kg&tab=children&id=' . $c['kg_id']);
+
+case 'log':
+    view_admin_log();
+    break;
 
 case 'child_delete':
     $c = row('SELECT * FROM children WHERE id = ?', [$id]);
@@ -585,9 +637,23 @@ case 'order_status':
     $st = $_POST['status'] ?? '';
     if (isset(ORDER_STATUS[$st]) && $ids) {
         $ph = implode(',', array_fill(0, count($ids), '?'));
-        q("UPDATE orders SET status = ?, paid_at = CASE WHEN ? = 'bezahlt' AND paid_at IS NULL THEN CURRENT_TIMESTAMP ELSE paid_at END WHERE id IN ($ph)",
+        q("UPDATE orders SET status = ?, paid_at = CASE WHEN ? IN ('bezahlt', 'in_produktion', 'ausgeliefert') AND paid_at IS NULL THEN CURRENT_TIMESTAMP ELSE paid_at END WHERE id IN ($ph)",
             array_merge([$st, $st], $ids));
-        flash(count($ids) . ' Bestellung(en): ' . ORDER_STATUS[$st]);
+        admin_log('Bestellstatus: ' . ORDER_STATUS[$st], 'order:' . implode(',', $ids));
+        $msg = count($ids) . ' Bestellung(en): ' . ORDER_STATUS[$st];
+        if (in_array($st, ['bezahlt', 'in_produktion', 'ausgeliefert'], true) && setting('auto_deliver', '1') === '1') {
+            // bezahlt: Download-Links für fertige Dateien gleich verschicken
+            $kgs = array_unique(array_map(fn($oid) => (int)val('SELECT kg_id FROM orders WHERE id = ?', [$oid]), $ids));
+            $sent = 0;
+            foreach ($kgs as $kgId) {
+                $r = deliveries_run(row('SELECT * FROM kindergartens WHERE id = ?', [$kgId]));
+                $sent += $r['sent'];
+            }
+            if ($sent) {
+                $msg .= ' · ' . $sent . ' Download-Link(s) verschickt';
+            }
+        }
+        flash($msg);
     }
     redirect($_POST['back'] ?? 'admin.php');
 
@@ -628,21 +694,30 @@ case 'ordered_photos':
     view_ordered_photos(kg_or_404($id));
     break;
 
-case 'order_pdf': // Bestellübersicht wie für die Eltern (deutsch)
+case 'order_mail': // Bestätigung ansehen (wie die Mail an die Eltern, deutsch) bzw. erneut senden
     $o = row('SELECT * FROM orders WHERE id = ?', [$id]);
     if (!$o) {
         redirect('admin.php');
     }
-    lang_set('de');
-    $pdf = order_receipt_pdf([$id]);
-    if ($pdf === null) {
-        header('Content-Type: text/html; charset=utf-8');
-        echo order_receipt_html([$id]);
-        exit;
+    if ($post) {
+        $prev = lang_set($o['lang'] ?: 'de');
+        [$subj, $html, $txt, $imgs] = order_mail_parts([$id]);
+        lang_set($prev);
+        $ok = $o['email'] && send_mail_html($o['email'], $subj, $txt, $html, $imgs, 'order', 'order:' . $id);
+        admin_log('Bestätigung erneut gesendet', 'order:' . $id, $o['email']);
+        flash($ok ? 'Bestätigung an ' . $o['email'] . ' gesendet.' : 'Senden nicht möglich (keine E-Mail-Adresse oder Mailversand aus).', $ok ? 'ok' : 'err');
+        redirect('admin.php?a=order&id=' . $id);
     }
-    header('Content-Type: application/pdf');
-    header('Content-Disposition: inline; filename="' . order_receipt_filename([$id]) . '"');
-    echo $pdf;
+    lang_set('de');
+    [$subj, $html] = order_mail_parts([$id]);
+    echo preg_replace('/cid:ph(\d+)/', 'img.php?id=$1&s=a', str_replace('cid:logo', 'admin.php?a=logo', $html));
+    exit;
+
+case 'logo':
+    if (is_file(DATA_DIR . '/logo.png')) {
+        header('Content-Type: image/png');
+        readfile(DATA_DIR . '/logo.png');
+    }
     exit;
 
 case 'print_parts':
@@ -677,7 +752,7 @@ case 'pdf': // Druckansicht als PDF (headless Chromium im Container)
         flash('PDF konnte nicht erstellt werden – bitte die Druckansicht verwenden.', 'err');
         redirect($printUrl);
     }
-    $names = ['cards' => 'QR-Karten', 'print_shoot' => 'Shooting-Liste', 'print_compare' => 'Abgleichsliste', 'reg_poster' => 'Elternzettel', 'print_orders' => 'Bestellungen', 'print_parts' => 'Fotoliste'];
+    $names = ['cards' => 'QR-Karten', 'print_shoot' => 'Shooting-Liste', 'print_compare' => 'Abgleichsliste', 'reg_poster' => 'Elternzettel', 'print_orders' => 'Bestellungen', 'print_parts' => 'Fotoliste', 'child_info' => 'Auskunft'];
     $kgName = $id ? (string)val('SELECT name FROM kindergartens WHERE id = ?', [$id]) : '';
     $fn = $names[$of] . ($kgName !== '' ? ' ' . preg_replace('/[^\p{L}\p{N} _-]+/u', '', $kgName) : '') . '.pdf';
     header('Content-Type: application/pdf');
@@ -787,11 +862,24 @@ case 'settings':
 case 'settings_save':
     $oldWm = setting('watermark_text');
     foreach (['studio_name', 'base_url', 'gallery_intro', 'contact', 'privacy_text', 'terms_text', 'consent_text', 'watermark_text',
-        'studio_address', 'studio_phone', 'studio_email', 'studio_web', 'studio_taxid'] as $k) {
+        'studio_address', 'studio_phone', 'studio_email', 'studio_web', 'studio_taxid', 'privacy_page', 'imprint_page'] as $k) {
         set_setting($k, trim((string)($_POST[$k] ?? '')));
     }
     set_setting('base_url', rtrim(trim((string)($_POST['base_url'] ?? '')), '/'));
+    set_setting('gallery_offline_days', (string)max(0, min(365, (int)($_POST['gallery_offline_days'] ?? 14))));
+    set_setting('delete_unordered_months', (string)max(0, min(60, (int)($_POST['delete_unordered_months'] ?? 6))));
     $wmChanged = $oldWm !== trim((string)($_POST['watermark_text'] ?? ''));
+    if (!empty($_FILES['logo']['tmp_name']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {
+        $li = @getimagesize($_FILES['logo']['tmp_name']);
+        if ($li && $li[2] === IMAGETYPE_PNG) {
+            move_uploaded_file($_FILES['logo']['tmp_name'], DATA_DIR . '/logo.png');
+        } else {
+            flash('Das Logo muss eine PNG-Datei sein.', 'err');
+        }
+    } elseif (isset($_POST['remove_logo'])) {
+        @unlink(DATA_DIR . '/logo.png');
+    }
+    admin_log('Einstellungen gespeichert');
     if (!empty($_FILES['watermark']['tmp_name']) && $_FILES['watermark']['error'] === UPLOAD_ERR_OK) {
         $info = @getimagesize($_FILES['watermark']['tmp_name']);
         if ($info && $info[2] === IMAGETYPE_PNG) {
@@ -968,7 +1056,10 @@ case 'kg_run': // Schritte nach dem Bestellschluss von Hand auslösen
     } elseif ($step === 'deliver') {
         finals_scan($id);
         $r = deliveries_run(kg_or_404($id));
-        flash('Download-Links: ' . $r['created'] . ' neu, ' . $r['sent'] . ' per Mail verschickt' . ($r['waiting'] ? ', ' . $r['waiting'] . ' Bestellungen warten noch auf bearbeitete Dateien' : '') . '.');
+        flash('Download-Links: ' . $r['created'] . ' neu, ' . $r['sent'] . ' per Mail verschickt' . ($r['waiting'] ? ', ' . $r['waiting'] . ' Bestellungen warten noch auf bearbeitete Dateien' : '') . ($r['unpaid'] ? ', ' . $r['unpaid'] . ' warten noch auf die Zahlung' : '') . '.');
+    } elseif ($step === 'purge') {
+        $r = purge_unordered($id);
+        flash(($r[$id] ?? 0) . ' nicht bestellte Fotos gelöscht.');
     } elseif ($step === 'reopen') {
         q('UPDATE kindergartens SET closed_at = NULL WHERE id = ?', [$id]);
         flash('Abschluss zurückgesetzt.');

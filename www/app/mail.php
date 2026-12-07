@@ -77,8 +77,8 @@ function smtp_from_env(): bool
 /**
  * Mail über SMTP senden. Gibt [true, ''] oder [false, Fehlermeldung] zurück.
  */
-/** $attach: Liste von [Dateiname, Inhalt, MIME-Typ]. */
-function smtp_send(string $to, string $subject, string $body, ?string $replyTo = null, array $attach = []): array
+/** $attach: Liste von [Dateiname, Inhalt, MIME-Typ]; $html: HTML-Fassung, $inline: [cid => [Name, Inhalt, MIME?]] für Bilder im HTML. */
+function smtp_send(string $to, string $subject, string $body, ?string $replyTo = null, array $attach = [], ?string $html = null, array $inline = []): array
 {
     $c = smtp_config();
     if (empty($c['host'])) {
@@ -148,20 +148,52 @@ function smtp_send(string $to, string $subject, string $body, ?string $replyTo =
         if ($replyTo && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
             $headers[] = 'Reply-To: <' . $replyTo . '>';
         }
-        $text = quoted_printable_encode(str_replace("\n", "\r\n", str_replace(["\r\n", "\r"], "\n", $body)));
+        $qp = fn(string $t) => quoted_printable_encode(str_replace("\n", "\r\n", str_replace(["\r\n", "\r"], "\n", $t)));
+        $bnd = fn() => 'ps-' . bin2hex(random_bytes(12));
+        $part = function (string $type, string $data) use ($qp): string {
+            return "Content-Type: $type; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . $qp($data) . "\r\n";
+        };
+        $bin = function (string $mime, string $name, string $data, string $disp, ?string $cid = null): string {
+            $ascii = preg_replace('/[^A-Za-z0-9._ -]/', '_', str_replace(['"', "\r", "\n"], '', $name));
+            return "Content-Type: $mime; name=\"$ascii\"\r\nContent-Transfer-Encoding: base64\r\n" . ($cid ? "Content-ID: <$cid>\r\n" : '') .
+                "Content-Disposition: $disp; filename=\"$ascii\"\r\n\r\n" . chunk_split(base64_encode($data), 76, "\r\n");
+        };
+        // Inhalt: Text, oder Text + HTML (mit eingebetteten Bildern)
+        if ($html === null) {
+            $contentType = 'text/plain; charset=UTF-8';
+            $content = null;
+        } else {
+            $alt = $bnd();
+            $content = "--$alt\r\n" . $part('text/plain', $body);
+            if ($inline) {
+                $rel = $bnd();
+                $relBody = "--$rel\r\n" . $part('text/html', $html);
+                foreach ($inline as $cid => $img) {
+                    $relBody .= "--$rel\r\n" . $bin($img[2] ?? 'image/jpeg', (string)$img[0], (string)$img[1], 'inline', (string)$cid);
+                }
+                $relBody .= "--$rel--\r\n";
+                $content .= "--$alt\r\nContent-Type: multipart/related; boundary=\"$rel\"\r\n\r\n" . $relBody;
+            } else {
+                $content .= "--$alt\r\n" . $part('text/html', $html);
+            }
+            $content .= "--$alt--";
+            $contentType = 'multipart/alternative; boundary="' . $alt . '"';
+        }
         if (!$attach) {
-            $headers[] = 'Content-Type: text/plain; charset=UTF-8';
-            $headers[] = 'Content-Transfer-Encoding: quoted-printable';
-            $msgBody = $text;
+            if ($content === null) {
+                $headers[] = 'Content-Type: text/plain; charset=UTF-8';
+                $headers[] = 'Content-Transfer-Encoding: quoted-printable';
+                $msgBody = $qp($body);
+            } else {
+                $headers[] = 'Content-Type: ' . $contentType;
+                $msgBody = $content;
+            }
         } else { // mit Anhang: multipart/mixed
-            $b = 'ps-' . bin2hex(random_bytes(12));
+            $b = $bnd();
             $headers[] = 'Content-Type: multipart/mixed; boundary="' . $b . '"';
-            $msgBody = "--$b\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . $text . "\r\n";
+            $msgBody = "--$b\r\n" . ($content === null ? $part('text/plain', $body) : "Content-Type: $contentType\r\n\r\n" . $content . "\r\n");
             foreach ($attach as [$name, $data, $mime]) {
-                $fn = str_replace(['"', "\r", "\n"], '', (string)$name);
-                $ascii = preg_replace('/[^A-Za-z0-9._ -]/', '_', $fn);
-                $msgBody .= "--$b\r\nContent-Type: $mime; name=\"$ascii\"\r\nContent-Transfer-Encoding: base64\r\n" .
-                    "Content-Disposition: attachment; filename=\"$ascii\"; filename*=UTF-8''" . rawurlencode($fn) . "\r\n\r\n" . chunk_split(base64_encode((string)$data), 76, "\r\n");
+                $msgBody .= "--$b\r\n" . $bin($mime, (string)$name, (string)$data, 'attachment');
             }
             $msgBody .= "--$b--";
         }
@@ -188,6 +220,17 @@ function send_mail(string $to, string $subject, string $body, string $kind = 'in
         return false;
     }
     [$ok, $err] = smtp_send($to, $subject, $body, setting('admin_email') ?: null, $attach);
+    q('INSERT INTO mail_log (to_addr, subject, kind, ref, ok, error) VALUES (?, ?, ?, ?, ?, ?)', [$to, $subject, $kind, $ref, $ok ? 1 : 0, $err ?: null]);
+    return $ok;
+}
+
+/** HTML-Mail (mit Textfassung und eingebetteten Bildern) senden und protokollieren. */
+function send_mail_html(string $to, string $subject, string $text, string $html, array $inline = [], string $kind = 'info', string $ref = ''): bool
+{
+    if (setting('mail_enabled') !== '1' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        return false;
+    }
+    [$ok, $err] = smtp_send($to, $subject, $text, setting('admin_email') ?: null, [], $html, $inline);
     q('INSERT INTO mail_log (to_addr, subject, kind, ref, ok, error) VALUES (?, ?, ?, ?, ?, ?)', [$to, $subject, $kind, $ref, $ok ? 1 : 0, $err ?: null]);
     return $ok;
 }

@@ -175,6 +175,10 @@ function gallery_open(array $kg): bool
     if (!(int)$kg['active'] || (array_key_exists('published_at', $kg) && empty($kg['published_at']))) {
         return false; // erst online, wenn im Admin freigegeben
     }
+    $off = (int)setting('gallery_offline_days', '14');
+    if ($off > 0 && !empty($kg['order_deadline']) && time() > strtotime($kg['order_deadline'] . ' 23:59:59') + $off * 86400) {
+        return false; // DSGVO: Galerie geht automatisch offline (Download-Bereich bleibt erreichbar)
+    }
     if (!empty($kg['gallery_until'])) {
         return time() <= strtotime($kg['gallery_until'] . ' 23:59:59');
     }
@@ -414,6 +418,20 @@ function lab_rows(int $kgId, array $statuses): array
             $out[$key]['kinds'][$r['kind'] === 'extra' ? 'Einzeln' : 'Paket'] = true;
         }
     }
+    // Gruppenbild-Kinder aus der Anmeldung (ohne Online-Bestellung) zählen bei den Gruppenfoto-Stückzahlen mit
+    if (in_array('offen', $statuses, true)) {
+        foreach (registration_group_kids($kgId) as $c) {
+            $ph = $c['group_id'] ? main_group_photo((int)$c['group_id']) : null;
+            $code = (string)($c['group_code'] ?: '13x18');
+            $key = 'anm|' . mb_strtolower($code) . '|' . ($ph['id'] ?? 'g' . $c['group_id']);
+            if (!isset($out[$key])) {
+                $out[$key] = ['order_id' => 0, 'order_no' => 'Anmeldung', 'status' => 'offen', 'photo_id' => $ph['id'] ?? null, 'first_name' => 'Gruppenbild-Kinder', 'last_name' => '(Anmeldung)',
+                    'child_code' => '', 'group_name' => $c['gname'], 'product_name' => $c['pkg_name'], 'lab_code' => $code, 'qty' => 0, 'photo_orig_name' => $ph['orig_name'] ?? ('Gruppenfoto ' . $c['gname']),
+                    'kind' => 'pkg_photo', 'code' => $code, 'n' => 0, 'names' => [$c['pkg_name'] => true], 'kinds' => ['Gruppenbild (Anmeldung)' => true]];
+            }
+            $out[$key]['n'] += max(1, (int)$c['group_qty']);
+        }
+    }
     return array_values($out);
 }
 
@@ -522,6 +540,20 @@ function ordered_photos(int $kgId): array
         }
         $out[$key]['use'][$r['product_name']] = ($out[$key]['use'][$r['product_name']] ?? 0) + (int)$r['qty'];
         $out[$key]['orders'][$r['order_no']] = true;
+    }
+    // Gruppenbild-Kinder aus der Anmeldung: ihr Gruppenfoto muss ebenfalls bearbeitet werden
+    foreach (registration_group_kids($kgId) as $c) {
+        $ph = $c['group_id'] ? main_group_photo((int)$c['group_id']) : null;
+        if (!$ph) {
+            continue;
+        }
+        $key = 'id' . $ph['id'];
+        if (!isset($out[$key])) {
+            $out[$key] = ['photo_id' => $ph['id'], 'file' => $ph['orig_name'], 'is_group' => true, 'group' => (string)$c['gname'], 'child' => 'Gruppenfoto', 'code' => '', 'use' => [], 'orders' => []];
+        }
+        $nm = 'Gruppenbild (Anmeldung): ' . ($c['group_product'] ?: 'Gruppenfoto');
+        $out[$key]['use'][$nm] = ($out[$key]['use'][$nm] ?? 0) + max(1, (int)$c['group_qty']);
+        $out[$key]['orders']['Anmeldung'] = true;
     }
     foreach ($out as &$o) {
         $o['uses'] = [];
@@ -774,4 +806,102 @@ function update_status(): ?array
     }
     $s = is_file(DATA_DIR . '/update-status') ? trim((string)file_get_contents(DATA_DIR . '/update-status')) : '';
     return preg_match('/^(laeuft|fertig|fehler) (\d+)$/', $s, $m) ? [$m[1], (int)$m[2]] : null;
+}
+
+/** Admin-Aktion protokollieren (DSGVO: wer hat wann was geändert, gelöscht oder exportiert). */
+function admin_log(string $action, string $ref = '', string $details = ''): void
+{
+    try {
+        $aid = (int)($_SESSION['admin_id'] ?? 0);
+        $name = $aid ? (string)val('SELECT username FROM admins WHERE id = ?', [$aid]) : '';
+        q('INSERT INTO admin_log (admin_id, admin_name, ip, action, ref, details) VALUES (?, ?, ?, ?, ?, ?)',
+            [$aid ?: null, $name, client_ip(), $action, $ref, mb_substr($details, 0, 1000)]);
+    } catch (Throwable $e) {
+        // Protokoll darf die eigentliche Aktion nie verhindern
+    }
+}
+
+/**
+ * Kinder mit dem Gruppenbild-Paket aus der Anmeldung, die nicht online bestellt haben.
+ * Sie werden bei der Übergabe bezahlt und zählen bei den Gruppenfoto-Stückzahlen mit.
+ */
+function registration_group_kids(int $kgId): array
+{
+    return rows("SELECT c.*, g.name AS gname, pk.name AS pkg_name, pk.price_cents, pk.group_product_id, pk.group_qty, pr.lab_code AS group_code, pr.name AS group_product
+        FROM children c JOIN packages pk ON pk.id = c.package_id LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN products pr ON pr.id = pk.group_product_id
+        WHERE c.kg_id = ? AND pk.n_photos = 0 AND pk.with_group = 1
+          AND NOT EXISTS (SELECT 1 FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.child_id = c.id AND o.status <> 'storniert' AND i.kind = 'package')
+        ORDER BY g.name, c.last_name COLLATE NOCASE, c.first_name COLLATE NOCASE", [$kgId]);
+}
+
+/** Erstes (Haupt-)Gruppenfoto einer Gruppe. */
+function main_group_photo(int $groupId): ?array
+{
+    return row('SELECT * FROM photos WHERE group_id = ? AND hidden = 0 ORDER BY sort, id LIMIT 1', [$groupId]);
+}
+
+/** Vorlage der Datenschutzerklärung (wenn im Admin noch kein eigener Text eingetragen ist). */
+function default_privacy_text(): string
+{
+    $studio = setting('studio_name', 'Fotostudio');
+    $contact = implode("\n", array_filter([$studio, trim(setting('studio_address')), setting('studio_phone'), setting('studio_email'), setting('studio_web')]));
+    $off = (int)setting('gallery_offline_days', '14');
+    $del = (int)setting('delete_unordered_months', '6');
+    return <<<TXT
+Datenschutzerklärung
+
+1. Verantwortlich
+{$contact}
+
+2. Welche Daten wir verarbeiten
+- Name des Kindes, Gruppe und Kindergarten bzw. Schule
+- Name, E-Mail-Adresse und Telefonnummer der Eltern (Telefon freiwillig)
+- die Fotos Ihres Kindes und das Gruppenfoto
+- Ihre Auswahl und Bestellungen
+- technisch notwendige Daten beim Besuch der Galerie (Sitzung, gewählte Sprache, IP-Adresse zum Schutz vor Missbrauch)
+
+3. Wofür und auf welcher Grundlage
+- Fotografieren und Bereitstellen der Fotos in der Online-Galerie: Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), getrennt für Einzelfotos und Gruppenfoto.
+- Abwicklung Ihrer Bestellung, Lieferung und Download-Links: Vertrag (Art. 6 Abs. 1 lit. b DSGVO).
+- Aufbewahrung von Bestell- und Rechnungsdaten: gesetzliche Pflicht (Art. 6 Abs. 1 lit. c DSGVO, § 132 BAO).
+Die Fotos werden nicht für Werbung verwendet und nicht an Dritte weitergegeben.
+
+4. Empfänger
+- Fotolabor (nur die bestellten Fotos, für die Abzüge)
+- E-Mail-Dienstleister (für Bestätigungen und Download-Links)
+Mit diesen Dienstleistern bestehen Verträge über die Auftragsverarbeitung (Art. 28 DSGVO). Die Online-Galerie läuft auf einem eigenen Server in Österreich.
+
+5. Wie lange wir die Daten speichern
+- Die Online-Galerie geht {$off} Tage nach Bestellschluss offline.
+- Nicht bestellte Fotos werden {$del} Monate nach Bestellschluss gelöscht.
+- Bestellte Dateien stehen über den Download-Link zur Verfügung, solange der Link gültig ist.
+- Bestell- und Rechnungsdaten werden 7 Jahre aufbewahrt (gesetzliche Pflicht).
+
+6. Cookies
+Die Galerie verwendet nur technisch notwendige Cookies (Sitzung und Sprache). Es gibt keine Statistik-, Werbe- oder Fremddienste.
+
+7. Ihre Rechte
+Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch. Eine Einwilligung können Sie jederzeit für die Zukunft widerrufen. Bitte wenden Sie sich dazu an die oben genannten Kontaktdaten.
+Sie können sich außerdem bei der Österreichischen Datenschutzbehörde beschweren (www.dsb.gv.at).
+TXT;
+}
+
+function default_imprint_text(): string
+{
+    $lines = array_filter([setting('studio_name', 'Fotostudio'), trim(setting('studio_address')), setting('studio_phone') ? 'Telefon: ' . setting('studio_phone') : '',
+        setting('studio_email') ? 'E-Mail: ' . setting('studio_email') : '', setting('studio_web'), setting('studio_taxid') ? 'UID: ' . setting('studio_taxid') : '']);
+    return "Impressum\n\nInformationen nach § 5 E-Commerce-Gesetz und Offenlegung nach § 25 Mediengesetz\n\n" . implode("\n", $lines) .
+        "\n\nUnternehmensgegenstand: Fotografie\nMitglied der Wirtschaftskammer Österreich, Landesinnung Berufsfotografie\nGewerbeordnung: www.ris.bka.gv.at\n";
+}
+
+/** Foto-Dateien löschen (Original bzw. Vorschau, fertige Datei, Zwischenspeicher). */
+function delete_photo_files(array $p): void
+{
+    @unlink(photo_path($p));
+    if (!empty($p['final_file'])) {
+        @unlink(MEDIA_DIR . '/finals/' . $p['final_file']);
+    }
+    foreach (glob(MEDIA_DIR . '/cache/' . $p['id'] . '_*.jpg') ?: [] as $f) {
+        @unlink($f);
+    }
 }

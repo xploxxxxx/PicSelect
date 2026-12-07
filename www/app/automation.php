@@ -636,11 +636,15 @@ function deliveries_run(?array $kg = null, bool $send = true): array
 {
     $orders = $kg ? rows("SELECT * FROM orders WHERE kg_id = ? AND status <> 'storniert'", [$kg['id']])
         : rows("SELECT o.* FROM orders o JOIN kindergartens k ON k.id = o.kg_id WHERE o.status <> 'storniert' AND k.closed_at IS NOT NULL");
-    $created = $sent = $waiting = 0;
+    $created = $sent = $waiting = $unpaid = 0;
     $days = max(1, (int)setting('delivery_days', '60'));
     foreach ($orders as $o) {
         $ids = order_digital_photos((int)$o['id']);
         if (!$ids) {
+            continue;
+        }
+        if (!in_array($o['status'], ['bezahlt', 'in_produktion', 'ausgeliefert'], true)) {
+            $unpaid++; // Dateien erst nach der Zahlung
             continue;
         }
         $ph = implode(',', array_fill(0, count($ids), '?'));
@@ -673,7 +677,44 @@ function deliveries_run(?array $kg = null, bool $send = true): array
     if ($created || $sent) {
         worker_log("Download-Links: $created neu, $sent per Mail verschickt" . ($waiting ? ", $waiting Bestellungen warten noch auf Dateien" : ''));
     }
-    return ['created' => $created, 'sent' => $sent, 'waiting' => $waiting];
+    return ['created' => $created, 'sent' => $sent, 'waiting' => $waiting, 'unpaid' => $unpaid];
+}
+
+/**
+ * DSGVO: nicht bestellte Fotos nach der eingestellten Frist (Monate nach Bestellschluss) löschen.
+ * Bestellte Fotos (auch Gruppenfotos aus Paketen und aus der Anmeldung) bleiben erhalten.
+ */
+function purge_unordered(?int $onlyKg = null, bool $dry = false): array
+{
+    $months = (int)setting('delete_unordered_months', '6');
+    $res = [];
+    if ($months <= 0 && $onlyKg === null) {
+        return $res;
+    }
+    $kgs = $onlyKg ? rows('SELECT * FROM kindergartens WHERE id = ?', [$onlyKg])
+        : rows("SELECT * FROM kindergartens WHERE purged_at IS NULL AND order_deadline IS NOT NULL AND order_deadline <> '' AND date(order_deadline, ?) < date('now')", ['+' . $months . ' months']);
+    foreach ($kgs as $kg) {
+        $keep = array_map('intval', array_column(rows("SELECT DISTINCT i.photo_id FROM order_items i JOIN orders o ON o.id = i.order_id
+            WHERE o.kg_id = ? AND o.status <> 'storniert' AND i.photo_id IS NOT NULL", [$kg['id']]), 'photo_id'));
+        foreach (registration_group_kids((int)$kg['id']) as $c) {
+            if ($c['group_id'] && ($ph = main_group_photo((int)$c['group_id']))) {
+                $keep[] = (int)$ph['id'];
+            }
+        }
+        $del = array_values(array_filter(rows('SELECT * FROM photos WHERE kg_id = ?', [$kg['id']]), fn($p) => !in_array((int)$p['id'], $keep, true)));
+        $res[(int)$kg['id']] = count($del);
+        if ($dry) {
+            continue;
+        }
+        foreach ($del as $p) {
+            delete_photo_files($p);
+            q('DELETE FROM photos WHERE id = ?', [$p['id']]);
+        }
+        q('UPDATE kindergartens SET purged_at = CURRENT_TIMESTAMP WHERE id = ?', [$kg['id']]);
+        worker_log('DSGVO: ' . count($del) . ' nicht bestellte Fotos von „' . $kg['name'] . '“ gelöscht');
+        admin_log('Nicht bestellte Fotos gelöscht (Frist)', 'kg:' . $kg['id'], count($del) . ' Fotos');
+    }
+    return $res;
 }
 
 // ---- Hintergrunddienst -----------------------------------------------------------------
@@ -719,7 +760,11 @@ function worker_tick(bool $force = false): void
             deliveries_run();
         }
     }
+    if ($due('purge', 21600)) {
+        purge_unordered();
+    }
     if ($due('cleanup', 86400)) {
+        q("DELETE FROM admin_log WHERE ts < datetime('now', ?)", ['-' . max(30, (int)setting('admin_log_days', '365')) . ' days']);
         q("DELETE FROM worker_log WHERE ts < datetime('now', '-30 days')");
         q("DELETE FROM mail_log WHERE created_at < datetime('now', '-365 days')");
         foreach (glob(DATA_DIR . '/tmp/*') ?: [] as $f) {

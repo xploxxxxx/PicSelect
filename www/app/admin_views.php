@@ -8,7 +8,7 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=8">
+<link rel="stylesheet" href="assets/style.css?v=9">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="admin.php"><?= h($studio) ?> · Admin</a>
@@ -734,9 +734,11 @@ function view_kg(array $kg, string $tab): void
         $nDeliv = 0;
         $nDelivSent = 0;
         $nDigital = 0;
-        foreach (rows("SELECT o.id, d.sent_at, d.id AS did FROM orders o LEFT JOIN deliveries d ON d.order_id = o.id WHERE o.kg_id = ? AND o.status <> 'storniert'", [$id]) as $od) {
+        $nUnpaid = 0;
+        foreach (rows("SELECT o.id, o.status, d.sent_at, d.id AS did FROM orders o LEFT JOIN deliveries d ON d.order_id = o.id WHERE o.kg_id = ? AND o.status <> 'storniert'", [$id]) as $od) {
             if (order_digital_photos((int)$od['id'])) {
                 $nDigital++;
+                $nUnpaid += $od['status'] === 'offen' ? 1 : 0;
                 $nDeliv += $od['did'] ? 1 : 0;
                 $nDelivSent += $od['sent_at'] ? 1 : 0;
             }
@@ -755,10 +757,16 @@ function view_kg(array $kg, string $tab): void
               <td><?= $kg['edit_exported_at'] ? '<span class="badge bezahlt">' . h(date('d.m. H:i', strtotime($kg['edit_exported_at'] . ' UTC'))) . '</span>' : '<span class="badge">offen</span>' ?></td><td class="right"><?= $runBtn('edit', $kg['edit_exported_at'] ? 'Neu schreiben' : 'Jetzt schreiben', !$kg['edit_exported_at']) ?></td></tr>
             <tr><td>3</td><td><b>Fertig bearbeitet</b> in Austausch/Fertig/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted">JPG, Dateiname wie beim Import<?= $fs['missing'] && count($fs['missing']) <= 8 ? ' · fehlt: ' . h(implode(', ', $fs['missing'])) : '' ?></span></td>
               <td><span class="badge <?= $fs['ordered'] && !$fs['missing'] ? 'bezahlt' : ($fs['done'] ? 'offen' : '') ?>"><?= $fs['done'] ?> von <?= $fs['ordered'] ?></span></td><td class="right"><?= $runBtn('finals', 'Jetzt prüfen') ?></td></tr>
-            <tr><td>4</td><td><b>Download-Links</b> für bestellte Dateien<br><span class="small muted"><?= $nDigital ?> Bestellungen mit Dateien<?= setting('auto_deliver', '1') === '1' ? ' · gehen per Mail raus, sobald alle Dateien einer Bestellung fertig sind' : '' ?></span></td>
+            <tr><td>4</td><td><b>Download-Links</b> für bestellte Dateien<br><span class="small muted"><?= $nDigital ?> Bestellungen mit Dateien<?= setting('auto_deliver', '1') === '1' ? ' · gehen per Mail raus, sobald die Bestellung bezahlt ist und alle Dateien fertig sind' : '' ?><?= $nUnpaid ? ' · <b>' . $nUnpaid . ' warten auf die Zahlung</b>' : '' ?></span></td>
               <td><span class="badge <?= $nDigital && $nDelivSent === $nDigital ? 'bezahlt' : ($nDeliv ? 'offen' : '') ?>"><?= $nDelivSent ?> von <?= $nDigital ?> verschickt</span></td><td class="right"><?= $runBtn('deliver', 'Jetzt senden') ?></td></tr>
             <tr><td>5</td><td><b>Download-Bereich</b> für Kunden<br><span class="small muted">nach deiner Freigabe kommen Eltern über den QR-Code der Karte zu ihren fertigen Dateien (auch wenn die Galerie schon zu ist)</span></td>
               <td><?= $kg['downloads_released_at'] ? '<span class="badge bezahlt">frei seit ' . h(date('d.m.', strtotime($kg['downloads_released_at'] . ' UTC'))) . '</span>' : '<span class="badge">gesperrt</span>' ?></td><td class="right"><?= $kg['downloads_released_at'] ? $runBtn('unrelease', 'Sperren') : $runBtn('release', 'Freigeben', $nDeliv > 0) ?></td></tr>
+            <?php $offD = (int)setting('gallery_offline_days', '14'); $delM = (int)setting('delete_unordered_months', '6'); ?>
+            <tr><td>6</td><td><b>Galerie offline</b><br><span class="small muted"><?= $offD && $kg['order_deadline'] ? 'automatisch am ' . date('d.m.Y', strtotime($kg['order_deadline'] . " +$offD days")) . ' (' . $offD . ' Tage nach Bestellschluss)' : 'keine Frist eingestellt' ?></span></td>
+              <td><?= gallery_open($kg) ? '<span class="badge">online</span>' : '<span class="badge bezahlt">offline</span>' ?></td><td></td></tr>
+            <tr><td>7</td><td><b>Nicht bestellte Fotos löschen</b><br><span class="small muted"><?= $delM && $kg['order_deadline'] ? 'automatisch ab ' . date('d.m.Y', strtotime($kg['order_deadline'] . " +$delM months")) . ' (' . $delM . ' Monate nach Bestellschluss)' : 'keine Frist eingestellt' ?> · bestellte Fotos bleiben</span></td>
+              <td><?= $kg['purged_at'] ? '<span class="badge bezahlt">gelöscht ' . h(date('d.m.Y', strtotime($kg['purged_at'] . ' UTC'))) . '</span>' : '<span class="badge">' . (int)(purge_unordered((int)$kg['id'], true)[(int)$kg['id']] ?? 0) . ' Fotos</span>' ?></td>
+              <td class="right"><?= !$kg['purged_at'] && $kg['closed_at'] ? '<form method="post" action="admin.php?a=kg_run&id=' . $id . '" style="display:inline" onsubmit="return confirm(\'Alle nicht bestellten Fotos dieses Kunden jetzt endgültig löschen?\')">' . csrf_field() . '<input type="hidden" name="step" value="purge"><button class="btn small ghost danger">Jetzt löschen</button></form>' : '' ?></td></tr>
           </table></div>
           <p class="small muted" style="margin-bottom:0">Bestellungen ohne E-Mail-Adresse: Der Download-Link steht mit QR-Code auf dem Kuvert-Zettel.</p>
         </div>
@@ -904,9 +912,13 @@ function view_child(array $c, array $kg): void
           <h3>Bestellungen</h3>
           <ul><?php foreach ($orders as $o): ?><li><a href="admin.php?a=order&id=<?= $o['id'] ?>"><?= h($o['order_no']) ?></a> · <?= money((int)$o['total_cents']) ?> · <span class="badge <?= h($o['status']) ?>"><?= h(ORDER_STATUS[$o['status']] ?? '') ?></span></li><?php endforeach; ?></ul>
         <?php endif; ?>
-        <form method="post" action="admin.php?a=child_delete&id=<?= $c['id'] ?>" onsubmit="return confirm('Kind inkl. aller Fotos löschen?')" style="margin-top:14px">
-          <?= csrf_field() ?><button class="btn small ghost danger">Kind löschen</button>
+        <h3>Datenschutz</h3>
+        <p class="small" style="margin-top:0">Einwilligungen: Galerie <b><?= $c['consent_gallery'] === null ? '–' : ((int)$c['consent_gallery'] ? 'ja' : 'nein') ?></b> · Gruppenfoto <b><?= $c['consent_group'] === null ? '–' : ((int)$c['consent_group'] ? 'ja' : 'nein') ?></b></p>
+        <div class="actions" style="margin-top:0"><a class="btn small ghost" target="_blank" href="admin.php?a=child_info&id=<?= $c['id'] ?>">Auskunft (alle Daten)</a><?= str_replace('class="btn ghost"', 'class="btn small ghost"', pdf_btn('admin.php?a=child_info&id=' . $c['id'], 'als PDF')) ?></div>
+        <form method="post" action="admin.php?a=child_purge&id=<?= $c['id'] ?>" class="row" style="margin-top:10px">
+          <?= csrf_field() ?><div><input type="text" name="confirm" placeholder="LÖSCHEN eintippen"></div><div class="shrink"><button class="btn small ghost danger">Vollständig löschen</button></div>
         </form>
+        <p class="small muted">Löscht Kind, Fotos, Lieblingsfotos, Erinnerungen und Mail-Protokoll. Bestellungen bleiben für die Buchhaltung (7 Jahre) ohne Verbindung zum Kind erhalten.</p>
       </div>
     </div>
     <div class="card">
@@ -954,7 +966,8 @@ function view_cards(array $kg): void
         $anon = card_unclaimed($c);
         return ['type' => 'child', 'qr' => $base . '/?c=' . $c['code'], 'code' => fmt_code($c['code']), 'anon' => $anon,
             'name' => $anon ? '' : trim($c['first_name'] . ' ' . $c['last_name']), 'group' => $c['gname'] ?? '',
-            'pkg' => (string)($c['pkg_name'] ?? ''), 'solo' => ($c['pkg_name'] ?? null) === null || (int)$c['n_photos'] > 0];
+            'pkg' => (string)($c['pkg_name'] ?? ''), 'solo' => ($c['pkg_name'] ?? null) === null || (int)$c['n_photos'] > 0,
+            'nogroup' => isset($c['consent_group']) && $c['consent_group'] !== null && (int)$c['consent_group'] === 0];
     };
     if ($sample) {
         $g = row('SELECT * FROM groups_ WHERE id = ? AND kg_id = ?', [(int)$_GET['preview'], $kg['id']]);
@@ -1046,7 +1059,7 @@ cards.forEach((c, i) => {
   if (c.type === 'child') {
     const pk = c.pkg ? `<div class="pk${c.solo ? '' : ' nosolo'}">${esc(c.pkg)}${c.solo || c.anon ? '' : ' · kein Einzelfoto'}</div>` : '';
     const who = c.anon ? pk + `<div class="group">${esc(c.group)}</div>` + (cfg.name_line ? '<div class="line">Name:</div>' : '')
-                       : `<div class="name">${esc(c.name)}</div><div class="group">${esc(c.group)}</div>` + pk;
+                       : `<div class="name">${esc(c.name)}</div><div class="group">${esc(c.group)}</div>` + pk + (c.nogroup ? '<div class="pk nosolo">nicht aufs Gruppenfoto</div>' : '');
     const info = `<div class="info">${cfg.intro ? esc(cfg.intro) + '<br>' : ''}${cfg.addr ? `<span class="addr">${esc(cfg.addr)}</span>` : ''}
       <div class="code">${esc(c.code)}</div>${deadline ? 'Bestellschluss: ' + esc(deadline) : ''}${deadline && cfg.pay ? '<br>' : ''}${esc(cfg.pay)}${cfg.extra ? '<br>' + esc(cfg.extra) : ''}</div>`;
     html += wrap(qr(c.qr), head() + (a7 ? '' : '%QR%') + who + info);
@@ -1085,7 +1098,8 @@ function view_order(array $o): void
         <b>Bestellt:</b> <?= h(date('d.m.Y H:i', strtotime($o['created_at'] . ' UTC'))) ?><br>
         <?php if ($o['paid_at']): ?><b>Bezahlt:</b> <?= h(date('d.m.Y H:i', strtotime($o['paid_at'] . ' UTC'))) ?><br><?php endif; ?>
         <b>Summe:</b> <?= money((int)$o['total_cents']) ?></p>
-        <p><a class="btn small ghost" target="_blank" href="admin.php?a=order_pdf&id=<?= $o['id'] ?>">Bestellübersicht (PDF)</a></p>
+        <div class="actions" style="margin-top:0"><a class="btn small ghost" target="_blank" href="admin.php?a=order_mail&id=<?= $o['id'] ?>">Bestätigung ansehen</a>
+          <?php if ($o['email']): ?><form method="post" action="admin.php?a=order_mail&id=<?= $o['id'] ?>" style="margin:0"><?= csrf_field() ?><button class="btn small ghost">Bestätigung erneut senden</button></form><?php endif; ?></div>
         <form method="post" action="admin.php?a=order_status&id=<?= $o['id'] ?>" class="row">
           <?= csrf_field() ?><input type="hidden" name="back" value="admin.php?a=order&id=<?= $o['id'] ?>">
           <div><select name="status"><?php foreach (ORDER_STATUS as $k => $l): ?><option value="<?= $k ?>" <?= $o['status'] === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
@@ -1134,7 +1148,7 @@ function view_print_orders(array $kg, string $mode): void
     $summary = function (int $oid) use ($items): string {
         $agg = [];
         foreach ($items[$oid] ?? [] as $i) {
-            if ($i['kind'] === 'pkg_photo') {
+            if ($i['kind'] === 'pkg_photo' || $i['kind'] === 'digital') {
                 continue;
             }
             $agg[$i['product_name']] = ($agg[$i['product_name']] ?? 0) + (int)$i['qty'];
@@ -1175,7 +1189,7 @@ function view_print_orders(array $kg, string $mode): void
       <div class="n"><?= h($o['code'] ? child_name($o) : '–') ?></div>
       <div class="muted">Bestellung <?= h($o['order_no']) ?> · <?= h($o['parent_name']) ?></div>
       <table style="margin-top:2mm">
-        <?php foreach ($items[$o['id']] ?? [] as $i): ?>
+        <?php foreach ($items[$o['id']] ?? [] as $i): if ($i['kind'] === 'digital') { continue; } ?>
         <?php if ($i['kind'] === 'package'): ?>
         <tr><td colspan="2"><b><?= h($i['product_name']) ?></b></td><td class="r"><?= money((int)$i['unit_cents']) ?></td></tr>
         <?php elseif ($i['kind'] === 'pkg_photo'): ?>
@@ -1197,9 +1211,15 @@ function view_print_orders(array $kg, string $mode): void
     foreach ($orders as $o) {
         $byGroup[$o['gname'] ?: 'Ohne Gruppe'][] = $o;
     }
+    $regKids = [];
+    foreach (registration_group_kids((int)$kg['id']) as $rk) {
+        $regKids[$rk['gname'] ?: 'Ohne Gruppe'][] = $rk;
+        $byGroup[$rk['gname'] ?: 'Ohne Gruppe'] = $byGroup[$rk['gname'] ?: 'Ohne Gruppe'] ?? [];
+    }
+    ksort($byGroup, SORT_NATURAL | SORT_FLAG_CASE);
     $grand = 0;
     foreach ($byGroup as $gname => $list):
-        $gsum = array_sum(array_map(fn($o) => $o['status'] === 'offen' ? (int)$o['total_cents'] : 0, $list));
+        $gsum = array_sum(array_map(fn($o) => $o['status'] === 'offen' ? (int)$o['total_cents'] : 0, $list)) + array_sum(array_map(fn($r) => (int)$r['price_cents'], $regKids[$gname] ?? []));
         $grand += $gsum; ?>
   <div class="grp">
     <h2>Gruppe <?= h($gname) ?></h2>
@@ -1215,6 +1235,12 @@ function view_print_orders(array $kg, string $mode): void
         <td></td>
       </tr>
       <?php endforeach; ?>
+      <?php if (!empty($regKids[$gname])): ?>
+      <tr><th colspan="6">Gruppenbild (aus der Anmeldung) – keine Online-Bestellung, bei der Übergabe kassieren</th></tr>
+      <?php foreach ($regKids[$gname] as $rk): ?>
+      <tr><td><b><?= h(child_name($rk)) ?></b><br><span class="muted"><?= h($rk['parent_name']) ?></span></td><td>Anmeldung</td>
+        <td><?= h($rk['pkg_name']) ?> (<?= max(1, (int)$rk['group_qty']) ?>× <?= h($rk['group_product'] ?: 'Gruppenfoto') ?>)</td><td class="r"><b><?= money((int)$rk['price_cents']) ?></b></td><td>☐</td><td></td></tr>
+      <?php endforeach; endif; ?>
       <tr><td colspan="3" class="r">Noch zu kassieren in dieser Gruppe</td><td class="r"><b><?= money($gsum) ?></b></td><td colspan="2"></td></tr>
     </table>
   </div>
@@ -1304,7 +1330,7 @@ function view_settings(): void
         <label>Adresse der Galerie (für QR-Codes)</label><input type="text" name="base_url" value="<?= h(setting('base_url')) ?>" placeholder="<?= h(base_url()) ?>">
         <label>Begrüßungstext in der Galerie</label><textarea name="gallery_intro"><?= h(setting('gallery_intro')) ?></textarea>
         <label>Kontakt (Fußzeile der Galerie)</label><input type="text" name="contact" value="<?= h(setting('contact')) ?>" placeholder="Tel. / E-Mail / Impressum-Link">
-        <h3>Kontaktdaten für die Bestellübersicht (PDF)</h3>
+        <h3>Kontaktdaten und Logo für die Bestätigungs-Mail</h3>
         <label>Anschrift</label><textarea name="studio_address" style="min-height:64px" placeholder="Straße Nr.&#10;PLZ Ort"><?= h(setting('studio_address')) ?></textarea>
         <div class="row">
           <div><label>Telefon</label><input type="text" name="studio_phone" value="<?= h(setting('studio_phone')) ?>"></div>
@@ -1314,8 +1340,21 @@ function view_settings(): void
           <div><label>Webseite</label><input type="text" name="studio_web" value="<?= h(setting('studio_web')) ?>"></div>
           <div><label>UID / Steuernummer (optional)</label><input type="text" name="studio_taxid" value="<?= h(setting('studio_taxid')) ?>"></div>
         </div>
-        <p class="small muted">Erscheinen oben auf der Bestellübersicht, die Eltern nach dem Bestellen als PDF bekommen (eine Kopie geht an die Admin-E-Mail).</p>
-        <label>Datenschutz-Hinweis</label><textarea name="privacy_text"><?= h(setting('privacy_text')) ?></textarea>
+        <label>Logo für die Bestätigungs-Mail (PNG, wird oben angezeigt)</label><input type="file" name="logo" accept="image/png">
+        <?php if (is_file(DATA_DIR . '/logo.png')): ?><p class="small"><img src="admin.php?a=logo" alt="" style="max-height:40px;vertical-align:middle"> <label style="display:inline;font-weight:400"><input type="checkbox" name="remove_logo"> Logo entfernen</label></p><?php endif; ?>
+        <p class="small muted">Erscheinen in der Bestätigungs-Mail an die Eltern (eine Kopie geht an die Admin-E-Mail) und in deren Fußzeile.</p>
+        <label>Datenschutz-Hinweis (Fußzeile)</label><textarea name="privacy_text"><?= h(setting('privacy_text')) ?></textarea>
+        <h3>Datenschutzerklärung und Impressum</h3>
+        <p class="small muted" style="margin-top:0">Eigene Seiten, verlinkt in jeder Fußzeile, im Fragebogen und in den Mails. Leer = mitgelieferte Vorlage mit deinen Kontaktdaten und Fristen (<a href="index.php?p=datenschutz" target="_blank">ansehen</a>). Leerzeile = neuer Absatz, Zeilen mit „- “ = Aufzählung, „1. Titel“ = Überschrift. Bitte von WKO oder Anwalt prüfen lassen.</p>
+        <label>Datenschutzerklärung</label><textarea name="privacy_page" style="min-height:160px" placeholder="leer = Vorlage verwenden"><?= h(setting('privacy_page')) ?></textarea>
+        <?php if (trim(setting('privacy_page')) === ''): ?><details class="small"><summary>Vorlage zum Bearbeiten übernehmen</summary><textarea readonly style="min-height:120px" onclick="this.select()"><?= h(default_privacy_text()) ?></textarea></details><?php endif; ?>
+        <label>Impressum</label><textarea name="imprint_page" style="min-height:110px" placeholder="leer = Vorlage verwenden"><?= h(setting('imprint_page')) ?></textarea>
+        <h3>Fristen (DSGVO)</h3>
+        <div class="row">
+          <div><label>Galerie offline nach Bestellschluss (Tage)</label><input type="number" min="0" max="365" name="gallery_offline_days" value="<?= h(setting('gallery_offline_days', '14')) ?>"></div>
+          <div><label>Nicht bestellte Fotos löschen nach (Monaten)</label><input type="number" min="0" max="60" name="delete_unordered_months" value="<?= h(setting('delete_unordered_months', '6')) ?>"></div>
+        </div>
+        <p class="small muted" style="margin-top:4px">0 = abgeschaltet. Bestellte Fotos und fertige Dateien bleiben erhalten; der Download-Bereich über den QR-Code funktioniert auch nach dem Offline-Gehen.</p>
         <h3>Online-Fragebogen</h3>
         <label>AGB (werden im Fragebogen angezeigt und müssen akzeptiert werden)</label><textarea name="terms_text" style="min-height:160px"><?= h(setting('terms_text')) ?></textarea>
         <label>Einwilligung zum Fotografieren (Text neben dem Häkchen)</label><textarea name="consent_text" style="min-height:80px"><?= h(setting('consent_text')) ?></textarea>
@@ -1634,7 +1673,7 @@ function view_print_shoot(array $kg): void
   <tr<?= $isSolo ? '' : ' class="no"' ?>>
     <td><b><?= h(child_name($c)) ?></b></td>
     <td><?= $c['pkg_name'] !== null ? h($c['pkg_name']) : '<span class="muted">noch nicht gewählt</span>' ?></td>
-    <td><?= $isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : 'ja') : 'nein, nur Gruppenfoto' ?></td>
+    <td><?= $isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : 'ja') : 'nein, nur Gruppenfoto' ?><?= $c['consent_group'] !== null && (int)$c['consent_group'] === 0 ? '<br><b style="color:#b42318">nicht aufs Gruppenfoto!</b>' : '' ?></td>
     <td class="box"><?= $isSolo ? '☐' : '–' ?></td>
     <td></td>
     <td class="cl nowrap"><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a6']) ?>">A6</a><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a4']) ?>">A4</a></td>
@@ -2040,6 +2079,9 @@ function view_system(): void
         <p class="small muted">Fotos, fertige Dateien und Vorschauen liegen auf der Medien-Platte, die Datenbank auf der Systemplatte der VM. Sie wird stündlich auf die Medien-Platte gesichert (48 Stunden stündlich, danach eine pro Tag).</p>
       </div>
     </div>
+    <div class="card"><h2 style="margin-top:0">Protokoll der Admin-Aktionen</h2>
+      <table><?php foreach (rows('SELECT * FROM admin_log ORDER BY id DESC LIMIT 8') as $l): ?><tr><td class="small nowrap"><?= h(date('d.m. H:i', strtotime($l['ts'] . ' UTC'))) ?></td><td class="small"><?= h($l['admin_name']) ?></td><td class="small"><?= h($l['action']) ?></td><td class="small muted"><?= h((string)$l['ref']) ?></td></tr><?php endforeach; ?></table>
+      <div class="actions"><a class="btn small ghost" href="admin.php?a=log">Ganzes Protokoll</a></div></div>
     <?php if ($log !== ''): ?>
     <div class="card"><h2 style="margin-top:0">Protokoll des letzten Updates</h2><pre class="log"><?= h(mb_substr($log, -12000)) ?></pre></div>
     <?php endif; ?>
@@ -2263,4 +2305,97 @@ function pdf_here(): string
         return '';
     }
     return ' <a href="admin.php?' . h(http_build_query(['a' => 'pdf', 'of' => $a] + $q)) . '" style="margin-left:6px;padding:3px 10px;border:1px solid #888;border-radius:4px;color:#111;text-decoration:none;background:#fff;font:13px -apple-system,sans-serif">Als PDF</a>';
+}
+
+function view_admin_log(): void
+{
+    $qtxt = trim((string)($_GET['q'] ?? ''));
+    $params = [];
+    $where = '1';
+    if ($qtxt !== '') {
+        $where = '(action LIKE ? OR ref LIKE ? OR details LIKE ? OR admin_name LIKE ?)';
+        $params = array_fill(0, 4, '%' . $qtxt . '%');
+    }
+    $list = rows("SELECT * FROM admin_log WHERE $where ORDER BY id DESC LIMIT 500", $params);
+    admin_head('Protokoll', 'system');
+    ?>
+    <p class="small"><a href="admin.php?a=system">← System</a></p>
+    <h1>Protokoll der Admin-Aktionen</h1>
+    <p class="muted">Wer hat wann was geändert, gelöscht oder exportiert (DSGVO, Art. 5 und 32). Einträge werden nach <?= (int)setting('admin_log_days', '365') ?> Tagen automatisch gelöscht.</p>
+    <form method="get" class="row" style="max-width:520px"><input type="hidden" name="a" value="log"><div><input type="search" name="q" value="<?= h($qtxt) ?>" placeholder="Suchen: Aktion, Kind, Bestellung …"></div><div class="shrink"><button class="btn ghost">Suchen</button></div></form>
+    <div class="card"><div class="tablewrap"><table>
+      <tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Bezug</th><th>Details</th><th>IP</th></tr>
+      <?php foreach ($list as $l): ?>
+      <tr><td class="nowrap small"><?= h(date('d.m.Y H:i:s', strtotime($l['ts'] . ' UTC'))) ?></td><td><?= h($l['admin_name'] ?: '–') ?></td><td><?= h($l['action']) ?></td>
+        <td class="small mono"><?= h((string)$l['ref']) ?></td><td class="small"><?= h((string)$l['details']) ?></td><td class="small mono"><?= h((string)$l['ip']) ?></td></tr>
+      <?php endforeach; ?>
+      <?php if (!$list): ?><tr><td colspan="6" class="muted">Keine Einträge.</td></tr><?php endif; ?>
+    </table></div></div>
+    <?php
+    admin_foot();
+}
+
+/** Auskunft nach Art. 15 DSGVO: alle gespeicherten Daten zu einem Kind (druckbar, als PDF). */
+function view_child_info(array $c): void
+{
+    $kg = row('SELECT * FROM kindergartens WHERE id = ?', [$c['kg_id']]);
+    $g = $c['group_id'] ? row('SELECT * FROM groups_ WHERE id = ?', [$c['group_id']]) : null;
+    $pk = $c['package_id'] ? row('SELECT * FROM packages WHERE id = ?', [$c['package_id']]) : null;
+    $photos = rows('SELECT * FROM photos WHERE child_id = ? ORDER BY sort, id', [$c['id']]);
+    $favs = favorites_of((int)$c['id']);
+    $orders = rows('SELECT * FROM orders WHERE child_id = ? ORDER BY id', [$c['id']]);
+    $oids = array_map('intval', array_column($orders, 'id'));
+    $mails = rows("SELECT * FROM mail_log WHERE ref = ?" . ($oids ? " OR ref IN ('order:" . implode("','order:", $oids) . "')" : '') . ' ORDER BY id', ['child:' . $c['id']]);
+    $yn = fn($v) => $v === null ? 'nicht erfasst' : ((int)$v ? 'ja' : 'nein');
+    $dt = fn($v) => $v ? date('d.m.Y H:i', strtotime($v . ' UTC')) : '–';
+    ?><!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Auskunft <?= h(child_name($c)) ?></title>
+<style>
+  @page{size:A4;margin:16mm}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:10pt;color:#111;margin:0 auto;max-width:180mm;padding:8mm 0}
+  h1{font-size:16pt;margin:0 0 1mm} h2{font-size:12pt;margin:7mm 0 2mm;border-bottom:.3mm solid #999;padding-bottom:1mm}
+  table{width:100%;border-collapse:collapse} td,th{text-align:left;padding:1.2mm 2mm;border-bottom:.2mm solid #ddd;vertical-align:top} th{width:52mm;color:#444;font-weight:600}
+  .muted{color:#555} .small{font-size:8.5pt} .bar{margin-bottom:6mm} @media print{.bar{display:none}body{padding:0}}
+</style></head><body>
+<div class="bar"><button onclick="print()">Drucken</button><?= pdf_here() ?></div>
+<div class="muted"><?= h(setting('studio_name')) ?></div>
+<h1>Auskunft über gespeicherte Daten</h1>
+<p class="muted">nach Art. 15 DSGVO · erstellt am <?= date('d.m.Y H:i') ?></p>
+<h2>Kind und Eltern</h2>
+<table>
+  <tr><th>Kind</th><td><?= h(trim($c['first_name'] . ' ' . $c['last_name']) ?: '–') ?></td></tr>
+  <tr><th>Kindergarten / Schule</th><td><?= h($kg['name']) ?><?= $g ? ' · Gruppe ' . h($g['name']) : '' ?></td></tr>
+  <tr><th>Zugangscode</th><td><?= fmt_code($c['code']) ?></td></tr>
+  <tr><th>Erziehungsberechtigte Person</th><td><?= h((string)$c['parent_name'] ?: '–') ?></td></tr>
+  <tr><th>E-Mail</th><td><?= h((string)$c['parent_email'] ?: '–') ?></td></tr>
+  <tr><th>Telefon</th><td><?= h((string)$c['parent_phone'] ?: '–') ?></td></tr>
+  <tr><th>Sprache</th><td><?= h(LANGS[$c['lang'] ?? 'de'][1] ?? (string)$c['lang']) ?></td></tr>
+  <tr><th>Paket</th><td><?= $pk ? h($pk['name']) : ((int)$c['no_order'] ? 'Keine Bestellung' : '–') ?></td></tr>
+</table>
+<h2>Einwilligungen</h2>
+<table>
+  <tr><th>Angemeldet (Fragebogen)</th><td><?= $dt($c['registered_at']) ?></td></tr>
+  <tr><th>Karte eingetragen</th><td><?= $dt($c['claimed_at']) ?></td></tr>
+  <tr><th>AGB akzeptiert</th><td><?= $dt($c['terms_accepted_at']) ?></td></tr>
+  <tr><th>Fotografieren und Online-Galerie</th><td><?= $yn($c['consent_gallery']) ?></td></tr>
+  <tr><th>Gruppenfoto</th><td><?= $yn($c['consent_group']) ?></td></tr>
+  <tr><th>Verwendung für Werbung</th><td>nein – Fotos werden nicht für Werbung verwendet</td></tr>
+</table>
+<h2>Fotos (<?= count($photos) ?>)</h2>
+<p class="small"><?= $photos ? h(implode(', ', array_map(fn($p) => $p['orig_name'] . (in_array((int)$p['id'], $favs, true) ? ' ♥' : '') . ($p['final_file'] ? ' (bearbeitet)' : ''), $photos))) : 'keine' ?></p>
+<p class="small muted">♥ = als Lieblingsfoto markiert. Dazu kommen die Gruppenfotos der Gruppe.</p>
+<h2>Bestellungen (<?= count($orders) ?>)</h2>
+<?php foreach ($orders as $o): ?>
+<p><b><?= h($o['order_no']) ?></b> vom <?= $dt($o['created_at']) ?> · <?= money((int)$o['total_cents']) ?> · <?= h(ORDER_STATUS[$o['status']] ?? $o['status']) ?><br>
+<span class="small">Besteller: <?= h($o['parent_name']) ?> <?= h((string)$o['email']) ?> <?= h((string)$o['phone']) ?><?= $o['note'] ? ' · Anmerkung: ' . h($o['note']) : '' ?></span><br>
+<span class="small muted"><?= h(implode(', ', array_map(fn($i) => $i['qty'] . '× ' . $i['product_name'] . ($i['photo_orig_name'] ? ' (' . $i['photo_orig_name'] . ')' : ''), rows("SELECT * FROM order_items WHERE order_id = ? AND kind <> 'digital' ORDER BY id", [$o['id']])))) ?></span></p>
+<?php endforeach; ?>
+<?php if (!$orders): ?><p class="muted">keine</p><?php endif; ?>
+<h2>Versendete E-Mails (<?= count($mails) ?>)</h2>
+<table><?php foreach ($mails as $m): ?><tr><td class="small" style="width:32mm"><?= $dt($m['created_at']) ?></td><td class="small"><?= h($m['subject']) ?> → <?= h($m['to_addr']) ?></td></tr><?php endforeach; ?></table>
+<?php if (!$mails): ?><p class="muted">keine</p><?php endif; ?>
+<h2>Speicherdauer</h2>
+<p class="small">Online-Galerie: offline <?= (int)setting('gallery_offline_days', '14') ?> Tage nach Bestellschluss<?= $kg['order_deadline'] ? ' (' . date_de($kg['order_deadline']) . ')' : '' ?>. Nicht bestellte Fotos: gelöscht <?= (int)setting('delete_unordered_months', '6') ?> Monate nach Bestellschluss. Bestell- und Rechnungsdaten: 7 Jahre (§ 132 BAO).</p>
+</body></html>
+<?php
 }

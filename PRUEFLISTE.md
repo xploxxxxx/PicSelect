@@ -121,3 +121,23 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Fragebogen: „Keine Bestellung“ wählbar, Kind steht in Shooting-Liste und auf der Karte als „nur Gruppenfoto“
 - [ ] PDFs: QR-Karten, Gruppen-/Pause-Karten, Shooting-Liste, Abgleichsliste, Elternzettel, Fotoliste
 - [ ] Preiskalkulation: Annahmen speichern, Grafik zeigt Prognose und echte Bestellungen
+
+## Neu in 2.2
+
+- [ ] Admin → System → Aktualisieren auf 2.2.0: Kunden, Bestellungen und Fotos unverändert da
+- [ ] Einstellungen: Logo hochladen, Datenschutzerklärung und Impressum aus der Vorlage übernehmen und anpassen, Fristen (14 Tage / 6 Monate) prüfen
+- [ ] Fußzeile der Galerie: Links Datenschutz und Impressum öffnen die Seiten
+- [ ] Fragebogen: Häkchen Gruppenfoto weg → beim Kind „Gruppenfoto: nein“, Shooting-Liste und Karte zeigen „nicht aufs Gruppenfoto!“
+- [ ] Fragebogen „Keine Bestellung“ mit Gruppenfoto-Häkchen → keine Bestellung entsteht; Kind steht in der Kassaliste unter „Gruppenbild (aus der Anmeldung)“ und in der Stückliste beim Gruppenbild
+- [ ] Eltern: Lieblingsfotos → Paket wählen (Anmeldepaket vorgewählt, kleinere nicht wählbar, Empfehlung passt) → Paket füllen Produkt für Produkt → Gruppenfoto wählen
+- [ ] Upgrade oben annehmen und wieder zurücknehmen → zurück auf das Anmeldepaket, nicht darunter
+- [ ] Extras: alle Lieblingsfotos sichtbar, Format bei Paketfotos, 2× 13×18 für Oma dazunehmen, Datei-Upgrade → weitere Datei zum Upgrade-Preis
+- [ ] Übersicht: Paket mit Vorschau, Dateiname, Format; Gruppenfoto; Datei-Upgrade; Einzeln; Gesamt inkl. MwSt.; leere Abschnitte „keine“
+- [ ] Mit Dateien ohne E-Mail bestellen → Hinweis, E-Mail ist Pflicht
+- [ ] Danke-Seite gleich aufgebaut wie die Übersicht; Gruppenfoto zählt nicht bei „Fotos“
+- [ ] Bestätigungsmail (HTML) mit Logo, Bildern, Kontakt und Fußzeile an Eltern, Kopie an dich; auf dem Handy und in Outlook ansehen
+- [ ] Warenkorb halb füllen, Browser schließen, Karte neu scannen → Auswahl ist noch da
+- [ ] Fertige Dateien bei unbezahlter Bestellung → kein Download-Link; als bezahlt markieren → Link kommt
+- [ ] Kind in andere Gruppe verschieben; Eltern-Ansicht ohne Code; „Als PDF“ in den Druckansichten
+- [ ] Beim Kind: Auskunft als PDF, danach Probe-Kind vollständig löschen → Protokoll zeigt beide Aktionen
+- [ ] Sprachumschalter: Arabisch und Türkisch durch alle 5 Schritte, nichts ragt über den Rand

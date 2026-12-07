@@ -85,16 +85,18 @@ if ($post && $isOpen) {
     }
     if (!$errors) {
         $now = gmdate('Y-m-d H:i:s');
-        q('INSERT INTO children (kg_id, group_id, first_name, last_name, code, package_id, package_chosen_at, parent_name, parent_email, parent_phone, registered_at, terms_accepted_at, lang, no_order)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        $groupOk = isset($_POST['agree_group']) ? 1 : 0;
+        q('INSERT INTO children (kg_id, group_id, first_name, last_name, code, package_id, package_chosen_at, parent_name, parent_email, parent_phone, registered_at, terms_accepted_at, lang, no_order, consent_gallery, consent_group)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
             [$kg['id'], $gid, $f['first_name'], $f['last_name'], gen_code(), $pkg ? $pkg['id'] : null, $pkg ? $now : null,
-             $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang(), $noOrder ? 1 : 0]);
+             $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang(), $noOrder ? 1 : 0, $groupOk]);
         $newId = (int)db()->lastInsertId();
         q('INSERT INTO code_attempts (ip, ts) VALUES (?, ?)', [$ipKey, time()]);
         $_SESSION['reg_done'][] = $newId;
         $studio = setting('studio_name');
         $summary = fn() => t('Kind') . ': ' . $f['first_name'] . ' ' . $f['last_name'] . "\n" . t('Kindergarten') . ': ' . $kg['name'] .
-            ($pkg ? "\n" . t('Paket') . ': ' . t($pkg['name']) . ' (' . money((int)$pkg['price_cents']) . ')' : ($noOrder ? "\n" . t('Paket') . ': ' . t('Keine Bestellung') . ' – ' . t('Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.') : ''));
+            ($pkg ? "\n" . t('Paket') . ': ' . t($pkg['name']) . ' (' . money((int)$pkg['price_cents']) . ')' : ($noOrder ? "\n" . t('Paket') . ': ' . t('Keine Bestellung') : '')) .
+            "\n" . t('Gruppenfoto') . ': ' . ($groupOk ? t('ja, mein Kind darf aufs Gruppenfoto') : t('nein, nicht aufs Gruppenfoto'));
         if ($f['parent_email'] !== '') {
             send_template('registration', $f['parent_email'], ['eltern' => $f['parent_name'], 'details' => $summary()], 'child:' . $newId, lang());
         }
@@ -196,7 +198,7 @@ if (!$isOpen) {
         <label class="pkg pkg-radio pkg-none">
           <span style="display:flex;gap:8px;align-items:center"><input type="radio" name="package_id" value="none" required <?= $f['package_id'] === 'none' ? 'checked' : '' ?>>
             <span class="pkg-name"><?= h(t('Keine Bestellung')) ?></span></span>
-          <span class="small muted"><?= h(t('Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.')) ?></span>
+          <span class="small muted"><?= h(t('Mein Kind wird nicht einzeln fotografiert. Ob es beim Gruppenfoto dabei sein darf, bestätigst du unten.')) ?></span>
         </label>
         </div>
       </div>
@@ -231,6 +233,9 @@ if (!$isOpen) {
       <div class="terms" lang="de" dir="ltr"><?= nl2br(h(setting('terms_text'))) ?></div>
       <label style="font-weight:400"><input type="checkbox" name="agree_terms" required <?= isset($_POST['agree_terms']) ? 'checked' : '' ?>> <?= h(t('Ich habe die AGB gelesen und akzeptiere sie.')) ?></label>
       <label style="font-weight:400"><input type="checkbox" name="agree_consent" required <?= isset($_POST['agree_consent']) ? 'checked' : '' ?>> <?= h(t(setting('consent_text'))) ?></label>
+      <label style="font-weight:400"><input type="checkbox" name="agree_group" <?= !$post || isset($_POST['agree_group']) ? 'checked' : '' ?>> <?= h(t('Ja, ich erlaube, dass mein Kind beim Gruppenfoto fotografiert wird. Das Gruppenfoto sehen alle Eltern der Gruppe.')) ?></label>
+      <p class="small muted"><?= h(t('Die Fotos werden nicht für Werbung verwendet und nicht an Dritte weitergegeben, außer an das Fotolabor für die Abzüge.')) ?>
+        <a href="index.php?p=datenschutz" target="_blank"><?= h(t('Datenschutzerklärung')) ?></a></p>
       <div class="actions"><button class="btn"><?= h(t('Verbindlich anmelden')) ?></button></div>
     </div>
   </form>

@@ -6,7 +6,7 @@ header('X-Robots-Tag: noindex, nofollow');
 $p = $_GET['p'] ?? '';
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 $ajax = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
-foreach (['children', 'pkg', 'over', 'extra', 'dig'] as $k) {
+foreach (['children', 'pkg', 'add', 'dig', 'loaded'] as $k) {
     $_SESSION[$k] = $_SESSION[$k] ?? [];
 }
 i18n_init();
@@ -30,6 +30,7 @@ function my_children(): array
     foreach ($ids as $id) {
         if (isset($out[$id])) {
             $sorted[$id] = $out[$id];
+            cart_load($out[$id]);
         }
     }
     return $sorted;
@@ -114,13 +115,6 @@ function pkg_state(array $c): ?array
     $selG = array_slice($selG, 0, $needG);
     $_SESSION['pkg'][$cid] = ['package' => (int)$pkg['id'], 'fill' => $fill, 'group' => $selG];
     $filled = count(array_filter($fill, fn($v) => $v !== null));
-    if (!$filled && $slots && !$distinct && array_intersect(favorites_of($cid), $portraits)) {
-        // neue Sitzung (Auswahl liegt nur in der Sitzung): mit den Lieblingsfotos vorbelegen
-        pkg_prefill($c, ['fill' => $fill, 'portraits' => $portraits, 'slots' => $slots, 'n' => $n]);
-        if (array_filter($_SESSION['pkg'][$cid]['fill'] ?? [], fn($v) => $v !== null)) {
-            return pkg_state($c);
-        }
-    }
     return [
         'pkg' => $pkg, 'slots' => $slots, 'fill' => $fill, 'photos' => $distinct, 'group' => $selG, 'n' => $n,
         'needG' => $needG, 'group_product' => $gp, 'portraits' => $portraits, 'groups' => $groups,
@@ -129,13 +123,10 @@ function pkg_state(array $c): ?array
     ];
 }
 
-/** Plätze mit den Lieblingsfotos vorbelegen (die Eltern können danach jeden Platz ändern). */
+/** Plätze mit Fotos vorbelegen (beim Paketwechsel: die bisherigen Paketfotos zuerst). */
 function pkg_prefill(array $c, array $st, array $prefer = []): void
 {
     $cid = (int)$c['id'];
-    if (!$prefer && array_filter($st['fill'], fn($v) => $v !== null)) {
-        return;
-    }
     $fav = array_values(array_intersect(array_values(array_unique(array_merge($prefer, favorites_of($cid)))), $st['portraits']));
     if (!$fav || !$st['slots']) {
         return;
@@ -186,32 +177,6 @@ function products_by_id(): array
     return $all;
 }
 
-/** Lieblingsfotos, die nicht im Paket stecken (Überhang). */
-function leftover(array $c, ?array $st): array
-{
-    $fav = array_values(array_intersect(favorites_of((int)$c['id']), portraits_of($c)));
-    if ($st) {
-        return array_values(array_diff($fav, $st['photos']));
-    }
-    $o = ordered_pkg($c); // Nachbestellung: Fotos aus dem bestellten Paket gibt es über „Noch ein Abzug“
-    return $o ? array_values(array_diff($fav, $o['photos'])) : $fav;
-}
-
-/** Fotos, die einzeln dazugenommen werden (Überhang): [['photo','product','qty'], …] */
-function over_items(array $c, ?array $st): array
-{
-    $cid = (int)$c['id'];
-    $prods = products_by_id();
-    $left = leftover($c, $st);
-    $out = [];
-    foreach ($_SESSION['over'][$cid] ?? [] as $pid => $prod) {
-        if (in_array((int)$pid, $left, true) && isset($prods[(int)$prod])) {
-            $out[] = ['photo' => (int)$pid, 'product' => (int)$prod, 'qty' => 1];
-        }
-    }
-    return $out;
-}
-
 /** Produkt ohne Datei-Anteil („Foto 13×18 + Datei“ → „Foto 13×18“), oder null wenn es nur die Datei ist. */
 function print_only_product(int $productId): ?int
 {
@@ -232,51 +197,69 @@ function print_only_product(int $productId): ?int
     return null;
 }
 
-/** Fotos, zu denen „Noch ein Abzug“ angeboten wird: Paketfotos, Gruppenfoto, Überhang bzw. bei Nachbestellung das bestellte Paket. */
-function chosen_ids(array $c, ?array $st, array $over): array
+/** Paket aus der Anmeldung (Untergrenze) oder null. */
+function reg_floor(array $c): ?array
 {
-    if ($st) {
-        $ids = array_merge($st['photos'], $st['group']);
-    } elseif ($o = ordered_pkg($c)) {
-        $ids = array_merge($o['photos'], $o['group']);
-    } else {
-        $ids = [];
-    }
-    return array_values(array_unique(array_merge($ids, array_column($over, 'photo'))));
+    return !empty($c['reg_package_id']) ? row('SELECT * FROM packages WHERE id = ?', [$c['reg_package_id']]) : null;
 }
 
-function extra_items(array $c, array $chosen, array $hasFile): array
+/** Pakete, die die Eltern jetzt wählen dürfen: gleiche Gruppe, Fotos vorhanden, nicht günstiger als das Paket aus der Anmeldung. */
+function allowed_packages(array $c): array
 {
-    $cid = (int)$c['id'];
-    $prods = products_by_id();
+    if (child_ordered_package((int)$c['id']) !== null) {
+        return [];
+    }
+    $floor = reg_floor($c);
     $out = [];
-    foreach ($_SESSION['extra'][$cid] ?? [] as $pid => $e) {
-        $pr = $prods[(int)$e['p']] ?? null;
-        if (!in_array((int)$pid, $chosen, true) || !$pr || (int)$e['q'] <= 0) {
+    foreach (packages_for($c['group_id'] ? (int)$c['group_id'] : null) as $pk) {
+        if (!pkg_possible($pk, $c)) {
             continue;
         }
-        $prod = (int)$e['p'];
-        if (product_has_file($pr) && in_array((int)$pid, $hasFile, true)) { // Datei gibt es schon: nur den Abzug verrechnen
-            $prod = print_only_product($prod);
-            if ($prod === null) {
-                continue;
-            }
+        if ($floor && (int)$pk['price_cents'] < (int)$floor['price_cents'] && (int)$pk['id'] !== (int)$floor['id']) {
+            continue;
         }
-        $out[] = ['photo' => (int)$pid, 'product' => $prod, 'qty' => min(20, (int)$e['q'])];
+        $out[] = $pk;
+    }
+    if ($floor && !array_filter($out, fn($p) => (int)$p['id'] === (int)$floor['id']) && pkg_possible($floor, $c)) {
+        array_unshift($out, $floor); // auch ein inzwischen deaktiviertes Anmelde-Paket bleibt wählbar
     }
     return $out;
 }
 
-/** Datei-Upgrade-Angebot für dieses Kind (gewähltes Paket oder bereits bestelltes), oder null. */
-function dig_quote(array $c, ?array $st, array $over): ?array
+/** Empfehlung: das kleinste Paket, in das alle Lieblingsfotos passen (sonst das größte). */
+function recommend_package(array $c, array $list): ?array
+{
+    $nFav = count(array_intersect(favorites_of((int)$c['id']), portraits_of($c)));
+    $solo = array_values(array_filter($list, fn($p) => (int)$p['n_photos'] > 0));
+    if (!$solo || $nFav === 0) {
+        return null;
+    }
+    usort($solo, fn($a, $b) => (int)$a['price_cents'] <=> (int)$b['price_cents']);
+    foreach ($solo as $p) {
+        if ((int)$p['n_photos'] >= $nFav) {
+            return $p;
+        }
+    }
+    return end($solo);
+}
+
+/** Fotos für den Schritt „Extras“: Paketfotos, übrige Lieblingsfotos, Gruppenfotos. */
+function extra_photo_ids(array $c, ?array $st): array
+{
+    $pkgPhotos = $st ? $st['photos'] : (($o = ordered_pkg($c)) ? $o['photos'] : []);
+    $fav = array_values(array_intersect(favorites_of((int)$c['id']), portraits_of($c)));
+    return array_values(array_unique(array_merge($pkgPhotos, $fav, group_photos_of($c))));
+}
+
+/** Datei-Upgrade-Angebot für die Paketfotos (gewähltes oder bereits bestelltes Paket), oder null. */
+function dig_quote(array $c, ?array $st): ?array
 {
     $owned = owned_files((int)$c['id']);
-    $extra = array_column($over, 'photo');
     if ($st) {
-        $q = digital_quote($st['pkg'], $st['photos'], $extra, $owned, $st['group']);
+        $q = digital_quote($st['pkg'], $st['photos'], [], $owned, $st['group']);
         $q['pkg_row'] = $st['pkg'];
     } elseif ($o = ordered_pkg($c)) {
-        $q = digital_quote($o['pkg'], $o['photos'], $extra, $owned, $o['group']);
+        $q = digital_quote($o['pkg'], $o['photos'], [], $owned, $o['group']);
         $q['pkg_row'] = $o['pkg'];
     } else {
         return null;
@@ -284,48 +267,78 @@ function dig_quote(array $c, ?array $st, array $over): ?array
     return $q['photos'] && $q['cents'] > 0 ? $q : null;
 }
 
-/** Alles, was für dieses Kind gerade bestellt würde. */
+/**
+ * Alles, was für dieses Kind gerade bestellt würde.
+ * Einzelpositionen kommen aus $_SESSION['add'][Kind][Foto][Produkt] = Menge.
+ * Dateien werden je Foto nur einmal verrechnet: schon gekaufte und die im Datei-Upgrade sind frei (nur der Abzug zählt),
+ * mit Datei-Upgrade kostet jede weitere Datei den günstigeren Upgrade-Preis.
+ */
 function basket(array $c): array
 {
     $cid = (int)$c['id'];
     $st = pkg_state($c);
     $had = child_ordered_package($cid);
     $pkgOk = $st && $st['complete'];
-    // Einzelnes gibt es erst, wenn das Paket steht (oder schon bestellt ist bzw. kein Paket nötig ist)
     $ready = $st ? $pkgOk : ($had !== null || !package_required($c));
-    $over = $ready ? over_items($c, $st) : [];
-    $dq = $ready ? dig_quote($c, $st, $over) : null;
+    $dq = $ready ? dig_quote($c, $st) : null;
     $dig = $dq && !empty($_SESSION['dig'][$cid]) ? $dq : null;
     $hasFile = owned_files($cid);
     if ($dig) {
         $hasFile = array_merge($hasFile, $dig['photos']);
     }
-    // Überhang mit Datei: ist die Datei im Upgrade, zählt nur noch der Abzug
-    $overEff = [];
-    foreach ($over as $i) {
-        $pr = products_by_id()[$i['product']];
-        if (product_has_file($pr) && in_array($i['photo'], $hasFile, true)) {
-            $pp = print_only_product($i['product']);
-            $overEff[] = $i + ['eff' => $pp, 'covered' => true];
-        } else {
-            $overEff[] = $i + ['eff' => $i['product'], 'covered' => false];
-            if (product_has_file($pr)) {
-                $hasFile[] = $i['photo'];
+    $pkgRow = $dq['pkg_row'] ?? ($st['pkg'] ?? null);
+    $extraFile = $dig && $pkgRow ? digital_extra_cents($pkgRow) : null;
+    $prods = products_by_id();
+    $allowed = $ready ? extra_photo_ids($c, $st) : [];
+    $items = [];
+    foreach ($ready ? ($_SESSION['add'][$cid] ?? []) : [] as $pid => $list) {
+        $pid = (int)$pid;
+        if (!in_array($pid, $allowed, true)) {
+            continue;
+        }
+        foreach ((array)$list as $prodId => $qty) {
+            $pr = $prods[(int)$prodId] ?? null;
+            $qty = max(0, min(20, (int)$qty));
+            if (!$pr || !$qty) {
+                continue;
             }
+            $unit = (int)$pr['price_cents'];
+            $note = '';
+            $eff = (int)$prodId;
+            if (product_has_file($pr)) {
+                $qty = 1; // eine Datei je Foto reicht
+                $printId = print_only_product($eff);
+                $printCents = $printId !== null && $printId !== $eff ? (int)($prods[$printId]['price_cents'] ?? 0) : 0;
+                if (in_array($pid, $hasFile, true)) { // Datei ist schon da
+                    $unit = $printCents;
+                    $note = 'covered';
+                } elseif ($extraFile !== null) { // weiteres Foto zum Upgrade-Preis
+                    $unit = min($unit, $printCents + $extraFile);
+                    $note = 'upgrade';
+                    $hasFile[] = $pid;
+                } else {
+                    $hasFile[] = $pid;
+                }
+                if ($note === 'covered' && $printCents === 0) {
+                    $items[] = ['photo' => $pid, 'product' => $eff, 'qty' => 1, 'unit' => 0, 'note' => 'covered', 'skip' => true];
+                    continue;
+                }
+            }
+            $items[] = ['photo' => $pid, 'product' => $eff, 'qty' => $qty, 'unit' => $unit, 'note' => $note, 'skip' => false];
         }
     }
-    $chosen = $ready ? chosen_ids($c, $st, $over) : [];
-    $extra = $ready ? extra_items($c, $chosen, $hasFile) : [];
-    $prods = products_by_id();
     $total = ($pkgOk ? (int)$st['pkg']['price_cents'] : 0) + ($dig ? (int)$dig['cents'] : 0);
-    foreach ($overEff as $i) {
-        $total += $i['eff'] ? (int)$prods[$i['eff']]['price_cents'] : 0;
+    $lines = ($pkgOk ? 1 : 0) + ($dig ? 1 : 0);
+    $hasFiles = (bool)$dig;
+    foreach ($items as $i) {
+        if ($i['skip']) {
+            continue;
+        }
+        $total += $i['unit'] * $i['qty'];
+        $lines += $i['qty'];
+        $hasFiles = $hasFiles || product_has_file($prods[$i['product']]);
     }
-    foreach ($extra as $i) {
-        $total += (int)$prods[$i['product']]['price_cents'] * $i['qty'];
-    }
-    $lines = ($pkgOk ? 1 : 0) + ($dig ? 1 : 0) + count(array_filter($overEff, fn($i) => $i['eff'] || $i['covered'])) + array_sum(array_column($extra, 'qty'));
-    return compact('st', 'had', 'pkgOk', 'ready', 'over', 'overEff', 'chosen', 'extra', 'dq', 'dig', 'hasFile', 'total', 'lines');
+    return compact('st', 'had', 'pkgOk', 'ready', 'dq', 'dig', 'hasFile', 'items', 'total', 'lines', 'hasFiles', 'allowed');
 }
 
 function cart_count(): int
@@ -335,6 +348,35 @@ function cart_count(): int
         $n += basket($c)['lines'];
     }
     return $n;
+}
+
+/** Auswahl (Paketfotos, Extras, Datei-Upgrade) beim Kind speichern, damit sie auch nach dem Schließen des Browsers bleibt. */
+function cart_save(int $cid): void
+{
+    $data = ['pkg' => $_SESSION['pkg'][$cid] ?? null, 'add' => $_SESSION['add'][$cid] ?? null, 'dig' => !empty($_SESSION['dig'][$cid])];
+    q('UPDATE children SET cart_json = ? WHERE id = ?', [json_encode($data), $cid]);
+}
+
+function cart_load(array $c): void
+{
+    $cid = (int)$c['id'];
+    if (isset($_SESSION['loaded'][$cid])) {
+        return;
+    }
+    $_SESSION['loaded'][$cid] = true;
+    $d = json_decode((string)($c['cart_json'] ?? ''), true);
+    if (!is_array($d)) {
+        return;
+    }
+    if (!empty($d['pkg']) && empty($_SESSION['pkg'][$cid])) {
+        $_SESSION['pkg'][$cid] = $d['pkg'];
+    }
+    if (!empty($d['add']) && empty($_SESSION['add'][$cid])) {
+        $_SESSION['add'][$cid] = $d['add'];
+    }
+    if (!empty($d['dig'])) {
+        $_SESSION['dig'][$cid] = true;
+    }
 }
 
 /** Code prüfen. Gibt [Art, Kind-ID] zurück: 'ok' (in die Sitzung aufgenommen) oder 'claim' (Karte noch nicht eingetragen). */
@@ -348,7 +390,7 @@ function try_code(string $raw): ?array
         flash(t('Zu viele Fehlversuche. Bitte in einer Stunde erneut versuchen.'), 'err');
         return null;
     }
-    $c = strlen($code) === 8 ? row('SELECT c.*, k.active, k.gallery_until, k.published_at, k.downloads_released_at FROM children c JOIN kindergartens k ON k.id = c.kg_id WHERE c.code = ?', [$code]) : null;
+    $c = strlen($code) === 8 ? row('SELECT c.*, k.active, k.gallery_until, k.published_at, k.downloads_released_at, k.order_deadline FROM children c JOIN kindergartens k ON k.id = c.kg_id WHERE c.code = ?', [$code]) : null;
     if (!$c) {
         q('INSERT INTO code_attempts (ip, ts) VALUES (?, ?)', [$ip, time()]);
         flash(t('Diesen Code kennen wir nicht. Bitte genau so eingeben, wie er auf der Karte steht.'), 'err');
@@ -377,7 +419,7 @@ function try_code(string $raw): ?array
 function child_downloads(int $childId): array
 {
     return rows("SELECT d.token, d.expires_at, o.order_no FROM deliveries d JOIN orders o ON o.id = d.order_id
-        WHERE o.child_id = ? AND o.status <> 'storniert' AND (d.expires_at IS NULL OR d.expires_at >= date('now')) ORDER BY o.id DESC", [$childId]);
+        WHERE o.child_id = ? AND o.status IN ('bezahlt', 'in_produktion', 'ausgeliefert') AND (d.expires_at IS NULL OR d.expires_at >= date('now')) ORDER BY o.id DESC", [$childId]);
 }
 
 function code_redirect(?array $r): void
@@ -393,16 +435,6 @@ function pay_text(array $kg): string
     return t(kg_card_cfg($kg)['pay'] ?: 'Bezahlung bei Abholung');
 }
 
-/** Bezeichnung einer Bestellposition für Eltern (Paket- und Produktnamen aus der Vorlage werden übersetzt). */
-function item_label(array $i): string
-{
-    $n = (string)$i['product_name'];
-    if (strpos($n, 'Datei-Upgrade zu ') === 0) {
-        return t('Datei-Upgrade zu {paket}', ['paket' => t(substr($n, strlen('Datei-Upgrade zu ')))]);
-    }
-    return t($n);
-}
-
 function thumbs(array $ids): string
 {
     $h = '<div class="pkgthumbs">';
@@ -412,15 +444,6 @@ function thumbs(array $ids): string
     return $h . '</div>';
 }
 
-function steps_html(int $cur): string
-{
-    $h = '<ol class="steps">';
-    foreach ([t('Lieblingsfotos'), t('Paket füllen'), t('Übrige Fotos'), t('Dateien'), t('Bestellen')] as $i => $t) {
-        $n = $i + 1;
-        $h .= '<li' . ($n === $cur ? ' aria-current="step"' : '') . ($n < $cur ? ' class="done"' : '') . '><span>' . $n . '</span>' . h($t) . '</li>';
-    }
-    return $h . '</ol>';
-}
 
 function photo_ok_for(int $photoId, array $c): bool
 {
@@ -491,8 +514,8 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
             redirect('index.php?p=claim');
         }
         $now = gmdate('Y-m-d H:i:s');
-        q('UPDATE children SET first_name = ?, last_name = ?, parent_name = ?, parent_email = ?, parent_phone = ?, claimed_at = ?, terms_accepted_at = ?, lang = ? WHERE id = ?',
-            [$f['first_name'], $f['last_name'], $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang(), $claimId]);
+        q('UPDATE children SET first_name = ?, last_name = ?, parent_name = ?, parent_email = ?, parent_phone = ?, claimed_at = ?, terms_accepted_at = ?, lang = ?, consent_gallery = 1, consent_group = ? WHERE id = ?',
+            [$f['first_name'], $f['last_name'], $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang(), isset($_POST['agree_group']) ? 1 : 0, $claimId]);
         unset($_SESSION['claim'], $_SESSION['claim_form']);
         session_regenerate_id(true);
         if (!in_array($claimId, $_SESSION['children'], true)) {
@@ -535,49 +558,41 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
         $back($_POST['back'] ?? 'gallery', 'ph' . $pid);
     }
 
-    if ($p === 'pkg_select') {
-        $pkg = row('SELECT * FROM packages WHERE id = ? AND active = 1', [(int)($_POST['package'] ?? 0)]);
-        $sameGroup = $pkg && ((int)$pkg['group_id'] === (int)$c['group_id'] || ($pkg['group_id'] === null && !$c['group_id']));
-        $dest = 'gallery';
-        if ($pkg && $sameGroup && $open && child_ordered_package($cid) === null) {
-            $cur = pending_package($c);
-            if (!pkg_possible($pkg, $c)) {
-                flash(t('Für dieses Paket sind keine Fotos online.'), 'warn');
-            } elseif ($cur && (int)$pkg['price_cents'] <= (int)$cur['price_cents']) {
-                flash(t('Du hast bereits {paket} gewählt. Ein Wechsel auf ein kleineres Paket ist nicht möglich.', ['paket' => t($cur['name'])]), 'err');
-            } else {
-                $before = $cur ? pkg_state($c) : null;
-                q('UPDATE children SET package_id = ?, package_chosen_at = CURRENT_TIMESTAMP, no_order = 0 WHERE id = ?', [$pkg['id'], $cid]);
-                $c['package_id'] = $pkg['id'];
-                $_SESSION['pkg'][$cid] = ['package' => (int)$pkg['id'], 'fill' => [], 'group' => $before['group'] ?? []];
-                if ($before) {
-                    // Upgrade: die bisherigen Paketfotos und übrige Lieblingsfotos kommen ins neue Paket
-                    $st = pkg_state($c);
-                    pkg_prefill($c, $st, $before['photos']);
-                    foreach (pkg_state($c)['photos'] as $pid) {
-                        unset($_SESSION['over'][$cid][$pid]);
-                    }
-                    flash(t('Du hast jetzt das {paket}.', ['paket' => t($pkg['name'])]));
-                    $dest = 'fill';
-                }
+    if ($p === 'pkg_select') { // Paket wählen oder wechseln (bis zur Bestellung, nie unter das Paket aus der Anmeldung)
+        $pkg = null;
+        foreach (allowed_packages($c) as $ap) {
+            if ((int)$ap['id'] === (int)($_POST['package'] ?? 0)) {
+                $pkg = $ap;
             }
         }
-        $back($dest);
+        if (!$pkg || !$open) {
+            flash(t('Dieses Paket kann nicht gewählt werden.'), 'err');
+            $back('package');
+        }
+        $before = pkg_state($c);
+        q('UPDATE children SET package_id = ?, package_chosen_at = CURRENT_TIMESTAMP, no_order = 0 WHERE id = ?', [$pkg['id'], $cid]);
+        $c['package_id'] = $pkg['id'];
+        $_SESSION['pkg'][$cid] = ['package' => (int)$pkg['id'], 'fill' => [], 'group' => $before['group'] ?? []];
+        if ($before && (int)$before['pkg']['id'] !== (int)$pkg['id'] && $before['photos']) {
+            pkg_prefill($c, pkg_state($c), $before['photos']); // bisherige Paketfotos wandern mit
+            flash(t('Du hast jetzt das {paket}.', ['paket' => t($pkg['name'])]));
+        }
+        cart_save($cid);
+        $back($_POST['back'] ?? 'fill');
     }
 
-    if ($p === 'slot_set') { // ein Produkt des Pakets mit einem Foto belegen
+    if ($p === 'slot_set') { // Wizard: ein Produkt des Pakets mit einem Foto belegen
         $slot = (int)($_POST['slot'] ?? -1);
         $pid = (int)($_POST['photo'] ?? 0);
-        $next = $slot + 1;
+        $next = $slot;
         if ($open && ($st = pkg_state($c)) && isset($st['slots'][$slot]) && in_array($pid, $st['portraits'], true)) {
             $others = array_values(array_unique(array_filter($st['fill'], fn($v, $i) => $v !== null && $i !== $slot, ARRAY_FILTER_USE_BOTH)));
             if (!in_array($pid, $others, true) && count($others) >= $st['n'] && $st['n'] > 1) {
                 flash(t('In dein Paket passen höchstens {n} verschiedene Fotos. Nimm ein Foto, das schon im Paket ist, oder tausche zuerst eines aus.', ['n' => $st['n']]), 'warn');
-                $next = $slot;
             } else {
                 $_SESSION['pkg'][$cid]['fill'][$slot] = $pid;
-                unset($_SESSION['over'][$cid][$pid]);
                 $st = pkg_state($c);
+                $next = -1;
                 for ($i = 1; $i <= count($st['slots']); $i++) { // nächster leerer Platz
                     $k = ($slot + $i) % count($st['slots']);
                     if ($st['fill'][$k] === null) {
@@ -585,17 +600,19 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
                         break;
                     }
                 }
+                cart_save($cid);
             }
         }
-        redirect('index.php?p=fill&child=' . $cid . '&slot=' . $next . '#plaetze');
+        redirect('index.php?p=fill&child=' . $cid . ($next >= 0 ? '&slot=' . $next : '&slot=done') . '#wizard');
     }
 
     if ($p === 'group_set') { // Gruppenfoto fürs Paket wählen
         $pid = (int)($_POST['photo'] ?? 0);
         if ($open && ($st = pkg_state($c)) && in_array($pid, $st['groups'], true)) {
             $_SESSION['pkg'][$cid]['group'] = [$pid];
+            cart_save($cid);
         }
-        $back($_POST['back'] ?? 'fill', 'ph' . $pid);
+        $back($_POST['back'] ?? 'fill', 'wizard');
     }
 
     if ($p === 'dig_set') { // Datei-Upgrade an/aus
@@ -604,55 +621,50 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
         } else {
             unset($_SESSION['dig'][$cid]);
         }
-        $back($_POST['back'] ?? 'files');
+        cart_save($cid);
+        $back($_POST['back'] ?? 'extras', 'dateien');
+    }
+
+    if ($p === 'add_set') { // Extras: Produkt zu einem Foto, Menge ändern oder entfernen
+        $pid = (int)($_POST['photo'] ?? 0);
+        $prod = (int)($_POST['product'] ?? 0);
+        $b = basket($c);
+        if ($open && in_array($pid, $b['allowed'], true) && isset(products_by_id()[$prod])) {
+            $cur = (int)($_SESSION['add'][$cid][$pid][$prod] ?? 0);
+            $new = isset($_POST['qty']) ? (int)$_POST['qty'] : $cur + (int)($_POST['delta'] ?? 1);
+            $new = max(0, min(product_has_file(products_by_id()[$prod]) ? 1 : 20, $new));
+            if ($new) {
+                $_SESSION['add'][$cid][$pid][$prod] = $new;
+            } else {
+                unset($_SESSION['add'][$cid][$pid][$prod]);
+            }
+            cart_save($cid);
+        }
+        if ($ajax) {
+            header('Content-Type: application/json');
+            echo json_encode(['ok' => true]);
+            exit;
+        }
+        $back($_POST['back'] ?? 'extras', 'ph' . $pid);
     }
 
     if ($p === 'next') { // „Weiter“ im Bestell-Assistenten
         $from = $_POST['from'] ?? 'gallery';
         $st = pkg_state($c);
-        if ($from === 'gallery' && $st && !group_only($c, $st)) {
-            pkg_prefill($c, $st);
+        $ordered = child_ordered_package($cid) !== null;
+        if ($from === 'gallery') {
+            $back($ordered || (!allowed_packages($c) && !$st) ? 'extras' : 'package');
+        }
+        if ($from === 'package') {
+            $back($st ? 'fill' : (package_required($c) ? 'package' : 'extras'));
+        }
+        if ($from === 'fill') {
+            $back($st && $st['complete'] ? 'extras' : 'fill');
+        }
+        if ($st && !$st['complete']) {
             $back('fill');
         }
-        $st = pkg_state($c);
-        if ($st && !$st['complete']) {
-            $back(group_only($c, $st) ? 'gallery' : 'fill');
-        }
-        $b = basket($c);
-        if (in_array($from, ['gallery', 'fill'], true) && leftover($c, $st)) {
-            $back('over');
-        }
-        if (in_array($from, ['gallery', 'fill', 'over'], true) && $b['dq']) {
-            $back('files');
-        }
-        $back('cart');
-    }
-
-    if ($p === 'over_set') { // Überhang: Foto einzeln dazunehmen oder weglassen
-        $pid = (int)($_POST['photo'] ?? 0);
-        $prod = (int)($_POST['product'] ?? 0);
-        if ($open && in_array($pid, leftover($c, pkg_state($c)), true)) {
-            if ($prod && isset(products_by_id()[$prod])) {
-                $_SESSION['over'][$cid][$pid] = $prod;
-            } else {
-                unset($_SESSION['over'][$cid][$pid]);
-            }
-        }
-        $back($_POST['back'] ?? 'over', 'ph' . $pid);
-    }
-
-    if ($p === 'extra_set') { // „Noch ein Abzug“: Produkt und Menge
-        $pid = (int)($_POST['photo'] ?? 0);
-        $b = basket($c);
-        if ($open && in_array($pid, $b['chosen'], true)) {
-            $e = $_SESSION['extra'][$cid][$pid] ?? ['p' => (int)(overflow_products()[0]['id'] ?? 0), 'q' => 0];
-            if (isset($_POST['product']) && isset(products_by_id()[(int)$_POST['product']])) {
-                $e['p'] = (int)$_POST['product'];
-            }
-            $e['q'] = max(0, min(20, (int)$e['q'] + (int)($_POST['delta'] ?? 0)));
-            $_SESSION['extra'][$cid][$pid] = $e;
-        }
-        $back('cart', 'x' . $pid);
+        $back('review');
     }
 
     if ($p === 'save_email') {
@@ -672,27 +684,30 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
         $email = trim((string)($_POST['email'] ?? ''));
         $phone = trim((string)($_POST['phone'] ?? ''));
         $note = trim((string)($_POST['note'] ?? ''));
-        $backCart = 'index.php?p=cart&child=' . $cid;
-        if ($name === '' || !isset($_POST['agree'])) {
-            flash(t('Bitte Namen angeben und die Bestellung bestätigen.'), 'err');
-            redirect($backCart);
-        }
-        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            flash(t('Die E-Mail-Adresse scheint nicht zu stimmen.'), 'err');
-            redirect($backCart);
-        }
+        $backCart = 'index.php?p=review&child=' . $cid;
+        $_SESSION['order_form'] = compact('name', 'email', 'phone', 'note');
         $plan = [];
+        $needMail = false;
         foreach ($kids as $kid => $kc) {
             $b = basket($kc);
-            if ($b['st'] && !$b['pkgOk'] && ($b['over'] || $b['extra'])) {
+            if ($b['st'] && !$b['pkgOk'] && $b['lines'] > 0) {
                 flash(t('Für {kind} fehlen noch Fotos im Paket.', ['kind' => child_name($kc)]), 'err');
                 redirect('index.php?p=fill&child=' . $kid);
             }
             if ($b['lines'] > 0) {
                 $plan[$kid] = $b;
+                $needMail = $needMail || $b['hasFiles'];
             }
         }
         if (!$plan) {
+            redirect($backCart);
+        }
+        if ($name === '' || !isset($_POST['agree'])) {
+            flash(t('Bitte Namen angeben und die Bestellung bestätigen.'), 'err');
+            redirect($backCart);
+        }
+        if (($email !== '' || $needMail) && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            flash($needMail && $email === '' ? t('Für deine Dateien brauchen wir deine E-Mail-Adresse.') : t('Die E-Mail-Adresse scheint nicht zu stimmen.'), 'err');
             redirect($backCart);
         }
         $prods = products_by_id();
@@ -713,8 +728,7 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
                 $pkg = $st['pkg'];
                 q($insItem, [$oid, null, null, null, $pkg['name'], null, $pkg['price_cents'], 1, 'package', $pkg['id']]);
                 $total += (int)$pkg['price_cents'];
-                // je Foto und Produkt eine Zeile (dasselbe Foto kann mehrere Plätze belegen)
-                $agg = [];
+                $agg = []; // je Foto und Produkt eine Zeile (dasselbe Foto kann mehrere Plätze belegen)
                 foreach ($st['slots'] as $i => $prod) {
                     $k = $st['fill'][$i] . '|' . $prod['id'];
                     $agg[$k] = ($agg[$k] ?? 0) + 1;
@@ -744,27 +758,28 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
                     }
                 }
             }
-            $merged = [];
-            foreach (array_merge(array_map(fn($i) => ['photo' => $i['photo'], 'product' => $i['eff'], 'qty' => 1], array_filter($b['overEff'], fn($i) => $i['eff'])), $b['extra']) as $i) {
-                $k = $i['photo'] . '|' . $i['product'];
-                if (!isset($merged[$k])) {
-                    $merged[$k] = $i;
-                    $merged[$k]['qty'] = 0;
+            foreach ($b['items'] as $i) {
+                if ($i['skip']) {
+                    continue; // Datei ist schon gekauft bzw. im Upgrade
                 }
-                $merged[$k]['qty'] += $i['qty'];
-            }
-            foreach ($merged as $i) {
                 $ph = $photoRow((int)$i['photo']);
                 $pr = $prods[$i['product']] ?? null;
                 if (!$ph || !$pr) {
                     continue;
                 }
-                q($insItem, [$oid, $ph['id'], $ph['orig_name'], $pr['id'], $pr['name'], $pr['lab_code'], $pr['price_cents'], $i['qty'], 'extra', null]);
-                $total += (int)$pr['price_cents'] * $i['qty'];
+                $nm = $pr['name'];
+                $code = $pr['lab_code'];
+                if ($i['note'] === 'covered') { // Datei schon vorhanden: nur der Abzug
+                    $po = print_only_product((int)$pr['id']);
+                    $nm = $prods[$po]['name'] ?? $nm;
+                    $code = $prods[$po]['lab_code'] ?? $code;
+                }
+                q($insItem, [$oid, $ph['id'], $ph['orig_name'], $pr['id'], $nm, $code, $i['unit'], $i['qty'], 'extra', null]);
+                $total += $i['unit'] * $i['qty'];
             }
             q('UPDATE orders SET order_no = ?, total_cents = ? WHERE id = ?', [date('y') . '-' . str_pad((string)$oid, 4, '0', STR_PAD_LEFT), $total, $oid]);
             // Kontakt beim Kind merken (für Erinnerungen und Download-Links)
-            q("UPDATE children SET parent_name = COALESCE(NULLIF(parent_name, ''), ?), parent_email = COALESCE(NULLIF(parent_email, ''), NULLIF(?, '')), lang = ? WHERE id = ?", [$name, $email, lang(), $pc]);
+            q("UPDATE children SET parent_name = COALESCE(NULLIF(parent_name, ''), ?), parent_email = COALESCE(NULLIF(parent_email, ''), NULLIF(?, '')), lang = ?, cart_json = NULL WHERE id = ?", [$name, $email, lang(), $pc]);
             $created[] = $oid;
         }
         db()->commit();
@@ -773,64 +788,18 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
             redirect($backCart);
         }
         foreach (array_keys($plan) as $pc) {
-            unset($_SESSION['pkg'][$pc], $_SESSION['over'][$pc], $_SESSION['extra'][$pc], $_SESSION['dig'][$pc]);
+            unset($_SESSION['pkg'][$pc], $_SESSION['add'][$pc], $_SESSION['dig'][$pc]);
         }
+        unset($_SESSION['order_form']);
         $_SESSION['last_orders'] = $created;
-
-        // Bestätigung (Text in der Sprache der Eltern; an dich auf Deutsch)
-        $grand = 0;
-        $firstKg = null;
-        $firstChild = null;
-        $orderText = function () use ($created, $kids, &$grand, &$firstKg, &$firstChild): string {
-            $text = '';
-            $grand = 0;
-            foreach ($created as $oid) {
-                $o = row('SELECT * FROM orders WHERE id = ?', [$oid]);
-                $kc = $kids[(int)$o['child_id']];
-                $firstKg = $firstKg ?? kg_of($kc);
-                $firstChild = $firstChild ?? $kc;
-                $text .= t('Bestellung {nr} für {kind}', ['nr' => $o['order_no'], 'kind' => child_name($kc)]) . "\n";
-                $its = rows('SELECT * FROM order_items WHERE order_id = ? ORDER BY id', [$oid]);
-                $nDig = count(array_filter($its, fn($i) => $i['kind'] === 'digital'));
-                foreach ($its as $i) {
-                    if ($i['kind'] === 'pkg_photo' || $i['kind'] === 'digital') {
-                        continue;
-                    }
-                    $text .= '  ' . $i['qty'] . '× ' . item_label($i) . ($i['kind'] === 'addon' && $nDig ? ' (' . ($nDig === 1 ? t('1 Foto') : t('{n} Fotos', ['n' => $nDig])) . ')' : '') .
-                        ($i['photo_orig_name'] ? ' (' . $i['photo_orig_name'] . ')' : '') . '  ' . money($i['qty'] * $i['unit_cents']) . "\n";
-                }
-                $text .= '  ' . t('Summe') . ': ' . money((int)$o['total_cents']) . "\n\n";
-                $grand += (int)$o['total_cents'];
-            }
-            return $text;
-        };
-        $text = $orderText();
-        // Bestellübersicht als PDF: an die Eltern in ihrer Sprache, Kopie an das Studio
-        $pdfName = order_receipt_filename($created);
-        $pdf = $email !== '' ? order_receipt_pdf($created) : null;
-        if ($email !== '') {
-            send_template('order', $email, ['eltern' => $name, 'bestellung' => $text, 'summe' => money($grand), 'zahlung' => pay_text($firstKg),
-                'frist' => $firstKg['order_deadline'] ? date_de($firstKg['order_deadline']) : t('Bestellschluss'),
-                'link' => base_url() . '/?c=' . $firstChild['code'] . '&lang=' . lang()], 'order:' . $created[0], lang(),
-                $pdf !== null ? [[$pdfName, $pdf, 'application/pdf']] : []);
-        }
-        if (setting('admin_email') !== '') {
-            $prevLang = lang_set('de');
-            $adminText = $orderText();
-            lang_set($prevLang);
-            $pdfDe = lang() === 'de' && $pdf !== null ? $pdf : order_receipt_pdf($created, 'de');
-            send_mail(setting('admin_email'), "Neue Bestellung ($name)", $adminText . "\nGesamt: " . money($grand) . (lang() !== 'de' ? "\nSprache der Eltern: " . LANGS[lang()][1] : '') .
-                ($pdf !== null || $email === '' ? '' : "\n\n(Die Eltern haben keine Bestellübersicht als PDF bekommen – PDF-Erzeugung fehlgeschlagen.)") .
-                "\n\nAdmin: " . base_url() . '/admin.php?a=order&id=' . $created[0], 'admin', 'order:' . $created[0],
-                $pdfDe !== null ? [[$pdfName, $pdfDe, 'application/pdf']] : []);
-        }
+        order_mails($created); // Bestätigung an die Eltern (ihre Sprache) und Kopie an dich (deutsch)
         redirect('index.php?p=done');
     }
     redirect('index.php');
 }
 
 if ($p === 'logout') {
-    foreach (['children', 'pkg', 'over', 'extra', 'dig'] as $k) {
+    foreach (['children', 'pkg', 'add', 'dig', 'loaded'] as $k) {
         $_SESSION[$k] = [];
     }
     if (!empty($_SESSION['admin_preview'])) {
@@ -851,14 +820,14 @@ function page_head(string $title, bool $cart = true): void
 <html lang="<?= h(lang() === 'prs' ? 'fa-AF' : lang()) ?>" dir="<?= lang_dir() ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · <?= h($studio) ?></title>
-<link rel="stylesheet" href="assets/style.css?v=8">
+<link rel="stylesheet" href="assets/style.css?v=9">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="index.php"><?= h($studio) ?></a>
   <nav></nav>
   <?= lang_switcher() ?>
   <?php if ($kids && $cart): ?>
-    <a href="index.php?p=cart" class="btn small"><?= h(t('Warenkorb')) ?> (<span id="cartCount"><?= cart_count() ?></span>)</a>
+    <a href="index.php?p=review" class="btn small"><?= h(t('Warenkorb')) ?> (<span id="cartCount"><?= cart_count() ?></span>)</a>
     <a href="index.php?p=logout" class="small"><?= h(t('Abmelden')) ?></a>
   <?php endif; ?>
 </div></header>
@@ -872,7 +841,7 @@ function page_foot(): void
 {
     $c = setting('contact');
     echo '</div></main><footer class="foot"><div class="wrap">' . h(setting('studio_name')) . ($c ? ' · ' . h($c) : '') .
-        '<br>' . h(t(setting('privacy_text'))) . '</div></footer>' . shield_script() . '</body></html>';
+        '<br>' . h(t(setting('privacy_text'))) . '<br><a href="index.php?p=datenschutz">' . h(t('Datenschutz')) . '</a> · <a href="index.php?p=impressum">' . h(t('Impressum')) . '</a></div></footer>' . shield_script() . '</body></html>';
 }
 
 /**
@@ -914,7 +883,7 @@ function child_tabs(array $kids, int $cid, string $page): void
     }
     echo '<div class="childtabs">';
     foreach ($kids as $k) {
-        echo '<a href="index.php?p=' . h($page === 'cart' ? 'cart' : 'gallery') . '&child=' . $k['id'] . '" class="' . ($k['id'] == $cid ? 'on' : '') . '">' . h(child_name($k)) . '</a>';
+        echo '<a href="index.php?p=' . h($page === 'review' ? 'review' : 'gallery') . '&child=' . $k['id'] . '" class="' . ($k['id'] == $cid ? 'on' : '') . '">' . h(child_name($k)) . '</a>';
     }
     echo '</div>';
 }
@@ -930,28 +899,6 @@ function next_form(int $cid, string $from, string $label, bool $enabled = true):
         '<input type="hidden" name="from" value="' . h($from) . '"><button class="btn"' . ($enabled ? '' : ' disabled') . '>' . h($label) . '</button></form>';
 }
 
-/** Bestätigungsschritt für die (verbindliche) Paketwahl. */
-function confirm_card(array $c, ?array $st, string $page): string
-{
-    $id = (int)($_GET['paket'] ?? 0);
-    if (!$id || child_ordered_package((int)$c['id']) !== null || !ordering_open(kg_of($c))) {
-        return '';
-    }
-    $cand = row('SELECT * FROM packages WHERE id = ? AND active = 1', [$id]);
-    if (!$cand || !((int)$cand['group_id'] === (int)$c['group_id'] || ($cand['group_id'] === null && !$c['group_id']))
-        || !pkg_possible($cand, $c) || ($st && (int)$cand['price_cents'] <= (int)$st['pkg']['price_cents'])) {
-        return '';
-    }
-    $diff = $st ? ' <span class="muted" style="font-weight:400">(+ ' . money((int)$cand['price_cents'] - (int)$st['pkg']['price_cents']) . ')</span>' : '';
-    return '<div class="card pkgconfirm" id="pakete"><div class="step">' . h($st ? t('Paket wechseln') : t('Bitte bestätigen')) . '</div>' .
-        '<h2 style="margin-top:0">' . h(t($cand['name'])) . ' · ' . money((int)$cand['price_cents']) . $diff . '</h2>' .
-        '<p>' . h(t('Enthält: {inhalt}', ['inhalt' => package_contents($cand)])) . '</p>' .
-        '<p><b>' . h(t('Diese Wahl ist verbindlich.')) . '</b> ' . h($st ? t('Danach kannst du nicht mehr auf ein kleineres Paket wechseln, auch nicht zurück auf {paket}.', ['paket' => t($st['pkg']['name'])])
-            : t('Danach kannst du nicht mehr auf ein kleineres Paket wechseln.')) . '</p>' .
-        '<form method="post" action="index.php?p=pkg_select" class="actions">' . csrf_field() . '<input type="hidden" name="child" value="' . $c['id'] . '">' .
-        '<input type="hidden" name="package" value="' . $cand['id'] . '"><button class="btn">' . h(t('{paket} verbindlich wählen', ['paket' => t($cand['name'])])) . '</button>' .
-        '<a class="btn ghost" href="index.php?p=' . h($page) . '&child=' . $c['id'] . '">' . h(t('Abbrechen')) . '</a></form></div>';
-}
 
 function lightbox_html(): string
 {
@@ -1007,6 +954,31 @@ function gallery_script(int $cid, bool $hearts): string
     return (string)ob_get_clean();
 }
 
+// ---- Datenschutzerklärung und Impressum (Text im Admin unter Einstellungen) ----
+if ($p === 'datenschutz' || $p === 'impressum') {
+    $txt = setting($p === 'datenschutz' ? 'privacy_page' : 'imprint_page');
+    if (trim($txt) === '') {
+        $txt = $p === 'datenschutz' ? default_privacy_text() : default_imprint_text();
+    }
+    page_head($p === 'datenschutz' ? t('Datenschutz') : t('Impressum'), false);
+    echo '<div class="card legal" style="max-width:820px;margin:20px auto">' . lang_legal_note() . '<div lang="de" dir="ltr">';
+    foreach (preg_split('/\R{2,}/', trim($txt)) as $i => $block) {
+        $lines = preg_split('/\R/', $block);
+        if ($i === 0 && count($lines) === 1) {
+            echo '<h1>' . h($lines[0]) . '</h1>';
+            continue;
+        }
+        if (preg_match('/^\d+\.\s/', $lines[0]) && count($lines) > 1) {
+            echo '<h2>' . h(array_shift($lines)) . '</h2>';
+        }
+        $isList = $lines && count(array_filter($lines, fn($l) => str_starts_with(ltrim($l), '- '))) === count($lines);
+        echo $isList ? '<ul>' . implode('', array_map(fn($l) => '<li>' . h(substr(ltrim($l), 2)) . '</li>', $lines)) . '</ul>' : '<p>' . nl2br(h(implode("\n", $lines))) . '</p>';
+    }
+    echo '</div></div>';
+    page_foot();
+    exit;
+}
+
 // ---- Online-Fragebogen ----
 if ($p === 'anmeldung') {
     require APP_DIR . '/anmeldung.php';
@@ -1016,7 +988,7 @@ if ($p === 'anmeldung') {
 // ---- Download der fertigen Dateien ----
 if ($p === 'download') {
     $token = preg_replace('/[^a-f0-9]/', '', (string)($_GET['d'] ?? ''));
-    $d = $token ? row('SELECT d.*, o.order_no, o.child_id, o.kg_id FROM deliveries d JOIN orders o ON o.id = d.order_id WHERE d.token = ?', [$token]) : null;
+    $d = $token ? row("SELECT d.*, o.order_no, o.child_id, o.kg_id FROM deliveries d JOIN orders o ON o.id = d.order_id WHERE d.token = ? AND o.status IN ('bezahlt', 'in_produktion', 'ausgeliefert')", [$token]) : null;
     if ($d && !isset($_GET['lang']) && empty($_SESSION['lang']) && empty($_COOKIE['ps_lang'])) {
         $ol = val('SELECT lang FROM orders WHERE id = ?', [$d['order_id']]);
         if ($ol) {
@@ -1091,6 +1063,8 @@ if ($p === 'claim' && !empty($_SESSION['claim'])) {
           <div class="terms" lang="de" dir="ltr"><?= nl2br(h(setting('terms_text'))) ?></div>
           <label style="font-weight:400"><input type="checkbox" name="agree_terms" required> <?= h(t('Ich habe die AGB gelesen und akzeptiere sie.')) ?></label>
           <label style="font-weight:400"><input type="checkbox" name="agree_own" required> <?= h(t('Ich bin erziehungsberechtigt und das ist die Karte meines Kindes.')) ?></label>
+          <label style="font-weight:400"><input type="checkbox" name="agree_group" checked> <?= h(t('Ja, ich erlaube, dass mein Kind beim Gruppenfoto fotografiert wird. Das Gruppenfoto sehen alle Eltern der Gruppe.')) ?></label>
+          <p class="small muted"><?= h(t('Die Fotos werden nicht für Werbung verwendet und nicht an Dritte weitergegeben, außer an das Fotolabor für die Abzüge.')) ?> <a href="index.php?p=datenschutz" target="_blank"><?= h(t('Datenschutzerklärung')) ?></a></p>
           <div class="actions"><button class="btn"><?= h(t('Eintragen und Fotos ansehen')) ?></button><a class="btn ghost" href="index.php"><?= h(t('Abbrechen')) ?></a></div>
         </div>
       </form>
@@ -1100,8 +1074,8 @@ if ($p === 'claim' && !empty($_SESSION['claim'])) {
     exit;
 }
 
-// ---- Galerie, Paket füllen, übrige Fotos, Dateien ----
-if (in_array($p, ['gallery', 'fill', 'over', 'files'], true) && $kids) {
+// ---- Bestell-Assistent: ① Fotos ② Paket ③ Paket füllen ④ Extras ⑤ Übersicht ----
+if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $kids) {
     $cid = (int)($_GET['child'] ?? array_key_first($kids));
     if (!isset($kids[$cid])) {
         $cid = array_key_first($kids);
@@ -1115,6 +1089,9 @@ if (in_array($p, ['gallery', 'fill', 'over', 'files'], true) && $kids) {
         exit;
     }
     $open = ordering_open($kg);
+    if ($p !== 'gallery' && !$open) {
+        redirect('index.php?p=gallery&child=' . $cid);
+    }
     $st = $open ? pkg_state($c) : null;
     $b = $open ? basket($c) : null;
     $ordered = child_ordered_package($cid);
@@ -1122,43 +1099,88 @@ if (in_array($p, ['gallery', 'fill', 'over', 'files'], true) && $kids) {
     $portraits = array_values(array_filter($photos, fn($ph) => !$ph['group_id']));
     $groupPhotos = array_values(array_filter($photos, fn($ph) => (bool)$ph['group_id']));
     $favs = favorites_of($cid);
-    $gOnly = group_only($c, $st);
-    $packages = packages_for($c['group_id'] ? (int)$c['group_id'] : null);
-    $chooser = $open && !$st && $ordered === null && $packages;
-    if (($p === 'fill' && (!$st || $gOnly)) || ($p !== 'gallery' && !$open) || ($p === 'files' && !$b['dq'])) {
-        $p = $p === 'files' && $open ? 'cart' : 'gallery';
-        redirect('index.php?p=' . $p . '&child=' . $cid);
+    $allowedPk = $open ? allowed_packages($c) : [];
+    $prods = products_by_id();
+    if ($p === 'fill' && !$st) {
+        redirect('index.php?p=' . ($ordered !== null ? 'extras' : 'package') . '&child=' . $cid);
     }
-    $confirm = $open ? confirm_card($c, $st, $p) : '';
-    $upgrades = [];
-    foreach (($st && $open) ? package_upgrades($st['pkg']) : [] as $up) {
-        if (pkg_possible($up, $c)) {
-            $upgrades[] = $up;
-        }
+    if ($p === 'extras' && $st && !$st['complete']) {
+        redirect('index.php?p=fill&child=' . $cid);
     }
-    $wizard = $st && !$gOnly;
     $favLabel = fn(int $n) => $n === 0 ? t('Noch kein Lieblingsfoto markiert') : ($n === 1 ? t('1 Lieblingsfoto') : t('{n} Lieblingsfotos', ['n' => $n]));
     $tile = function (array $ph, string $inner, string $below = '', string $cls = '') {
         return '<div class="ph' . $cls . '" id="ph' . $ph['id'] . '"><div class="img" data-src="img.php?id=' . $ph['id'] . '&s=m"><img src="img.php?id=' . $ph['id'] . '&s=t" alt="" loading="lazy" draggable="false">' . $inner . '</div>' . $below . '</div>';
     };
-    $groupForm = function (array $ph, bool $on, string $back) use ($cid) {
-        return '<form method="post" action="index.php?p=group_set" class="pick">' . csrf_field() . '<input type="hidden" name="child" value="' . $cid . '">' .
-            '<input type="hidden" name="photo" value="' . $ph['id'] . '"><input type="hidden" name="back" value="' . h($back) . '">' .
-            '<button class="btn' . ($on ? ' ghost' : '') . '">' . h($on ? '✓ ' . t('Gewählt') : t('Dieses nehmen')) . '</button></form>';
+    $hidden = '<input type="hidden" name="child" value="' . $cid . '">';
+    $names = photo_names(array_column($photos, 'id'));
+    // Leiste „größeres / kleineres Paket“: an einer Stelle, oben
+    $upgradeBar = function (string $back) use ($st, $allowedPk, $cid, $hidden, $favs, $portraits, $prods): string {
+        if (!$st || count($allowedPk) < 2) {
+            return '';
+        }
+        $cur = (int)$st['pkg']['price_cents'];
+        $up = null;
+        $down = null;
+        foreach ($allowedPk as $pk) {
+            $pc = (int)$pk['price_cents'];
+            if ($pc > $cur && (int)$pk['n_photos'] > (int)$st['pkg']['n_photos'] && (!$up || $pc < (int)$up['price_cents'])) {
+                $up = $pk;
+            }
+            if ($pc < $cur && (!$down || $pc > (int)$down['price_cents'])) {
+                $down = $pk;
+            }
+        }
+        if (!$up && !$down) {
+            return '';
+        }
+        $btn = fn(array $pk, string $label, bool $ghost) => '<form method="post" action="index.php?p=pkg_select" style="margin:0">' . csrf_field() . $hidden .
+            '<input type="hidden" name="package" value="' . $pk['id'] . '"><input type="hidden" name="back" value="' . h($back) . '"><button class="btn small' . ($ghost ? ' ghost' : '') . '">' . h($label) . '</button></form>';
+        $h = '<div class="card upbar" id="upgrade"><div class="upbar-text">';
+        if ($up) {
+            $left = count(array_diff(array_intersect($favs, array_map('intval', array_column($portraits, 'id'))), $st['photos']));
+            $print = null;
+            foreach ($prods as $pr) {
+                if (product_codes($pr) === ['13x18']) {
+                    $print = (int)$pr['price_cents'];
+                }
+            }
+            $h .= '<b>' . h(t('Mit {paket}: {n} statt {m} Wunschfotos', ['paket' => t($up['name']), 'n' => (int)$up['n_photos'], 'm' => (int)$st['pkg']['n_photos']])) . ', + ' . money((int)$up['price_cents'] - (int)$st['pkg']['price_cents']) . '.</b>' .
+                ($left > 0 && $print ? ' <span class="muted">' . h(t('Einzeln würden deine übrigen {n} Lieblingsfotos mindestens {betrag} kosten.', ['n' => $left, 'betrag' => money($left * $print)])) . '</span>' : '');
+        } else {
+            $h .= h(t('Du hast das {paket} gewählt.', ['paket' => t($st['pkg']['name'])]));
+        }
+        $h .= '</div><div class="upbar-btns">' . ($up ? $btn($up, t('Auf {paket} wechseln', ['paket' => t($up['name'])]), false) : '') .
+            ($down ? $btn($down, t('Zurück zu {paket}', ['paket' => t($down['name'])]), true) : '') . '</div></div>';
+        return $h;
     };
-    $mark = fn(bool $on) => $on ? '<span class="pickmark">✓ ' . h(t('Im Paket')) . '</span>' : '';
+    // Schritte: immer 5, erreichbare Schritte sind Links
+    $stepNo = ['gallery' => 1, 'package' => 2, 'fill' => 3, 'extras' => 4, 'review' => 5][$p];
+    $reach = ['gallery' => true, 'package' => $ordered === null && (bool)$allowedPk, 'fill' => (bool)$st, 'extras' => ($st && $st['complete']) || $ordered !== null || !$st, 'review' => true];
+    $steps = function () use ($stepNo, $reach, $cid, $ordered): string {
+        $labels = ['gallery' => t('Lieblingsfotos'), 'package' => t('Paket wählen'), 'fill' => t('Paket füllen'), 'extras' => t('Extras'), 'review' => t('Übersicht')];
+        $h = '<ol class="steps">';
+        $n = 0;
+        foreach ($labels as $k => $l) {
+            $n++;
+            $done = $n < $stepNo || ($ordered !== null && in_array($k, ['package', 'fill'], true));
+            $inner = '<span>' . ($done && $n !== $stepNo ? '✓' : $n) . '</span>' . h($l);
+            $link = $reach[$k] && $n !== $stepNo && !($ordered !== null && in_array($k, ['package', 'fill'], true));
+            $h .= '<li' . ($n === $stepNo ? ' aria-current="step"' : '') . ($done ? ' class="done"' : '') . '>' . ($link ? '<a href="index.php?p=' . $k . '&child=' . $cid . '">' . $inner . '</a>' : $inner) . '</li>';
+        }
+        return $h . '</ol>';
+    };
 
     page_head(t('Galerie') . ' ' . child_name($c));
     child_tabs($kids, $cid, $p);
 
-    if ($p === 'gallery') {
+    if ($p === 'gallery') { // ① Lieblingsfotos
         echo '<h1>' . h(child_name($c)) . '</h1><p class="muted">' . h($kg['name']) . ($c['gname'] ? ' · ' . h($c['gname']) : '') . '</p>';
         echo '<div class="card infoline"><span>' . ($open && $kg['order_deadline'] ? '<b>' . h(t('Bestellschluss: {datum}', ['datum' => date_de($kg['order_deadline'])])) . '</b> · ' : '') . h(pay_text($kg)) . '</span>' .
             '<a href="index.php?p=add" class="small">+ ' . h(t('Geschwisterkind hinzufügen')) . '</a></div>';
         if (!$open) {
             echo '<div class="flash flash-warn">' . h(t('Die Bestellfrist ist abgelaufen. Die Fotos können nur noch angesehen werden.')) . '</div>';
         }
-        if ($open && $ordered !== null && !$st) {
+        if ($open && $ordered !== null) {
             echo '<div class="flash flash-ok">' . th('Für {kind} ist {paket} bestellt.', ['kind' => h($c['first_name'] ?: t('dieses Kind')), 'paket' => '<b>' . h(t($ordered)) . '</b>']) . ' ' .
                 h($kg['order_deadline'] ? t('Bis {datum} kannst du einzelne Fotos nachbestellen.', ['datum' => date_de($kg['order_deadline'])]) : t('Bis zum Bestellschluss kannst du einzelne Fotos nachbestellen.')) . '</div>';
         }
@@ -1170,408 +1192,356 @@ if (in_array($p, ['gallery', 'fill', 'over', 'files'], true) && $kids) {
             echo '</div></div>';
         }
         if ($open && empty($c['parent_email']) && $photos) {
-            echo '<form method="post" action="index.php?p=save_email" class="card emailcard">' . csrf_field() . '<input type="hidden" name="child" value="' . $cid . '">' .
+            echo '<form method="post" action="index.php?p=save_email" class="card emailcard">' . csrf_field() . $hidden .
                 '<label for="em" style="margin-top:0">' . h(t('Erinnerung vor dem Bestellschluss per E-Mail?')) . '</label><div class="row"><div><input type="email" id="em" name="email" placeholder="name@beispiel.at" autocomplete="email" dir="ltr" required></div>' .
                 '<div class="shrink"><button class="btn ghost">' . h(t('Eintragen')) . '</button></div></div></form>';
         }
-        echo $confirm;
-        if ($chooser && !$confirm) {
-            echo '<div class="card" id="pakete"><h2 style="margin-top:0">' . h(t('Wähle zuerst dein Paket')) . '</h2><p class="muted">' . h(t('Deine Wahl ist verbindlich: Ein späterer Wechsel auf ein kleineres Paket ist nicht möglich.')) . '</p><div class="pkgs">';
-            foreach ($packages as $pk) {
-                $ok = pkg_possible($pk, $c);
-                echo '<div class="pkg"><div class="pkg-name">' . h(t($pk['name'])) . '</div><div class="pkg-price">' . money((int)$pk['price_cents']) . '</div>' .
-                    ($pk['description'] ? '<p>' . nl2br(h(t($pk['description']))) . '</p>' : '') . '<p class="small muted">' . h(t('Enthält: {inhalt}', ['inhalt' => package_contents($pk)])) . '</p>' .
-                    ($ok ? '<a class="btn" href="index.php?p=gallery&child=' . $cid . '&paket=' . $pk['id'] . '#pakete">' . h(t('Dieses Paket wählen')) . '</a>'
-                         : '<button class="btn" disabled>' . h((int)$pk['n_photos'] > 0 ? t('Keine Einzelfotos vorhanden') : t('Gruppenfoto noch nicht online')) . '</button>') . '</div>';
-            }
-            echo '</div></div>';
-        }
-        if (!$photos || (!$gOnly && !$portraits && !$chooser)) {
-            echo '<div class="card"><p style="margin:0">' . h($photos ? ($c['first_name'] ? t('Die Einzelfotos von {kind} sind noch nicht online.', ['kind' => $c['first_name']]) : t('Die Einzelfotos deines Kindes sind noch nicht online.')) : t('Die Fotos sind noch nicht online.')) . ' ' .
+        if (!$photos) {
+            echo '<div class="card"><p style="margin:0">' . h(t('Die Fotos sind noch nicht online.')) . ' ' .
                 h(!empty($c['parent_email']) ? t('Wir schicken dir eine E-Mail, sobald es so weit ist.') : t('Bitte schau in ein paar Tagen wieder vorbei.')) . '</p></div>';
             page_foot();
             exit;
         }
-        if ($wizard) {
-            echo steps_html(1);
+        if ($open) {
+            echo $steps();
         }
-        if ($st) {
-            echo '<p class="pkgline">' . h(t('Dein Paket:')) . ' <b>' . h(t($st['pkg']['name'])) . '</b> · ' . h(package_contents($st['pkg'])) . '</p>';
-        }
-        if ($gOnly) {
-            // Nur Gruppenbild: Gruppenfoto auswählen (wenn es mehrere gibt)
-            $choose = $st && count($groupPhotos) > 1;
-            echo '<h2>' . h($choose ? t('Welches Gruppenfoto möchtest du?') : t('Gruppenfoto')) . '</h2><div class="gal">';
-            foreach ($groupPhotos as $ph) {
-                $on = $st && in_array((int)$ph['id'], $st['group'], true);
-                echo $tile($ph, $mark($on), $choose ? $groupForm($ph, $on, 'gallery') : '', $on ? ' picked' : '');
-            }
-            echo '</div><div style="height:70px"></div>';
-            if ($st && $st['complete']) {
-                bar(h(t($st['pkg']['name'])) . ' · ' . money((int)$st['pkg']['price_cents']), next_form($cid, 'gallery', t('Weiter') . ' →'));
-            } elseif ($ordered !== null && $open) {
-                bar(h(t('Nachbestellen')), next_form($cid, 'gallery', t('Abzüge und Dateien') . ' →'));
-            }
-        } else {
-            $hearts = $open && !$chooser;
+        $hearts = $open && $portraits;
+        if ($portraits) {
             if ($hearts) {
                 echo '<h2>' . h(t('Tippe auf ♥ bei allen Fotos, die dir gefallen')) . '</h2><p class="muted small">' . h(t('{n} Fotos. Zum Vergrößern aufs Foto tippen.', ['n' => count($portraits)])) . '</p>';
             }
             echo '<div class="gal">';
             foreach ($portraits as $ph) {
                 $on = in_array((int)$ph['id'], $favs, true);
-                $heart = $hearts ? '<form method="post" action="index.php?p=fav" class="favform">' . csrf_field() . '<input type="hidden" name="child" value="' . $cid . '"><input type="hidden" name="photo" value="' . $ph['id'] . '">' .
+                $heart = $hearts ? '<form method="post" action="index.php?p=fav" class="favform">' . csrf_field() . $hidden . '<input type="hidden" name="photo" value="' . $ph['id'] . '">' .
                     '<button class="heart" aria-pressed="' . ($on ? 'true' : 'false') . '" aria-label="' . h(t('Lieblingsfoto')) . '">' . ($on ? '♥' : '♡') . '</button></form>' : '';
                 echo $tile($ph, $heart, '', $on && $hearts ? ' fav' : '');
             }
             echo '</div>';
-            if ($groupPhotos) {
-                echo '<h2>' . h(t('Gruppenfoto')) . '</h2><div class="gal">';
-                foreach ($groupPhotos as $ph) {
-                    echo $tile($ph, '');
-                }
-                echo '</div>';
-            }
-            echo '<div style="height:70px"></div>';
-            if ($hearts && ($st || $ordered !== null || !package_required($c))) {
-                bar('<b id="favCount">' . h($favLabel(count($favs))) . '</b>', next_form($cid, 'gallery', ($st ? t('Weiter') : t('Nachbestellen')) . ' →'));
-            }
+        } elseif ($open) {
+            echo '<div class="card"><p style="margin:0">' . h($c['first_name'] ? t('Die Einzelfotos von {kind} sind noch nicht online.', ['kind' => $c['first_name']]) : t('Die Einzelfotos deines Kindes sind noch nicht online.')) . '</p></div>';
         }
-        echo lightbox_html() . gallery_script($cid, $open && !$chooser && !$gOnly);
+        if ($groupPhotos) {
+            echo '<h2>' . h(t('Gruppenfoto')) . '</h2><div class="gal">';
+            foreach ($groupPhotos as $ph) {
+                echo $tile($ph, '');
+            }
+            echo '</div>';
+        }
+        echo '<div style="height:70px"></div>';
+        if ($open) {
+            bar($portraits ? '<b id="favCount">' . h($favLabel(count($favs))) . '</b>' : h(t('Gruppenfoto')), next_form($cid, 'gallery', ($ordered !== null ? t('Nachbestellen') : t('Weiter')) . ' →'));
+        }
+        echo lightbox_html() . gallery_script($cid, $hearts);
         page_foot();
         exit;
     }
 
-    if ($p === 'fill') {
-        // Schritt 2: jedes Produkt des Pakets bekommt ein Foto, das teuerste zuerst
+    if ($p === 'package') { // ② Paket wählen
+        echo $steps();
+        $floor = reg_floor($c);
+        $rec = recommend_package($c, $allowedPk);
+        echo '<h1>' . h(t('Wähle dein Paket')) . '</h1>';
+        if ($floor) {
+            echo '<p class="muted">' . h(t('Bei der Anmeldung hast du {paket} gewählt. Ein größeres Paket ist jederzeit möglich, ein kleineres nicht.', ['paket' => t($floor['name'])])) . '</p>';
+        } else {
+            echo '<p class="muted">' . h(t('Verbindlich wird deine Wahl erst mit der Bestellung.')) . '</p>';
+        }
+        if (!$allowedPk) {
+            echo '<div class="card"><p style="margin:0">' . h(t('Für dieses Kind gibt es gerade kein Paket.')) . '</p></div>';
+        } else {
+            echo '<div class="pkgs">';
+            foreach ($allowedPk as $pk) {
+                $isCur = $st && (int)$st['pkg']['id'] === (int)$pk['id'];
+                $isRec = $rec && (int)$rec['id'] === (int)$pk['id'];
+                echo '<div class="pkg' . ($isCur ? ' on' : '') . '">' . ($isRec ? '<div class="step">' . h(t('Empfehlung')) . '</div>' : '') .
+                    '<div class="pkg-name">' . h(t($pk['name'])) . '</div><div class="pkg-price">' . money((int)$pk['price_cents']) . '</div>' .
+                    ($pk['description'] ? '<p>' . nl2br(h(t($pk['description']))) . '</p>' : '') . '<p class="small muted">' . h(t('Enthält: {inhalt}', ['inhalt' => package_contents($pk)])) . '</p>' .
+                    ($isRec && count($favs) ? '<p class="small"><b>' . h(t('Du hast {n} Lieblingsfotos markiert.', ['n' => count($favs)])) . '</b></p>' : '') .
+                    '<form method="post" action="index.php?p=pkg_select">' . csrf_field() . $hidden . '<input type="hidden" name="package" value="' . $pk['id'] . '"><input type="hidden" name="back" value="fill">' .
+                    '<button class="btn' . ($isCur ? ' ghost' : '') . '" style="width:100%;justify-content:center">' . h($isCur ? '✓ ' . t('Gewählt') . ' – ' . t('weiter') : t('Dieses Paket wählen')) . '</button></form></div>';
+            }
+            echo '</div>';
+        }
+        echo '<div style="height:70px"></div>';
+        bar($st ? h(t('Dein Paket:')) . ' <b>' . h(t($st['pkg']['name'])) . '</b>' : h(t('Noch kein Paket gewählt')),
+            next_form($cid, 'package', ($st ? t('Weiter') : t('Ohne Paket weiter')) . ' →', (bool)$st || !package_required($c)));
+        page_foot();
+        exit;
+    }
+
+    if ($p === 'fill') { // ③ Paket füllen (Wizard)
+        echo $steps() . $upgradeBar('fill');
         $nSlots = count($st['slots']);
-        $sel = isset($_GET['slot']) ? max(0, min($nSlots - 1, (int)$_GET['slot'])) : (int)(array_search(null, $st['fill'], true) ?: 0);
         $single = $st['n'] === 1;
-        echo steps_html(2) . $confirm;
-        echo '<h1>' . h(t('Fülle dein {paket}', ['paket' => t($st['pkg']['name'])])) . '</h1><p>' .
-            h($single ? t('Wähle dein Wunschfoto. Alle Abzüge im Paket bekommen dieses Foto.')
-                : t('Wähle für jedes Produkt ein Foto. Dasselbe Foto darf mehrmals vorkommen, insgesamt bis zu {n} verschiedene Fotos.', ['n' => $st['n']])) . '</p>';
-        echo '<div class="slots" id="plaetze">';
-        foreach ($st['slots'] as $i => $prod) {
+        $needGroupPick = $st['needG'] && count($st['groups']) > 1;
+        // aktueller Schritt im Wizard: erster leerer Platz, dann (bei mehreren) das Gruppenfoto, dann fertig
+        $firstEmpty = array_search(null, $st['fill'], true);
+        $req = $_GET['slot'] ?? '';
+        if ($req === 'group' && $needGroupPick) {
+            $cur = 'group';
+        } elseif ($req !== '' && ctype_digit((string)$req) && (int)$req < $nSlots) {
+            $cur = (int)$req;
+        } elseif ($firstEmpty !== false) {
+            $cur = (int)$firstEmpty;
+        } elseif ($req !== 'done' && $needGroupPick && empty($_SESSION['pkg'][$cid]['group_ok'])) {
+            $cur = 'group';
+        } else {
+            $cur = 'done';
+        }
+        if ($cur === 'group') {
+            $_SESSION['pkg'][$cid]['group_ok'] = true;
+        }
+        if ($single && is_int($cur)) {
+            $cur = 0; // ein Wunschfoto für alle Produkte
+        }
+        echo '<h1>' . h(t('Fülle dein {paket}', ['paket' => t($st['pkg']['name'])])) . '</h1>';
+        // Übersicht der Plätze (antippen = ändern)
+        echo '<div class="slots" id="wizard">';
+        $shown = $single ? [0] : array_keys($st['slots']);
+        foreach ($shown as $i) {
+            $prod = $st['slots'][$i];
             $pid = $st['fill'][$i];
-            $cls = ($i === $sel && !$single ? ' on' : '') . ($pid ? '' : ' empty');
-            $inner = ($pid ? '<img src="img.php?id=' . $pid . '&s=t" alt="" draggable="false">' : '<span class="ph0">?</span>') . '<span>' . h(t($prod['name'])) . '</span>';
-            echo $single ? '<div class="slot' . $cls . '">' . $inner . '</div>'
-                : '<a class="slot' . $cls . '" href="index.php?p=fill&child=' . $cid . '&slot=' . $i . '#plaetze"' . ($i === $sel ? ' aria-current="true"' : '') . '>' . $inner . '</a>';
+            $label = $single ? items_text(pkg_items($st['pkg'])) : t($prod['name']);
+            echo '<a class="slot' . ($cur === $i ? ' on' : '') . ($pid ? '' : ' empty') . '" href="index.php?p=fill&child=' . $cid . '&slot=' . $i . '#wizard">' .
+                ($pid ? '<img src="img.php?id=' . $pid . '&s=t" alt="" draggable="false">' : '<span class="ph0">' . ($i + 1) . '</span>') . '<span>' . h($label) . '</span></a>';
         }
         if ($st['group_product']) {
             $g = $st['group'][0] ?? null;
-            echo '<div class="slot group' . ($g ? '' : ' empty') . '">' . ($g ? '<img src="img.php?id=' . $g . '&s=t" alt="" draggable="false">' : '<span class="ph0">?</span>') .
-                '<span>' . h(t('Gruppenfoto')) . ' · ' . h(t($st['group_product']['name'])) . '</span></div>';
+            $inner = ($g ? '<img src="img.php?id=' . $g . '&s=t" alt="" draggable="false">' : '<span class="ph0">G</span>') . '<span>' . h(t('Gruppenfoto')) . '</span>';
+            echo $needGroupPick ? '<a class="slot group' . ($cur === 'group' ? ' on' : '') . '" href="index.php?p=fill&child=' . $cid . '&slot=group#wizard">' . $inner . '</a>' : '<div class="slot group">' . $inner . '</div>';
         }
         echo '</div>';
-        $cur = $st['fill'][$sel] ?? null;
-        echo '<h2>' . h($single ? t('Welches Foto möchtest du?') : t('Foto für: {produkt}', ['produkt' => t($st['slots'][$sel]['name'])])) . '</h2>';
-        $grid = function (array $list, string $cls = '') use ($tile, $st, $sel, $cur, $cid, $mark) {
-            echo '<div class="gal' . $cls . '">';
-            foreach ($list as $ph) {
-                $id = (int)$ph['id'];
-                $inPkg = in_array($id, $st['photos'], true);
-                $here = $cur === $id;
-                $label = $here ? '✓ ' . t('Gewählt') : ($inPkg ? t('Auch hier nehmen') : t('Dieses Foto nehmen'));
-                $form = '<form method="post" action="index.php?p=slot_set" class="pick">' . csrf_field() . '<input type="hidden" name="child" value="' . $cid . '">' .
-                    '<input type="hidden" name="slot" value="' . $sel . '"><input type="hidden" name="photo" value="' . $id . '"><button class="btn' . ($here ? ' ghost' : '') . '"' . ($here ? ' disabled' : '') . '>' . h($label) . '</button></form>';
-                echo $tile($ph, $mark($inPkg), $form, $inPkg ? ' picked' : '');
-            }
-            echo '</div>';
-        };
-        $favPhotos = array_values(array_filter($portraits, fn($ph) => in_array((int)$ph['id'], $favs, true)));
-        $rest = array_values(array_filter($portraits, fn($ph) => !in_array((int)$ph['id'], $favs, true)));
-        if ($favPhotos) {
-            echo '<h3>' . h(t('Deine Lieblingsfotos')) . '</h3>';
-            $grid($favPhotos);
-        }
-        if ($rest) {
-            echo '<h3>' . h($favPhotos ? t('Weitere Fotos') : t('Alle Fotos')) . '</h3>';
-            $grid($rest, $favPhotos ? ' dim' : '');
-        }
-        if ($st['needG'] && count($groupPhotos) > 1) {
-            echo '<h2>' . h(t('Gruppenfoto fürs Paket')) . '</h2><div class="gal">';
+        if ($cur === 'done') {
+            echo '<div class="card done-card"><h2 style="margin-top:0">✓ ' . h(t('Dein Paket ist fertig.')) . '</h2><p class="muted" style="margin:0">' . h(t('Tippe oben auf einen Platz, um ein Foto zu tauschen.')) . '</p></div>';
+        } elseif ($cur === 'group') {
+            echo '<div class="wizhead"><span class="step">' . h(t('Gruppenfoto')) . '</span><h2>' . h(t('Welches Gruppenfoto möchtest du?')) . '</h2></div><div class="gal">';
             foreach ($groupPhotos as $ph) {
                 $on = in_array((int)$ph['id'], $st['group'], true);
-                echo $tile($ph, $mark($on), $groupForm($ph, $on, 'fill'), $on ? ' picked' : '');
+                echo $tile($ph, $on ? '<span class="pickmark">✓ ' . h(t('Gewählt')) . '</span>' : '', '<form method="post" action="index.php?p=group_set" class="pick">' . csrf_field() . $hidden .
+                    '<input type="hidden" name="photo" value="' . $ph['id'] . '"><input type="hidden" name="back" value="fill"><button class="btn' . ($on ? ' ghost' : '') . '">' . h($on ? '✓ ' . t('Gewählt') : t('Dieses nehmen')) . '</button></form>', $on ? ' picked' : '');
             }
             echo '</div>';
-        }
-        if ($upgrades && !$confirm) {
-            echo '<p class="small muted" style="margin-top:16px">' . h(t('Mehr Fotos im Paket?')) . ' ';
-            foreach ($upgrades as $up) {
-                echo '<a href="index.php?p=fill&child=' . $cid . '&paket=' . $up['id'] . '#pakete">' . h(t('Auf {paket} wechseln', ['paket' => t($up['name'])])) . ' (+ ' . money((int)$up['price_cents'] - (int)$st['pkg']['price_cents']) . ')</a> ';
+        } elseif ($st['portraits']) {
+            $here = $st['fill'][$cur];
+            echo '<div class="wizhead"><span class="step">' . h($single ? t('Dein Wunschfoto') : t('Produkt {x} von {y}', ['x' => $cur + 1, 'y' => $nSlots])) . '</span><h2>' .
+                h($single ? t('Welches Foto möchtest du? Es kommt auf: {inhalt}', ['inhalt' => items_text(pkg_items($st['pkg']))]) : t('Welches Foto für: {produkt}?', ['produkt' => t($st['slots'][$cur]['name'])])) . '</h2>' .
+                ($single ? '' : '<p class="muted small" style="margin:0">' . h(t('Dasselbe Foto darf mehrmals vorkommen, insgesamt bis zu {n} verschiedene Fotos.', ['n' => $st['n']])) . '</p>') . '</div>';
+            $grid = function (array $list, string $cls = '') use ($tile, $st, $cur, $here, $hidden) {
+                echo '<div class="gal' . $cls . '">';
+                foreach ($list as $ph) {
+                    $id = (int)$ph['id'];
+                    $inPkg = in_array($id, $st['photos'], true);
+                    $isHere = $here === $id;
+                    $form = '<form method="post" action="index.php?p=slot_set" class="pick">' . csrf_field() . $hidden . '<input type="hidden" name="slot" value="' . $cur . '"><input type="hidden" name="photo" value="' . $id . '">' .
+                        '<button class="btn' . ($isHere ? ' ghost' : '') . '"' . ($isHere ? ' disabled' : '') . '>' . h($isHere ? '✓ ' . t('Gewählt') : ($inPkg ? t('Auch hier nehmen') : t('Dieses Foto nehmen'))) . '</button></form>';
+                    echo $tile($ph, $inPkg ? '<span class="pickmark">✓ ' . h(t('Im Paket')) . '</span>' : '', $form, $inPkg ? ' picked' : '');
+                }
+                echo '</div>';
+            };
+            $favPhotos = array_values(array_filter($portraits, fn($ph) => in_array((int)$ph['id'], $favs, true)));
+            $rest = array_values(array_filter($portraits, fn($ph) => !in_array((int)$ph['id'], $favs, true)));
+            if ($favPhotos) {
+                echo '<h3>' . h(t('Deine Lieblingsfotos')) . '</h3>';
+                $grid($favPhotos);
             }
-            echo '</p>';
+            if ($rest) {
+                echo '<h3>' . h($favPhotos ? t('Weitere Fotos') : t('Alle Fotos')) . '</h3>';
+                $grid($rest, $favPhotos ? ' dim' : '');
+            }
         }
         echo '<div style="height:70px"></div>';
         $filled = count(array_filter($st['fill'], fn($v) => $v !== null));
-        bar($single ? ($filled ? h(t('Wunschfoto gewählt')) . ' ✓' : h(t('Noch kein Foto gewählt')))
-                : th('{x} von {y} belegt', ['x' => '<b>' . $filled . '</b>', 'y' => '<b>' . $nSlots . '</b>']) . ' · ' . h(t('{n} verschiedene Fotos', ['n' => count($st['photos'])])),
-            next_form($cid, 'fill', t('Weiter') . ' →', $st['complete']));
+        bar($st['complete'] ? '✓ ' . h(t('Dein Paket ist fertig.')) : th('{x} von {y} belegt', ['x' => '<b>' . $filled . '</b>', 'y' => '<b>' . $nSlots . '</b>']),
+            next_form($cid, 'fill', t('Weiter zu den Extras') . ' →', $st['complete']));
         echo lightbox_html() . gallery_script($cid, false);
         page_foot();
         exit;
     }
 
-    if ($p === 'files') {
-        // Schritt 4: Datei-Upgrade
-        $dq = $b['dq'];
-        $on = (bool)$b['dig'];
-        $pk = $dq['pkg_row'];
-        $sf = single_file_cents();
-        $cnt = $dq['pkg'] + $dq['extra'];
-        if ($wizard) {
-            echo steps_html(4);
-        }
-        echo '<h1>' . h(t('Deine Fotos auch als Datei?')) . '</h1><p class="muted">' . h(t('Hochauflösend, für den privaten Gebrauch. Du bekommst einen Download-Link, sobald die Fotos fertig bearbeitet sind.')) . '</p>';
-        echo '<div class="card upsell"><div class="step">' . h(t('Datei-Upgrade')) . '</div><h2 style="margin:.2em 0">' .
-            h($cnt === 1 ? t('1 Foto als Datei') : t('{n} Fotos als Datei', ['n' => $cnt])) . ' · ' . money((int)$dq['cents']) . '</h2>' . thumbs($dq['photos']) . '<ul class="small">';
-        if ($dq['pkg']) {
-            echo '<li>' . h($dq['pkg'] === 1 ? t('1 Foto aus deinem Paket') : t('{n} Fotos aus deinem Paket', ['n' => $dq['pkg']])) . '</li>';
-        }
-        if ($dq['extra']) {
-            echo '<li>' . h($dq['extra'] === 1 ? t('1 weiteres Foto für {preis}', ['preis' => money(digital_extra_cents($pk))]) : t('{n} weitere Fotos zu je {preis}', ['n' => $dq['extra'], 'preis' => money(digital_extra_cents($pk))])) . '</li>';
-        }
-        if (count($dq['photos']) > $cnt) {
-            echo '<li>' . h(t('Gruppenfoto inklusive')) . '</li>';
-        }
-        echo '</ul>';
-        if ($sf !== null && $sf * $cnt > (int)$dq['cents']) {
-            echo '<p class="small">' . h(t('Einzeln würden die Dateien {betrag} kosten.', ['betrag' => money($sf * $cnt)])) . '</p>';
-        }
-        if (owned_files($cid)) {
-            echo '<p class="small muted">' . h(t('Fotos, die du schon als Datei bestellt hast, verrechnen wir nicht noch einmal.')) . '</p>';
-        }
-        echo '<form method="post" action="index.php?p=dig_set" class="actions">' . csrf_field() . '<input type="hidden" name="child" value="' . $cid . '"><input type="hidden" name="back" value="cart">' .
-            '<button class="btn' . ($on ? '' : ' ghost') . '" name="on" value="1" aria-pressed="' . ($on ? 'true' : 'false') . '">' . h(($on ? '✓ ' : '') . t('Ja, als Datei dazu')) . ' · + ' . money((int)$dq['cents']) . '</button>' .
-            '<button class="btn ghost" name="on" value="" aria-pressed="' . ($on ? 'false' : 'true') . '">' . h(t('Nein, danke')) . '</button></form></div>';
-        page_foot();
-        exit;
-    }
-
-    // Schritt 3: übrige Lieblingsfotos
-    $left = leftover($c, $st);
-    $chosenOver = $_SESSION['over'][$cid] ?? [];
-    $offers = overflow_products();
-    $prods = products_by_id();
-    $sum = 0;
-    foreach (over_items($c, $st) as $i) {
-        $sum += (int)$prods[$i['product']]['price_cents'];
-    }
-    if ($wizard) {
-        echo steps_html(3);
-    }
-    echo $confirm;
-    if (!$left) {
-        echo '<div class="card"><p>' . h($st ? t('Alle deine Lieblingsfotos sind im Paket.') : t('Du hast noch keine Lieblingsfotos markiert.')) . '</p><div class="actions">' .
-            '<a class="btn ghost" href="index.php?p=gallery&child=' . $cid . '">← ' . h(t('Zur Galerie')) . '</a>' . next_form($cid, 'over', t('Weiter') . ' →') . '</div></div>';
-        page_foot();
-        exit;
-    }
-    echo $st ? '<h1>' . h(count($left) === 1 ? t('1 Lieblingsfoto passt nicht mehr ins Paket') : t('{n} Lieblingsfotos passen nicht mehr ins Paket', ['n' => count($left)])) . '</h1><p class="muted">' .
-            h(count($left) === 1 ? t('Du kannst es einzeln dazunehmen oder weglassen.') : t('Du kannst sie einzeln dazunehmen oder weglassen.')) . '</p>'
-        : '<h1>' . h(t('Lieblingsfotos nachbestellen')) . '</h1><p class="muted">' . h(t('Wähle für jedes Foto, wie du es haben möchtest.')) . '</p>';
-    if ($st && !$confirm) {
-        foreach ($upgrades as $up) {
-            $diff = (int)$up['price_cents'] - (int)$st['pkg']['price_cents'];
-            $add = min(count($left), (int)$up['n_photos'] - count($st['photos']));
-            $rec = $sum >= $diff;
-            echo '<div class="card upcard' . ($rec ? ' rec' : '') . '"><div class="row" style="align-items:center"><div style="flex:3;min-width:0">' . ($rec ? '<div class="step">' . h(t('Empfehlung')) . '</div>' : '') .
-                '<h2 style="margin:0">' . h(t('Upgrade auf {paket}', ['paket' => t($up['name'])])) . ' · + ' . money($diff) . '</h2>' .
-                '<p>' . h(t('Dann sind {n} Wunschfotos im Paket statt {m}.', ['n' => (int)$up['n_photos'], 'm' => (int)$st['pkg']['n_photos']])) .
-                ($add > 0 ? ' ' . h($add === 1 ? t('1 weiteres Lieblingsfoto kommt dazu.') : t('{n} weitere Lieblingsfotos kommen dazu.', ['n' => $add])) : '') . '</p>' .
-                '<p class="small muted">' . h(t('Enthält: {inhalt}', ['inhalt' => package_contents($up)])) . '</p>' . ($sum ? '<p class="small"><b>' . h(t('Zum Vergleich:')) . '</b> ' . h(t('Deine Einzelauswahl unten kostet {betrag}.', ['betrag' => money($sum)])) . '</p>' : '') .
-                '</div><div class="shrink"><a class="btn" href="index.php?p=over&child=' . $cid . '&paket=' . $up['id'] . '#pakete">' . h(t('Upgrade wählen')) . '</a></div></div></div>';
-        }
-    }
-    echo '<div class="card"><div class="step">' . h(t('Einzeln dazunehmen')) . '</div>';
-    foreach ($left as $pid) {
-        $cur = (int)($chosenOver[$pid] ?? 0);
-        echo '<div class="orow" id="ph' . $pid . '"><img src="img.php?id=' . $pid . '&s=t" alt="" draggable="false"><form method="post" action="index.php?p=over_set" class="ochoices">' . csrf_field() .
-            '<input type="hidden" name="child" value="' . $cid . '"><input type="hidden" name="photo" value="' . $pid . '">' .
-            '<button name="product" value="0" aria-pressed="' . ($cur ? 'false' : 'true') . '">' . h(t('Weglassen')) . '</button>';
-        foreach ($offers as $pr) {
-            echo '<button name="product" value="' . $pr['id'] . '" aria-pressed="' . ($cur === (int)$pr['id'] ? 'true' : 'false') . '"><span>' . h(product_short($pr)) . '</span><b>' . money((int)$pr['price_cents']) . '</b></button>';
-        }
-        echo '</form></div>';
-    }
-    echo '<p class="small muted" style="margin-bottom:0">' . h(t('Datei: hochauflösend, für den privaten Gebrauch.')) . '</p></div>';
-    echo '<div style="height:70px"></div>';
-    bar($sum ? h(t('Einzeln dazu:')) . ' <b>' . money($sum) . '</b>' : h(t('Nichts einzeln gewählt')), next_form($cid, 'over', t('Weiter') . ' →'));
-    page_foot();
-    exit;
-}
-
-// ---- Warenkorb ----
-if ($p === 'cart' && $kids) {
-    $prods = products_by_id();
-    $offers = overflow_products();
-    $total = 0;
-    $any = false;
-    $blocked = false;
-    $firstSt = null;
-    $baskets = [];
-    foreach ($kids as $kid => $kc) {
-        $baskets[$kid] = basket($kc);
-        $total += $baskets[$kid]['total'];
-        $any = $any || $baskets[$kid]['lines'] > 0;
-        $firstSt = $firstSt ?? $baskets[$kid]['st'];
-    }
-    page_head(t('Warenkorb'));
-    $focus = (int)($_GET['child'] ?? 0);
-    if ($firstSt && !group_only($kids[array_key_first($kids)], $firstSt)) {
-        echo steps_html(5);
-    }
-    echo '<h1>' . h(t('Warenkorb')) . '</h1>';
-    $shown = 0;
-    foreach ($kids as $kid => $kc) {
-        $b = $baskets[$kid];
-        $kgc = kg_of($kc);
-        if (!ordering_open($kgc)) {
-            continue;
-        }
-        if ($b['st'] && !$b['pkgOk']) {
-            if ($kid === $focus || count($kids) === 1) {
-                echo '<div class="flash flash-warn">' . h(t('Für {kind} sind die Fotos fürs Paket noch nicht gewählt.', ['kind' => child_name($kc)])) . ' <a href="index.php?p=' . (group_only($kc, $b['st']) ? 'gallery' : 'fill') . '&child=' . $kid . '">' . h(t('Zur Auswahl')) . ' →</a></div>';
-            }
-            continue;
-        }
-        if (!$b['lines'] && !$b['chosen']) {
-            continue;
-        }
-        $shown++;
-        echo '<div class="card"><div class="step">' . h(child_name($kc)) . '</div>';
-        $st = $b['st'];
-        if ($b['pkgOk']) {
-            // welches Foto auf welchem Produkt
-            $per = [];
-            foreach ($st['slots'] as $i => $prod) {
-                $per[$st['fill'][$i]][$prod['name']] = ($per[$st['fill'][$i]][$prod['name']] ?? 0) + 1;
-            }
-            echo '<div class="cline"><div><h2 style="margin:0">' . h(t($st['pkg']['name'])) . '</h2><p class="small muted" style="margin:.2em 0">' . h(package_contents($st['pkg'])) . '</p><div class="pkgdetail">';
-            foreach ($per as $pid => $list) {
-                echo '<div class="cthumb"><img src="img.php?id=' . (int)$pid . '&s=t" alt="" draggable="false"><span class="small">' .
-                    bidi_ltr(implode(', ', array_map(fn($n, $q) => $q . '× ' . t($n), array_keys($list), $list))) . '</span></div>';
-            }
-            foreach ($st['group'] as $gid) {
-                echo '<div class="cthumb"><img src="img.php?id=' . (int)$gid . '&s=t" alt="" draggable="false"><span class="small">' . h(t('Gruppenfoto')) .
-                    ($st['group_product'] ? ' · ' . bidi_ltr(max(1, (int)$st['pkg']['group_qty']) . '× ' . t($st['group_product']['name'])) : '') . '</span></div>';
-            }
-            echo '</div>';
-            if ($st['needG'] && count($st['groups']) > 1) {
-                echo '<p class="small" style="margin:.6em 0 .2em"><b>' . h(t('Welches Gruppenfoto möchtest du?')) . '</b></p><div class="gchoice">';
-                foreach ($st['groups'] as $gid) {
-                    $on = in_array($gid, $st['group'], true);
-                    echo '<form method="post" action="index.php?p=group_set">' . csrf_field() . '<input type="hidden" name="child" value="' . $kid . '"><input type="hidden" name="photo" value="' . $gid . '">' .
-                        '<input type="hidden" name="back" value="cart"><button aria-pressed="' . ($on ? 'true' : 'false') . '"><img src="img.php?id=' . $gid . '&s=t" alt="" draggable="false">' . ($on ? '<span>✓</span>' : '') . '</button></form>';
-                }
-                echo '</div>';
-            }
-            echo '<a class="btn small ghost" style="margin-top:8px" href="index.php?p=' . (group_only($kc, $st) ? 'gallery' : 'fill') . '&child=' . $kid . '">' . h(t('Fotos ändern')) . '</a></div>' .
-                '<b class="nowrap">' . money((int)$st['pkg']['price_cents']) . '</b></div>';
-        }
+    if ($p === 'extras') { // ④ Extras: alle Lieblingsfotos, alle Produkte, Datei-Upgrade
+        echo $steps() . $upgradeBar('extras');
+        echo '<h1>' . h(t('Extras')) . '</h1><p class="muted">' . h(t('Weitere Abzüge, Dateien oder Geschenke für Oma und Opa – zu jedem Foto beliebig viele Produkte.')) . '</p>';
         if ($b['dq']) {
             $dq = $b['dq'];
-            $nd = $dq['pkg'] + $dq['extra'];
             $on = (bool)$b['dig'];
-            echo '<form method="post" action="index.php?p=dig_set" class="upsell-row">' . csrf_field() . '<input type="hidden" name="child" value="' . $kid . '"><input type="hidden" name="back" value="cart">' .
-                '<input type="hidden" name="on" value="' . ($on ? '' : '1') . '"><span><b>' . h(t('Datei-Upgrade:')) . '</b> ' . h($nd === 1 ? t('1 Foto als Datei') : t('{n} Fotos als Datei', ['n' => $nd])) .
-                ' · <b>' . ($on ? '' : '+ ') . money((int)$dq['cents']) . '</b></span>' .
-                '<button class="btn small' . ($on ? ' ghost' : '') . '">' . h($on ? '✓ ' . t('Dabei – entfernen') : t('Dazunehmen')) . '</button></form>';
+            $nd = $dq['pkg'];
+            $sf = single_file_cents();
+            echo '<div class="card upsell" id="dateien"><div class="row" style="align-items:center"><div style="flex:3;min-width:0"><div class="step">' . h(t('Datei-Upgrade')) . '</div><b>' .
+                h($nd === 1 ? t('1 Foto aus deinem Paket als Datei') : t('{n} Fotos aus deinem Paket als Datei', ['n' => $nd])) . ' · ' . money((int)$dq['cents']) . '</b>' .
+                '<p class="small muted" style="margin:.3em 0 0">' . h(t('Hochauflösend, für den privaten Gebrauch.')) . ($sf && $sf * $nd > (int)$dq['cents'] ? ' ' . h(t('Einzeln würden die Dateien {betrag} kosten.', ['betrag' => money($sf * $nd)])) : '') .
+                ' ' . h(t('Mit dem Upgrade kostet jede weitere Datei nur {preis}.', ['preis' => money(digital_extra_cents($dq['pkg_row']))])) . '</p></div>' .
+                '<form method="post" action="index.php?p=dig_set" class="shrink">' . csrf_field() . $hidden . '<input type="hidden" name="back" value="extras"><input type="hidden" name="on" value="' . ($on ? '' : '1') . '">' .
+                '<button class="btn' . ($on ? ' ghost' : '') . '">' . h($on ? '✓ ' . t('Dabei – entfernen') : t('Dazunehmen')) . '</button></form></div></div>';
         }
-        if ($b['overEff']) {
-            echo '<h3>' . h(t('Einzeln dazu')) . '</h3>';
-            foreach ($b['overEff'] as $i) {
-                $pr = $i['eff'] ? $prods[$i['eff']] : null;
-                $label = $pr ? t($pr['name']) : t('Datei');
-                echo '<div class="cline thin"><div class="cthumb"><img src="img.php?id=' . $i['photo'] . '&s=t" alt="" draggable="false"><span>' . h($label) .
-                    ($i['covered'] ? ' <span class="small muted">(' . h($pr ? t('Datei im Datei-Upgrade') : t('im Datei-Upgrade')) . ')</span>' : '') . '</span></div><span class="nowrap">' . ($pr ? money((int)$pr['price_cents']) : '') .
-                    ' <form method="post" action="index.php?p=over_set" style="display:inline">' . csrf_field() . '<input type="hidden" name="child" value="' . $kid . '"><input type="hidden" name="photo" value="' . $i['photo'] . '">' .
-                    '<input type="hidden" name="back" value="cart"><button class="btn small ghost" name="product" value="0">' . h(t('Entfernen')) . '</button></form></span></div>';
+        $pkgWhat = [];
+        $pkgPhotos = $st ? $st['slots'] : [];
+        if ($st) {
+            foreach ($st['slots'] as $i => $prod) {
+                $pkgWhat[$st['fill'][$i]][$prod['name']] = ($pkgWhat[$st['fill'][$i]][$prod['name']] ?? 0) + 1;
             }
-        }
-        if ($b['chosen']) {
-            $em = $_SESSION['extra'][$kid] ?? [];
-            echo '<h3>' . h(t('Noch ein Abzug für Oma und Opa?')) . '</h3><p class="small muted" style="margin-top:0">' . h(t('Deine gewählten Fotos noch einmal, mit einem Tipp auf +.')) . '</p><div class="extras">';
-            foreach ($b['chosen'] as $pid) {
-                $e = $em[$pid] ?? ['p' => (int)($offers[0]['id'] ?? 0), 'q' => 0];
-                $pr = $prods[(int)$e['p']] ?? null;
-                echo '<form method="post" action="index.php?p=extra_set" class="xt' . ($e['q'] ? ' on' : '') . '" id="x' . $pid . '">' . csrf_field() .
-                    '<input type="hidden" name="child" value="' . $kid . '"><input type="hidden" name="photo" value="' . $pid . '"><img src="img.php?id=' . $pid . '&s=t" alt="">' .
-                    '<select name="product" aria-label="' . h(t('Format')) . '" onchange="this.form.submit()">';
-                foreach ($prods as $op) {
-                    echo '<option value="' . $op['id'] . '"' . ((int)$op['id'] === (int)$e['p'] ? ' selected' : '') . '>' . h(product_short($op)) . ' · ' . money((int)$op['price_cents']) . '</option>';
+            foreach ($st['group'] as $g) {
+                if ($st['group_product']) {
+                    $pkgWhat[$g][$st['group_product']['name']] = max(1, (int)$st['pkg']['group_qty']);
                 }
-                echo '</select><div class="qty" dir="ltr"><button name="delta" value="-1" aria-label="' . h(t('Weniger')) . '"' . ($e['q'] ? '' : ' disabled') . '>−</button><span>' . (int)$e['q'] . '</span>' .
-                    '<button name="delta" value="1" aria-label="' . h(t('Mehr')) . '">+</button></div><div class="small xsum">' . ($e['q'] && $pr ? money((int)$pr['price_cents'] * (int)$e['q']) : '&nbsp;') . '</div></form>';
             }
-            echo '</div>';
+        } elseif ($o = ordered_pkg($c)) {
+            foreach (array_merge($o['photos'], $o['group']) as $g) {
+                $pkgWhat[$g]['bestellt'] = 0;
+            }
         }
-        echo '</div>';
-    }
-    if (!$shown) {
-        echo '<div class="card"><p>' . h(t('Dein Warenkorb ist leer.')) . '</p><a class="btn ghost" href="index.php?p=gallery">← ' . h(t('Zur Galerie')) . '</a></div>';
+        $byPhoto = [];
+        foreach ($b['items'] as $i) {
+            $byPhoto[$i['photo']][] = $i;
+        }
+        $prodOpts = '';
+        foreach ($prods as $pr) {
+            $prodOpts .= '<option value="' . $pr['id'] . '">' . h(product_short($pr)) . ' · ' . money((int)$pr['price_cents']) . '</option>';
+        }
+        echo '<div class="card"><table class="xtab">';
+        $sum = 0;
+        foreach ($b['allowed'] as $pid) {
+            $nm = $names[$pid] ?? null;
+            if (!$nm) {
+                continue;
+            }
+            $tag = isset($pkgWhat[$pid]) ? (isset($pkgWhat[$pid]['bestellt']) ? t('bestellt') : t('im Paket') . ': ' . implode(', ', array_map(fn($k, $v) => $v . '× ' . t($k), array_keys($pkgWhat[$pid]), $pkgWhat[$pid])))
+                : ($nm['group_id'] ? t('Gruppenfoto') : t('Lieblingsfoto'));
+            echo '<tr id="ph' . $pid . '"><td class="xth"><img src="img.php?id=' . $pid . '&s=t" alt="" draggable="false"></td><td class="xmain"><div class="xname"><span dir="ltr">' . h($nm['orig_name']) . '</span> · <span class="' . (isset($pkgWhat[$pid]) ? 'xin' : 'muted') . '">' . h($tag) . '</span></div>';
+            foreach ($byPhoto[$pid] ?? [] as $i) {
+                $pr = $prods[$i['product']];
+                $sum += $i['skip'] ? 0 : $i['unit'] * $i['qty'];
+                $isFile = product_has_file($pr);
+                echo '<div class="xline"><span>' . h(product_short($pr)) . ($i['note'] === 'covered' ? ' <span class="small muted">(' . h(t('Datei schon dabei')) . ')</span>' : ($i['note'] === 'upgrade' ? ' <span class="small muted">(' . h(t('Upgrade-Preis')) . ')</span>' : '')) . '</span>' .
+                    '<form method="post" action="index.php?p=add_set" class="qty" dir="ltr">' . csrf_field() . $hidden . '<input type="hidden" name="photo" value="' . $pid . '"><input type="hidden" name="product" value="' . $pr['id'] . '">' .
+                    '<button name="delta" value="-1" aria-label="' . h(t('Weniger')) . '">−</button><span>' . (int)$i['qty'] . '</span>' . ($isFile ? '' : '<button name="delta" value="1" aria-label="' . h(t('Mehr')) . '">+</button>') . '</form>' .
+                    '<b class="nowrap">' . money($i['skip'] ? 0 : $i['unit'] * $i['qty']) . '</b></div>';
+            }
+            echo '<form method="post" action="index.php?p=add_set" class="xadd">' . csrf_field() . $hidden . '<input type="hidden" name="photo" value="' . $pid . '">' .
+                '<select name="product" aria-label="' . h(t('Produkt')) . '">' . $prodOpts . '</select><button class="btn small ghost" name="delta" value="1">+ ' . h(t('Hinzufügen')) . '</button></form></td></tr>';
+        }
+        echo '</table></div>';
+        echo '<div style="height:70px"></div>';
+        bar(($sum || $b['dig'] ? h(t('Extras:')) . ' <b>' . money($sum + ($b['dig'] ? (int)$b['dig']['cents'] : 0)) . '</b>' : h(t('Keine Extras gewählt'))), next_form($cid, 'extras', t('Weiter zur Übersicht') . ' →'));
+        echo lightbox_html() . gallery_script($cid, false);
         page_foot();
         exit;
     }
-    echo '<div class="card"><p class="right" style="font-size:1.15rem;margin:0"><b>' . h(t('Gesamt (inkl. MwSt.):')) . ' ' . money($total) . '</b></p>' .
-        '<div class="actions"><a class="btn ghost" href="index.php?p=gallery' . ($focus ? '&child=' . $focus : '') . '">← ' . h(t('Zurück zur Galerie')) . '</a></div></div>';
-    if ($any) {
-        $pre = ['', '', ''];
+
+    // ⑤ Übersicht für alle Kinder dieser Sitzung, dann verbindlich bestellen
+    echo $steps();
+    echo '<h1>' . h(t('Übersicht')) . '</h1><p class="muted">' . h(t('Bitte prüfe deine Bestellung. Verbindlich wird sie erst mit dem Knopf unten.')) . '</p>';
+    $total = 0;
+    $any = false;
+    $needMail = false;
+    $incomplete = [];
+    foreach ($kids as $kid => $kc) {
+        if (!ordering_open(kg_of($kc))) {
+            continue;
+        }
+        $kb = basket($kc);
+        if ($kb['st'] && !$kb['pkgOk']) {
+            $incomplete[$kid] = $kc;
+            continue;
+        }
+        if (!$kb['lines']) {
+            continue;
+        }
+        $any = true;
+        $needMail = $needMail || $kb['hasFiles'];
+        $total += $kb['total'];
+        $s = ['pkg' => null, 'dig' => null, 'items' => [], 'total' => $kb['total']];
+        if ($kb['pkgOk']) {
+            $kst = $kb['st'];
+            $rows = [];
+            foreach ($kst['slots'] as $i => $prod) {
+                $rows[$kst['fill'][$i]]['photo'] = $kst['fill'][$i];
+                $rows[$kst['fill'][$i]]['group'] = false;
+                $rows[$kst['fill'][$i]]['what'][$prod['name']] = ($rows[$kst['fill'][$i]]['what'][$prod['name']] ?? 0) + 1;
+            }
+            foreach ($kst['group'] as $g) {
+                $rows[$g] = ['photo' => $g, 'group' => true, 'what' => $kst['group_product'] ? [$kst['group_product']['name'] => max(1, (int)$kst['pkg']['group_qty'])] : []];
+            }
+            $nm = photo_names(array_keys($rows));
+            foreach ($rows as &$r) {
+                $r['file'] = $nm[$r['photo']]['orig_name'] ?? '';
+                $r['what'] = array_map(fn($k, $v) => $v . '× ' . t($k), array_keys($r['what']), $r['what']);
+            }
+            unset($r);
+            $s['pkg'] = ['name' => t($kst['pkg']['name']), 'price' => (int)$kst['pkg']['price_cents'], 'rows' => array_values($rows)];
+        }
+        if ($kb['dig']) {
+            $s['dig'] = ['price' => (int)$kb['dig']['cents'], 'n' => (int)$kb['dig']['pkg']];
+        }
+        $nm = photo_names(array_column($kb['items'], 'photo'));
+        foreach ($kb['items'] as $i) {
+            if ($i['skip']) {
+                continue;
+            }
+            $pr = $prods[$i['product']];
+            $s['items'][] = ['photo' => $i['photo'], 'file' => $nm[$i['photo']]['orig_name'] ?? '', 'label' => $i['note'] === 'covered' ? t($prods[print_only_product((int)$pr['id'])]['name'] ?? $pr['name']) : t($pr['name']),
+                'qty' => $i['qty'], 'unit' => $i['unit'], 'note' => $i['note'] === 'upgrade' ? t('Upgrade-Preis') : ($i['note'] === 'covered' ? t('Datei schon dabei') : '')];
+        }
+        echo '<div class="card"><div class="step">' . h(child_name($kc)) . '</div>' . summary_html($s, fn($pid) => 'img.php?id=' . $pid . '&s=t',
+            ['pkg' => 'index.php?p=' . ($kb['pkgOk'] ? 'fill' : 'package') . '&child=' . $kid, 'dig' => 'index.php?p=extras&child=' . $kid . '#dateien', 'items' => 'index.php?p=extras&child=' . $kid]) . '</div>';
+    }
+    foreach ($incomplete as $kid => $kc) {
+        echo '<div class="flash flash-warn">' . h(t('Für {kind} sind die Fotos fürs Paket noch nicht gewählt.', ['kind' => child_name($kc)])) . ' <a href="index.php?p=fill&child=' . $kid . '">' . h(t('Zur Auswahl')) . ' →</a></div>';
+    }
+    if (!$any) {
+        echo '<div class="card"><p>' . h(t('Dein Warenkorb ist leer.')) . '</p><a class="btn ghost" href="index.php?p=gallery&child=' . $cid . '">← ' . h(t('Zur Galerie')) . '</a></div>';
+        page_foot();
+        exit;
+    }
+    if (count($kids) > 1) {
+        echo '<p class="right" style="font-size:1.15rem"><b>' . h(t('Gesamt (inkl. MwSt.):')) . ' ' . money($total) . '</b></p>';
+    }
+    $pre = $_SESSION['order_form'] ?? null;
+    if (!$pre) {
+        $pre = ['name' => '', 'email' => '', 'phone' => '', 'note' => ''];
         foreach ($kids as $kc) {
             if (!empty($kc['parent_name']) || !empty($kc['parent_email'])) {
-                $pre = [(string)$kc['parent_name'], (string)$kc['parent_email'], (string)$kc['parent_phone']];
+                $pre = ['name' => (string)$kc['parent_name'], 'email' => (string)$kc['parent_email'], 'phone' => (string)$kc['parent_phone'], 'note' => ''];
                 break;
             }
         }
-        $kg0 = kg_of($kids[array_key_first($kids)]);
-        ?>
-        <div class="card" style="max-width:640px">
-          <h2 style="margin-top:0"><?= h(t('Bestellung abschicken')) ?></h2>
-          <form method="post" action="index.php?p=order">
-            <?= csrf_field() ?><input type="hidden" name="child" value="<?= (int)array_key_first($kids) ?>">
-            <label for="on"><?= h(t('Dein Name (Elternteil)')) ?></label><input type="text" id="on" name="parent_name" required autocomplete="name" value="<?= h($pre[0]) ?>">
-            <div class="row">
-              <div><label for="oe"><?= h(t('E-Mail (für Bestätigung und Dateien)')) ?></label><input type="email" id="oe" name="email" autocomplete="email" dir="ltr" value="<?= h($pre[1]) ?>"></div>
-              <div><label for="op"><?= h(t('Telefon (optional)')) ?></label><input type="tel" id="op" name="phone" autocomplete="tel" dir="ltr" value="<?= h($pre[2]) ?>"></div>
-            </div>
-            <label for="ono"><?= h(t('Anmerkung (optional)')) ?></label><textarea id="ono" name="note" style="min-height:70px"></textarea>
-            <label style="font-weight:400;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="agree" required style="margin-top:4px"><span><?= th('Ich bestelle verbindlich und bezahle {betrag}.', ['betrag' => '<b>' . money($total) . '</b>']) ?> <?= h(pay_text($kg0)) ?>.</span></label>
-            <div class="actions"><button class="btn"><?= h(t('Verbindlich bestellen')) ?></button></div>
-          </form>
-        </div>
-        <?php
     }
+    $kg0 = kg_of($kids[array_key_first($kids)]);
+    ?>
+    <div class="card" style="max-width:640px">
+      <h2 style="margin-top:0"><?= h(t('Bestellung abschicken')) ?></h2>
+      <form method="post" action="index.php?p=order">
+        <?= csrf_field() ?><input type="hidden" name="child" value="<?= $cid ?>">
+        <label for="on"><?= h(t('Dein Name (Elternteil)')) ?></label><input type="text" id="on" name="parent_name" required autocomplete="name" value="<?= h($pre['name']) ?>">
+        <div class="row">
+          <div><label for="oe"><?= h($needMail ? t('E-Mail (Pflicht für deine Dateien)') : t('E-Mail (für Bestätigung und Dateien)')) ?></label><input type="email" id="oe" name="email" autocomplete="email" dir="ltr" value="<?= h($pre['email']) ?>"<?= $needMail ? ' required' : '' ?>></div>
+          <div><label for="op"><?= h(t('Telefon (optional)')) ?></label><input type="tel" id="op" name="phone" autocomplete="tel" dir="ltr" value="<?= h($pre['phone']) ?>"></div>
+        </div>
+        <?php if ($needMail): ?><p class="small muted" style="margin:.3em 0 0"><?= h(t('Für deine Dateien brauchen wir deine E-Mail-Adresse.')) ?></p><?php endif; ?>
+        <label for="ono"><?= h(t('Anmerkung (optional)')) ?></label><textarea id="ono" name="note" style="min-height:70px"><?= h($pre['note']) ?></textarea>
+        <label style="font-weight:400;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="agree" required style="margin-top:4px"><span><?= th('Ich bestelle verbindlich und bezahle {betrag}.', ['betrag' => '<b>' . money($total) . '</b>']) ?> <?= h(pay_text($kg0)) ?>.</span></label>
+        <div class="actions"><button class="btn"><?= h(t('Verbindlich bestellen')) ?></button><a class="btn ghost" href="index.php?p=extras&child=<?= $cid ?>">← <?= h(t('Zurück')) ?></a></div>
+      </form>
+    </div>
+    <?php
     page_foot();
     exit;
 }
 
-// ---- Bestellübersicht als PDF (nur die eigenen, gerade abgeschickten Bestellungen) ----
-if ($p === 'receipt' && $kids) {
-    $ids = array_values(array_filter(array_map('intval', $_SESSION['last_orders'] ?? []), fn($oid) => isset($kids[(int)val('SELECT child_id FROM orders WHERE id = ?', [$oid])])));
-    if (!$ids) {
-        redirect('index.php?p=gallery');
-    }
-    $pdf = order_receipt_pdf($ids);
-    if ($pdf === null) { // ohne Chromium: druckbare Seite
-        echo order_receipt_html($ids);
-        exit;
-    }
-    header('Content-Type: application/pdf');
-    header('Content-Disposition: inline; filename="' . order_receipt_filename($ids) . '"');
-    echo $pdf;
-    exit;
+// alte Adressen (Lesezeichen, Mails) auf den neuen Ablauf umleiten
+if (in_array($p, ['cart', 'over', 'files'], true) && $kids) {
+    redirect('index.php?p=' . ($p === 'cart' ? 'review' : 'extras') . (isset($_GET['child']) ? '&child=' . (int)$_GET['child'] : ''));
 }
 
 // ---- Danke ----
 if ($p === 'done' && $kids) {
     $ids = array_map('intval', $_SESSION['last_orders'] ?? []);
     page_head(t('Danke'));
-    echo '<div class="card" style="max-width:640px;margin:20px auto"><h1>' . h(t('Danke für deine Bestellung!')) . '</h1>';
+    echo '<div class="card" style="max-width:760px;margin:20px auto"><h1>' . h(t('Danke für deine Bestellung!')) . '</h1>';
     $grand = 0;
     $kg0 = null;
+    $mail = '';
+    $files = false;
     foreach ($ids as $oid) {
         $o = row('SELECT * FROM orders WHERE id = ?', [$oid]);
         if (!$o || !isset($kids[(int)$o['child_id']])) {
@@ -1579,27 +1549,25 @@ if ($p === 'done' && $kids) {
         }
         $kg0 = $kg0 ?? kg_of($kids[(int)$o['child_id']]);
         $grand += (int)$o['total_cents'];
-        echo '<h3>' . h(t('Bestellung {nr}', ['nr' => $o['order_no']])) . ' – ' . h(child_name($kids[(int)$o['child_id']])) . '</h3><ul>';
-        $items = rows('SELECT * FROM order_items WHERE order_id = ? ORDER BY id', [$oid]);
-        $nPkg = count(array_unique(array_column(array_filter($items, fn($i) => $i['kind'] === 'pkg_photo'), 'photo_id')));
-        $nDig = count(array_filter($items, fn($i) => $i['kind'] === 'digital'));
-        foreach ($items as $i) {
-            if ($i['kind'] === 'pkg_photo' || $i['kind'] === 'digital') {
-                continue;
-            }
-            $n = $i['kind'] === 'package' ? $nPkg : ($i['kind'] === 'addon' ? $nDig : 0);
-            echo '<li>' . (int)$i['qty'] . '× ' . h(item_label($i)) . ' – ' . money($i['qty'] * $i['unit_cents']) .
-                ($n ? ' <span class="muted">(' . h($n === 1 ? t('1 Foto') : t('{n} Fotos', ['n' => $n])) . ')</span>' : '') . '</li>';
-        }
-        echo '</ul>';
+        $mail = $mail ?: (string)$o['email'];
+        $files = $files || (bool)val("SELECT 1 FROM order_items WHERE order_id = ? AND lab_code LIKE '%digital%' LIMIT 1", [$oid]);
+        $s = summary_from_order($oid);
+        echo '<h2>' . h(t('Bestellung {nr} für {kind}', ['nr' => $s['order_no'], 'kind' => $s['child']])) . '</h2>' . summary_html($s, fn($pid) => 'img.php?id=' . $pid . '&s=t');
     }
-    echo '<p><b>' . h(t('Gesamt:')) . ' ' . money($grand) . '</b>' . ($kg0 ? ' – ' . h(pay_text($kg0)) : '') . '.</p>';
+    if (count($ids) > 1) {
+        echo '<p class="right" style="font-size:1.15rem"><b>' . h(t('Gesamt (inkl. MwSt.):')) . ' ' . money($grand) . '</b></p>';
+    }
+    echo '<p>' . ($kg0 ? h(pay_text($kg0)) . '.' : '') . '</p>';
     if ($kg0 && $kg0['order_deadline']) {
         echo '<p>' . th('Bis {datum} kannst du mit derselben Karte nachbestellen.', ['datum' => '<b>' . h(date_de($kg0['order_deadline'])) . '</b>']) . ' ' . h(t('Deine Lieblingsfotos bleiben markiert.')) . '</p>';
     }
-    echo '<p class="muted">' . h(t('Bestellte Dateien bekommst du per E-Mail als Download-Link, sobald sie bearbeitet sind.')) . '</p>';
-    echo '<div class="actions">' . ($ids ? '<a class="btn" href="index.php?p=receipt" target="_blank">' . h(t('Bestellübersicht als PDF')) . '</a>' : '') .
-        '<a class="btn ghost" href="index.php?p=gallery">← ' . h(t('Zurück zur Galerie')) . '</a></div></div>';
+    if ($files) {
+        echo '<p class="muted">' . h(t('Deine Dateien bekommst du per E-Mail an {adresse}, sobald sie bearbeitet und bezahlt sind.', ['adresse' => $mail])) . ' ' . h(t('Alternativ findest du sie später über den QR-Code deiner Karte.')) . '</p>';
+    }
+    if ($mail !== '') {
+        echo '<p class="muted small">' . h(t('Eine Bestätigung ist an {adresse} unterwegs.', ['adresse' => $mail])) . '</p>';
+    }
+    echo '<a class="btn ghost" href="index.php?p=gallery">← ' . h(t('Zurück zur Galerie')) . '</a></div>';
     page_foot();
     exit;
 }

@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Sipariş yok',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'Çocuğum yalnızca grup fotoğrafında yer alıyor, tek başına fotoğraflanmıyor.',
     'bis zu {n} Wunschfotos' => 'en fazla {n} favori fotoğraf',
+    'Bestellübersicht als PDF' => 'Sipariş özeti (PDF)',
+    'Bestellübersicht' => 'Sipariş özeti',
+    'Bestellt am {datum}' => 'Sipariş tarihi: {datum}',
+    'Bestellt von' => 'Siparişi veren',
+    'Anzahl' => 'Adet',
+    'Artikel' => 'Ürün',
+    'Betrag' => 'Tutar',
+    'Gewählte Fotos' => 'Seçilen fotoğraflar',
+    'Anmerkung' => 'Not',
     '@mail' => [
         'online' => ['{kind} adlı çocuğun fotoğrafları çevrimiçi', 'Merhaba {eltern},
 

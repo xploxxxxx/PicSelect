@@ -299,13 +299,43 @@ case 'child':
 case 'child_save':
     $c = row('SELECT * FROM children WHERE id = ?', [$id]);
     if ($c) {
-        q('UPDATE children SET first_name = ?, last_name = ?, group_id = ? WHERE id = ?', [
-            trim($_POST['first_name'] ?? ''), trim($_POST['last_name'] ?? ''),
-            (int)($_POST['group_id'] ?? 0) ?: null, $id,
+        q('UPDATE children SET first_name = ?, last_name = ? WHERE id = ?', [
+            trim($_POST['first_name'] ?? ''), trim($_POST['last_name'] ?? ''), $id,
         ]);
         flash('Gespeichert.');
     }
     redirect('admin.php?a=child&id=' . $id);
+
+case 'child_group': // Kind in eine andere Gruppe verschieben (z. B. falsch angemeldet)
+    $c = row('SELECT * FROM children WHERE id = ?', [$id]);
+    $toList = ($_POST['back'] ?? '') === 'list';
+    if ($c) {
+        $gid = (int)($_POST['group_id'] ?? 0);
+        $g = $gid ? row('SELECT * FROM groups_ WHERE id = ? AND kg_id = ?', [$gid, $c['kg_id']]) : null;
+        if ($gid && !$g) {
+            flash('Diese Gruppe gibt es bei diesem Kunden nicht.', 'err');
+        } elseif ((int)$c['group_id'] !== $gid) {
+            $msg = 'Verschoben nach ' . ($g ? $g['name'] : '„ohne Gruppe“') . '.';
+            $ordered = child_ordered_package($id);
+            $newPk = null;
+            if ($c['package_id']) {
+                $old = row('SELECT * FROM packages WHERE id = ?', [$c['package_id']]);
+                $newPk = $old && $g ? val('SELECT id FROM packages WHERE group_id = ? AND lower(name) = lower(?) ORDER BY active DESC, id LIMIT 1', [$gid, $old['name']]) : null;
+                if ($newPk) {
+                    $msg .= ' Paket „' . $old['name'] . '“ der neuen Gruppe übernommen.';
+                } elseif ($ordered === null) {
+                    $msg .= ' Die neue Gruppe hat kein Paket „' . ($old['name'] ?? '') . '“ – die Eltern wählen das Paket neu.';
+                } else {
+                    $newPk = (int)$c['package_id']; // schon bestellt: Bestellung bleibt unverändert
+                    $msg .= ' Die Bestellung bleibt unverändert.';
+                }
+            }
+            q('UPDATE children SET group_id = ?, package_id = ?, package_chosen_at = CASE WHEN ? IS NULL THEN NULL ELSE package_chosen_at END WHERE id = ?',
+                [$gid ?: null, $newPk ? (int)$newPk : null, $newPk, $id]);
+            flash(child_name($c) . ': ' . $msg);
+        }
+    }
+    redirect($toList && $c ? 'admin.php?a=kg&tab=children&id=' . $c['kg_id'] : 'admin.php?a=child&id=' . $id);
 
 case 'child_package':
     // Paketwahl korrigieren oder zurücksetzen (z. B. wenn sich Eltern verklickt haben)
@@ -598,6 +628,23 @@ case 'ordered_photos':
     view_ordered_photos(kg_or_404($id));
     break;
 
+case 'order_pdf': // Bestellübersicht wie für die Eltern (deutsch)
+    $o = row('SELECT * FROM orders WHERE id = ?', [$id]);
+    if (!$o) {
+        redirect('admin.php');
+    }
+    lang_set('de');
+    $pdf = order_receipt_pdf([$id]);
+    if ($pdf === null) {
+        header('Content-Type: text/html; charset=utf-8');
+        echo order_receipt_html([$id]);
+        exit;
+    }
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="' . order_receipt_filename([$id]) . '"');
+    echo $pdf;
+    exit;
+
 case 'print_parts':
     view_print_parts(kg_or_404($id));
     break;
@@ -610,7 +657,7 @@ case 'pdf': // Druckansicht als PDF (headless Chromium im Container)
     $qs = $_GET;
     unset($qs['a'], $qs['of']);
     $printUrl = 'admin.php?' . http_build_query(['a' => $of] + $qs);
-    $chrome = getenv('KF_CHROMIUM') ?: (tool_path('chromium') ?? tool_path('chromium-browser') ?? tool_path('google-chrome'));
+    $chrome = chromium_path();
     if (!$chrome) {
         flash('Für PDFs fehlt Chromium auf dem Server – bitte die Druckansicht verwenden („Drucken“ → „Als PDF sichern“).', 'warn');
         redirect($printUrl);
@@ -621,10 +668,7 @@ case 'pdf': // Druckansicht als PDF (headless Chromium im Container)
     $tmp = sys_get_temp_dir() . '/ps-pdf-' . $tok;
     @mkdir($tmp, 0700, true);
     $url = 'http://127.0.0.1:' . (int)($_SERVER['SERVER_PORT'] ?? 8080) . '/' . $printUrl . '&pdftoken=' . $tok;
-    $cmd = 'HOME=' . escapeshellarg($tmp) . ' timeout 90 ' . escapeshellarg($chrome) . ' --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --no-first-run --no-default-browser-check --no-pdf-header-footer' .
-        ' --no-proxy-server --disable-background-networking --disable-component-update --disable-sync --disable-extensions --disable-features=Translate,MediaRouter,OptimizationHints' .
-        ' --run-all-compositor-stages-before-draw --virtual-time-budget=10000 --user-data-dir=' . escapeshellarg($tmp . '/profil') .
-        ' --print-to-pdf=' . escapeshellarg($tmp . '/out.pdf') . ' ' . escapeshellarg($url) . ' 2>&1';
+    $cmd = chromium_cmd($chrome, $tmp, $url);
     @set_time_limit(120);
     exec($cmd, $out, $rc);
     @unlink(DATA_DIR . '/pdf-tokens/' . $tok);
@@ -742,7 +786,8 @@ case 'settings':
 
 case 'settings_save':
     $oldWm = setting('watermark_text');
-    foreach (['studio_name', 'base_url', 'gallery_intro', 'contact', 'privacy_text', 'terms_text', 'consent_text', 'watermark_text'] as $k) {
+    foreach (['studio_name', 'base_url', 'gallery_intro', 'contact', 'privacy_text', 'terms_text', 'consent_text', 'watermark_text',
+        'studio_address', 'studio_phone', 'studio_email', 'studio_web', 'studio_taxid'] as $k) {
         set_setting($k, trim((string)($_POST[$k] ?? '')));
     }
     set_setting('base_url', rtrim(trim((string)($_POST['base_url'] ?? '')), '/'));

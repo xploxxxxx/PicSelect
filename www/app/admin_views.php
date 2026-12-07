@@ -443,13 +443,16 @@ function view_kg(array $kg, string $tab): void
         </div>
         <div class="card">
           <h2 style="margin-top:0">Kinder und Karten (<?= count($children) ?>)</h2>
+          <?php $kgGroups = rows('SELECT id, name FROM groups_ WHERE kg_id = ? ORDER BY name', [$id]); ?>
+          <p class="small muted" style="margin-top:0">Falsch angemeldet? Gruppe direkt in der Liste ändern. Das Paket wird auf das gleichnamige Paket der neuen Gruppe umgestellt.</p>
           <div class="tablewrap"><table>
             <tr><th>Kind</th><th>Gruppe</th><th>Code</th><th>Paket</th><th class="right">Fotos</th><th class="right">Bestellungen</th></tr>
             <?php foreach ($children as $c): ?>
             <tr>
               <td><a href="admin.php?a=child&id=<?= $c['id'] ?>"><?= card_unclaimed($c) ? '<span class="muted">noch nicht eingetragen</span>' : h(child_name($c)) ?></a><?= $c['registered_at'] ? ' <span class="badge" title="über den Online-Fragebogen angemeldet">Fragebogen</span>' : ($c['card_type'] === 'named' ? ' <span class="badge" title="Karte mit Namen">mit Namen</span>' : '') ?></td>
-              <td><?= h($c['gname']) ?></td>
-              <td class="mono"><?= fmt_code($c['code']) ?></td>
+              <td><form method="post" action="admin.php?a=child_group&id=<?= $c['id'] ?>" style="margin:0"><?= csrf_field() ?><input type="hidden" name="back" value="list">
+                <select name="group_id" onchange="this.form.submit()" aria-label="Gruppe" style="min-width:110px"><option value="">–</option><?php foreach ($kgGroups as $g): ?><option value="<?= $g['id'] ?>" <?= (int)$c['group_id'] === (int)$g['id'] ? 'selected' : '' ?>><?= h($g['name']) ?></option><?php endforeach; ?></select></form></td>
+              <td class="mono"><?= fmt_code($c['code']) ?> <a href="index.php?p=preview&child=<?= $c['id'] ?>" target="_blank" title="Eltern-Ansicht ohne Code" style="text-decoration:none">↗</a></td>
               <td><?= $c['pkg_name'] ? h($c['pkg_name']) . ((int)$c['pkg_ordered'] ? ' <span class="badge bezahlt">bestellt</span>' : ' <span class="badge offen">gewählt</span>') : '<span class="muted">–</span>' ?></td>
               <td class="right"><?= (int)$c['np'] ?: '<span class="muted">0</span>' ?></td>
               <td class="right"><?= (int)$c['no'] ?: '' ?></td>
@@ -848,14 +851,19 @@ function view_child(array $c, array $kg): void
             <div><label>Vorname</label><input type="text" name="first_name" value="<?= h($c['first_name']) ?>"></div>
             <div><label>Nachname</label><input type="text" name="last_name" value="<?= h($c['last_name']) ?>"></div>
           </div>
-          <label>Gruppe</label>
-          <select name="group_id"><option value="">–</option><?php foreach ($groups as $g): ?><option value="<?= $g['id'] ?>" <?= (int)$c['group_id'] === (int)$g['id'] ? 'selected' : '' ?>><?= h($g['name']) ?></option><?php endforeach; ?></select>
-          <div class="actions"><button class="btn">Speichern</button></div>
+          <div class="actions"><button class="btn">Name speichern</button></div>
         </form>
+        <form method="post" action="admin.php?a=child_group&id=<?= $c['id'] ?>" class="row" style="margin-top:10px">
+          <?= csrf_field() ?>
+          <div><label>Gruppe</label><select name="group_id"><option value="">–</option><?php foreach ($groups as $g): ?><option value="<?= $g['id'] ?>" <?= (int)$c['group_id'] === (int)$g['id'] ? 'selected' : '' ?>><?= h($g['name']) ?></option><?php endforeach; ?></select></div>
+          <div class="shrink" style="align-self:flex-end"><button class="btn ghost">In diese Gruppe verschieben</button></div>
+        </form>
+        <p class="small muted" style="margin-bottom:0">Beim Verschieben bekommt das Kind das gleichnamige Paket der neuen Gruppe. Einzelfotos bleiben beim Kind, das Gruppenfoto kommt aus der neuen Gruppe.</p>
       </div>
       <div class="card">
         <p>Zugangscode: <b class="mono" style="font-size:1.2rem"><?= fmt_code($c['code']) ?></b></p>
         <p class="small">Eltern-Link: <a href="<?= h($link) ?>" target="_blank" class="mono"><?= h($link) ?></a></p>
+        <p><a class="btn small" target="_blank" href="index.php?p=preview&child=<?= $c['id'] ?>">Eltern-Ansicht öffnen ↗</a> <span class="small muted">ohne Code, auch wenn die Galerie noch offline ist</span></p>
         <?php if ($c['claimed_at'] && !$c['registered_at']): ?>
         <h3>Eingetragen über die Karte</h3>
         <p class="small" style="margin-top:0">Am <?= h(date('d.m.Y H:i', strtotime($c['claimed_at'] . ' UTC'))) ?> von <b><?= h($c['parent_name']) ?></b><?= !empty($c['lang']) && isset(LANGS[$c['lang']]) ? ' (Sprache: ' . h(LANGS[$c['lang']][1]) . ')' : '' ?><?= $c['parent_email'] ? ' · ' . h($c['parent_email']) : '' ?><?= $c['parent_phone'] ? ' · ' . h($c['parent_phone']) : '' ?>. AGB akzeptiert.</p>
@@ -1021,7 +1029,7 @@ function view_cards(array $kg): void
 </style></head><body class="<?= $size ?>">
 <div class="bar"><?= count($cards) ?> <?= count($cards) === 1 ? 'Karte' : 'Karten' ?> · <?= ['a4' => 'A4, eine', 'a6' => 'A6, 4', 'a7' => 'A7, 8'][$size] ?> pro Seite · A4 hochformat, Skalierung 100 %, ohne Ränder drucken
   <?php foreach (['a7' => 'A7', 'a6' => 'A6', 'a4' => 'A4'] as $sz => $lbl): if ($sz !== $size): ?><a style="color:#fff;margin-left:10px" href="<?= h('admin.php?' . http_build_query(array_merge($_GET, ['size' => $sz]))) ?>"><?= $lbl ?></a><?php endif; endforeach; ?>
-  <button onclick="print()">Drucken</button></div>
+  <button onclick="print()">Drucken</button><?= pdf_here() ?></div>
 <div id="out"></div>
 <script src="assets/qrcode.js"></script>
 <script>
@@ -1077,6 +1085,7 @@ function view_order(array $o): void
         <b>Bestellt:</b> <?= h(date('d.m.Y H:i', strtotime($o['created_at'] . ' UTC'))) ?><br>
         <?php if ($o['paid_at']): ?><b>Bezahlt:</b> <?= h(date('d.m.Y H:i', strtotime($o['paid_at'] . ' UTC'))) ?><br><?php endif; ?>
         <b>Summe:</b> <?= money((int)$o['total_cents']) ?></p>
+        <p><a class="btn small ghost" target="_blank" href="admin.php?a=order_pdf&id=<?= $o['id'] ?>">Bestellübersicht (PDF)</a></p>
         <form method="post" action="admin.php?a=order_status&id=<?= $o['id'] ?>" class="row">
           <?= csrf_field() ?><input type="hidden" name="back" value="admin.php?a=order&id=<?= $o['id'] ?>">
           <div><select name="status"><?php foreach (ORDER_STATUS as $k => $l): ?><option value="<?= $k ?>" <?= $o['status'] === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
@@ -1153,7 +1162,7 @@ function view_print_orders(array $kg, string $mode): void
   .dl{display:flex;gap:3mm;align-items:center;margin-top:3mm;font-size:8.5pt;border-top:.2mm solid #ccc;padding-top:2mm} .dlqr{width:20mm;flex:0 0 20mm} .dlqr svg{width:100%;height:auto;display:block}
   .mono{font-family:ui-monospace,Menlo,monospace}
 </style></head><body>
-<div class="bar"><button onclick="print()">Drucken</button></div>
+<div class="bar"><button onclick="print()">Drucken</button><?= pdf_here() ?></div>
 <script src="assets/qrcode.js"></script>
 <script>document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[data-qr]').forEach(el => { const q = qrcode(0, 'M'); q.addData(el.dataset.qr); q.make(); el.innerHTML = q.createSvgTag({cellSize: 3, margin: 0, scalable: true}); }));</script>
 <h1><?= h($studio) ?> – <?= h($kg['name']) ?></h1>
@@ -1295,6 +1304,17 @@ function view_settings(): void
         <label>Adresse der Galerie (für QR-Codes)</label><input type="text" name="base_url" value="<?= h(setting('base_url')) ?>" placeholder="<?= h(base_url()) ?>">
         <label>Begrüßungstext in der Galerie</label><textarea name="gallery_intro"><?= h(setting('gallery_intro')) ?></textarea>
         <label>Kontakt (Fußzeile der Galerie)</label><input type="text" name="contact" value="<?= h(setting('contact')) ?>" placeholder="Tel. / E-Mail / Impressum-Link">
+        <h3>Kontaktdaten für die Bestellübersicht (PDF)</h3>
+        <label>Anschrift</label><textarea name="studio_address" style="min-height:64px" placeholder="Straße Nr.&#10;PLZ Ort"><?= h(setting('studio_address')) ?></textarea>
+        <div class="row">
+          <div><label>Telefon</label><input type="text" name="studio_phone" value="<?= h(setting('studio_phone')) ?>"></div>
+          <div><label>E-Mail</label><input type="email" name="studio_email" value="<?= h(setting('studio_email')) ?>"></div>
+        </div>
+        <div class="row">
+          <div><label>Webseite</label><input type="text" name="studio_web" value="<?= h(setting('studio_web')) ?>"></div>
+          <div><label>UID / Steuernummer (optional)</label><input type="text" name="studio_taxid" value="<?= h(setting('studio_taxid')) ?>"></div>
+        </div>
+        <p class="small muted">Erscheinen oben auf der Bestellübersicht, die Eltern nach dem Bestellen als PDF bekommen (eine Kopie geht an die Admin-E-Mail).</p>
         <label>Datenschutz-Hinweis</label><textarea name="privacy_text"><?= h(setting('privacy_text')) ?></textarea>
         <h3>Online-Fragebogen</h3>
         <label>AGB (werden im Fragebogen angezeigt und müssen akzeptiert werden)</label><textarea name="terms_text" style="min-height:160px"><?= h(setting('terms_text')) ?></textarea>
@@ -1394,7 +1414,7 @@ function view_reg_slips(array $kg, string $link, array $packages): void
   @media print{body{background:#fff}.page{margin:0}.bar{display:none}}
 </style></head><body>
 <form class="bar" method="get"><input type="hidden" name="a" value="reg_poster"><input type="hidden" name="id" value="<?= (int)$kg['id'] ?>"><input type="hidden" name="slips" value="1">
-  Anzahl Zettel <input type="number" name="n" min="2" max="400" value="<?= $n ?>"><button>Übernehmen</button> · 2 Zettel (A5) pro A4-Blatt, in der Mitte schneiden <button type="button" onclick="print()">Drucken</button></form>
+  Anzahl Zettel <input type="number" name="n" min="2" max="400" value="<?= $n ?>"><button>Übernehmen</button> · 2 Zettel (A5) pro A4-Blatt, in der Mitte schneiden <button type="button" onclick="print()">Drucken</button><?= pdf_here() ?></form>
 <?php
     $slip = '<div class="slip"><div class="studio">' . h($studio) . '</div><h1>Fototag' . ($kg['shoot_date'] ? ' am ' . h(date_de($kg['shoot_date'])) : '') . '</h1>' .
         '<div class="sub">' . h($kg['name']) . '</div><div class="main"><div class="qr">%QR%</div><div><h2>Bitte melde dein Kind online an</h2><ol>' .
@@ -1462,7 +1482,7 @@ function view_reg_poster(array $kg): void
   td.p{text-align:right;font-weight:700;white-space:nowrap} .muted{color:#555;font-size:10pt}
   .bar{margin-bottom:6mm} @media print{.bar{display:none}body{padding:0}}
 </style></head><body>
-<div class="bar"><button onclick="print()">Drucken</button></div>
+<div class="bar"><button onclick="print()">Drucken</button><?= pdf_here() ?></div>
 <div class="studio"><?= h($studio) ?></div>
 <h1>Fototag<?= $kg['shoot_date'] ? ' am ' . h(shoot_dates($kg)) : '' ?></h1>
 <div class="sub"><?= h($kg['name']) ?></div>
@@ -1530,7 +1550,7 @@ function view_print_compare(array $kg): void
   tr.blank td{height:7mm}
   .bar{margin-bottom:6mm;display:flex;gap:16px;align-items:center;font-size:13px} @media print{.bar{display:none}body{padding:0}}
 </style></head><body class="sep">
-<div class="bar"><button onclick="print()">Drucken</button>
+<div class="bar"><button onclick="print()">Drucken</button><?= pdf_here() ?>
   <label><input type="checkbox" checked onchange="document.body.classList.toggle('sep', this.checked)"> jede Gruppe auf eigener Seite (zum Austeilen an die Gruppen)</label></div>
 <div class="studio"><?= h(setting('studio_name')) ?></div>
 <h1>Abgleichsliste <?= h($kg['name']) ?></h1>
@@ -1592,7 +1612,7 @@ function view_print_shoot(array $kg): void
   @media print{.bar,.cl{display:none}}
 </style></head><body>
 <?php $cardUrl = fn(array $extra) => h('admin.php?' . http_build_query(array_merge(['a' => 'cards', 'id' => $kg['id'], 'shoot' => 1], $extra))); ?>
-<div class="bar"><button onclick="print()">Liste drucken</button>
+<div class="bar"><button onclick="print()">Liste drucken</button><?= pdf_here() ?>
   <b>QR-Karten aller Kinder dieser Liste:</b> <span class="cl"><a target="_blank" href="<?= $cardUrl(['size' => 'a7']) ?>">A7</a><a target="_blank" href="<?= $cardUrl(['size' => 'a6']) ?>">A6</a><a target="_blank" href="<?= $cardUrl(['size' => 'a4']) ?>">A4 (eine pro Seite)</a></span></div>
 <h1><?= h(setting('studio_name')) ?> – Shooting-Liste <?= h($kg['name']) ?></h1>
 <div class="muted"><?= $kg['shoot_date'] ? 'Fototag ' . h(shoot_dates($kg)) . ' · ' : '' ?><?= count($children) ?> Kinder · Stand <?= date('d.m.Y H:i') ?></div>
@@ -1944,7 +1964,7 @@ function view_print_parts(array $kg): void
   .sec2{page-break-before:always}
   .bar{margin-bottom:6mm;font-size:13px} @media print{.bar{display:none}body{padding:0}}
 </style></head><body>
-<div class="bar"><button onclick="print()">Drucken</button></div>
+<div class="bar"><button onclick="print()">Drucken</button><?= pdf_here() ?></div>
 <div class="studio"><?= h(setting('studio_name')) ?></div>
 <h1>Fotoliste <?= h($kg['name']) ?></h1>
 <p class="muted">Stand <?= date('d.m.Y H:i') ?> · <?= count($photos) ?> ausgewählte Fotos · stornierte Bestellungen zählen nicht</p>
@@ -2231,4 +2251,16 @@ function view_calc(): void
     </script>
     <?php
     admin_foot();
+}
+
+/** „Als PDF“-Link für die gerade angezeigte Druckansicht (in der Druckleiste; im PDF selbst unsichtbar). */
+function pdf_here(): string
+{
+    $q = $_GET;
+    $a = (string)($q['a'] ?? '');
+    unset($q['a'], $q['pdftoken']);
+    if ($a === '' || !empty($_SESSION['pdf_only'])) {
+        return '';
+    }
+    return ' <a href="admin.php?' . h(http_build_query(['a' => 'pdf', 'of' => $a] + $q)) . '" style="margin-left:6px;padding:3px 10px;border:1px solid #888;border-radius:4px;color:#111;text-decoration:none;background:#fff;font:13px -apple-system,sans-serif">Als PDF</a>';
 }

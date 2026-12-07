@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Pa porosi',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'Fëmija im merr pjesë vetëm në foton e grupit dhe nuk fotografohet veçmas.',
     'bis zu {n} Wunschfotos' => 'deri në {n} foto të preferuara',
+    'Bestellübersicht als PDF' => 'Përmbledhja e porosisë si PDF',
+    'Bestellübersicht' => 'Përmbledhja e porosisë',
+    'Bestellt am {datum}' => 'Porositur më {datum}',
+    'Bestellt von' => 'Porositur nga',
+    'Anzahl' => 'Sasia',
+    'Artikel' => 'Artikulli',
+    'Betrag' => 'Shuma',
+    'Gewählte Fotos' => 'Fotot e zgjedhura',
+    'Anmerkung' => 'Shënim',
     '@mail' => [
         'online' => ['Fotot e {kind} janë online', 'Përshëndetje {eltern},
 

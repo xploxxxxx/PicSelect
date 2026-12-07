@@ -157,6 +157,13 @@ Die Syncthing-Oberfläche des Servers erreichst du bei Bedarf per SSH-Tunnel: `s
 13. **Ausgabe**: Kassaliste je Gruppe und Kuvert-Zettel drucken (auf dem Zettel steht bei Bestellungen mit Dateien der Download-Link mit QR-Code). Bezahlte Bestellungen markieren.
 14. **Abschluss**: Nach Ablauf der Download-Links den Kunden löschen (Übersicht → Kunden löschen). Die Ordner im Austausch-Ordner löschst du am Mac.
 
+### Kleine Helfer im Admin
+
+- **Kind in andere Gruppe verschieben** (falsch angemeldet): unter **Kinder & Karten** direkt in der Spalte „Gruppe“ oder beim Kind. Das Kind bekommt das gleichnamige Paket der neuen Gruppe; ist schon bestellt, bleibt die Bestellung unverändert.
+- **Eltern-Ansicht ohne Code**: beim Kind **„Eltern-Ansicht öffnen“** (oder ↗ neben dem Code in der Liste). Funktioniert auch, solange die Galerie noch offline ist. Bestellungen dort sind echte Bestellungen (z. B. für telefonische Bestellungen). „Ansicht beenden“ führt zurück in den Admin.
+- **PDF**: Jede Druckansicht hat oben neben „Drucken“ den Knopf **„Als PDF“**.
+- **Bestellübersicht**: Nach dem Bestellen bekommen Eltern die Bestellbestätigung mit einer **Bestellübersicht als PDF** im Anhang (in ihrer Sprache, mit Studio-Name, Anschrift und Kontaktdaten aus den Einstellungen) und können sie auf der Danke-Seite herunterladen. Eine Kopie (deutsch) geht an die Admin-E-Mail. Beim Auftrag im Admin: **Bestellübersicht (PDF)**. Kontaktdaten unter **Einstellungen → Kontaktdaten für die Bestellübersicht** eintragen.
+
 ### Sprachen im Elternbereich
 
 Anmeldung, Galerie, Warenkorb, Bestellung und Download-Seite gibt es in 29 Sprachen: Deutsch, Englisch, Türkisch, Bosnisch, Kroatisch, Serbisch, Rumänisch, Ungarisch, Polnisch, Slowakisch, Tschechisch, Slowenisch, Bulgarisch, Albanisch, Mazedonisch, Ukrainisch, Russisch, Arabisch, Persisch, Dari, Paschtu, Kurdisch (Kurmanci), Tschetschenisch, Somali, Italienisch, Spanisch, Französisch, Portugiesisch und Griechisch. Arabisch, Persisch, Dari und Paschtu werden von rechts nach links angezeigt.

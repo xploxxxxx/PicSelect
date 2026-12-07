@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Χωρίς παραγγελία',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'Το παιδί μου συμμετέχει μόνο στην ομαδική φωτογραφία και δεν φωτογραφίζεται μόνο του.',
     'bis zu {n} Wunschfotos' => 'έως {n} αγαπημένες φωτογραφίες',
+    'Bestellübersicht als PDF' => 'Σύνοψη παραγγελίας σε PDF',
+    'Bestellübersicht' => 'Σύνοψη παραγγελίας',
+    'Bestellt am {datum}' => 'Παραγγελία στις {datum}',
+    'Bestellt von' => 'Παραγγελία από',
+    'Anzahl' => 'Ποσ.',
+    'Artikel' => 'Είδος',
+    'Betrag' => 'Ποσό',
+    'Gewählte Fotos' => 'Επιλεγμένες φωτογραφίες',
+    'Anmerkung' => 'Σημείωση',
     '@mail' => [
         'online' => ['Οι φωτογραφίες του παιδιού {kind} είναι online', 'Γεια σας {eltern},
 

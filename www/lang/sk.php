@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Bez objednávky',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'Moje dieťa je len na skupinovej fotke a nefotí sa samostatne.',
     'bis zu {n} Wunschfotos' => 'najviac {n} obľúbených fotiek',
+    'Bestellübersicht als PDF' => 'Prehľad objednávky ako PDF',
+    'Bestellübersicht' => 'Prehľad objednávky',
+    'Bestellt am {datum}' => 'Objednané {datum}',
+    'Bestellt von' => 'Objednal/a',
+    'Anzahl' => 'Počet',
+    'Artikel' => 'Položka',
+    'Betrag' => 'Suma',
+    'Gewählte Fotos' => 'Vybrané fotky',
+    'Anmerkung' => 'Poznámka',
     '@mail' => [
         'online' => ['Fotografie dieťaťa {kind} sú online', 'Dobrý deň, {eltern},
 

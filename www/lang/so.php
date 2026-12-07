@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Dalab la\'aan',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'Ilmahaygu wuxuu ku jiraa sawirka kooxda oo keliya, kaligiisna lama sawirayo.',
     'bis zu {n} Wunschfotos' => 'ugu badnaan {n} sawir oo la jecel yahay',
+    'Bestellübersicht als PDF' => 'Soo koobidda dalabka (PDF)',
+    'Bestellübersicht' => 'Soo koobidda dalabka',
+    'Bestellt am {datum}' => 'La dalbaday {datum}',
+    'Bestellt von' => 'Dalbaday',
+    'Anzahl' => 'Tirada',
+    'Artikel' => 'Alaabta',
+    'Betrag' => 'Qiimaha',
+    'Gewählte Fotos' => 'Sawirada la doortay',
+    'Anmerkung' => 'Faallo',
     '@mail' => [
         'online' => ['Sawirrada {kind} waa online', 'Salaan {eltern},
 

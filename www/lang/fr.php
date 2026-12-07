@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Pas de commande',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'Mon enfant participe seulement à la photo de groupe et n\'est pas photographié seul.',
     'bis zu {n} Wunschfotos' => 'jusqu\'à {n} photos préférées',
+    'Bestellübersicht als PDF' => 'Récapitulatif de commande en PDF',
+    'Bestellübersicht' => 'Récapitulatif de commande',
+    'Bestellt am {datum}' => 'Commandé le {datum}',
+    'Bestellt von' => 'Commandé par',
+    'Anzahl' => 'Qté',
+    'Artikel' => 'Article',
+    'Betrag' => 'Montant',
+    'Gewählte Fotos' => 'Photos choisies',
+    'Anmerkung' => 'Remarque',
     '@mail' => [
         'online' => ['Les photos de {kind} sont en ligne', 'Bonjour {eltern},
 

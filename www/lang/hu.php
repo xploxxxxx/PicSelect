@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Nincs rendelés',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'A gyermekem csak a csoportképen szerepel, egyénileg nem fényképezik.',
     'bis zu {n} Wunschfotos' => 'legfeljebb {n} kedvenc fotó',
+    'Bestellübersicht als PDF' => 'Rendelésösszesítő PDF-ben',
+    'Bestellübersicht' => 'Rendelésösszesítő',
+    'Bestellt am {datum}' => 'Rendelés ideje: {datum}',
+    'Bestellt von' => 'Megrendelő',
+    'Anzahl' => 'Db',
+    'Artikel' => 'Tétel',
+    'Betrag' => 'Összeg',
+    'Gewählte Fotos' => 'Kiválasztott fotók',
+    'Anmerkung' => 'Megjegyzés',
     '@mail' => [
         'online' => ['{kind} fotói fent vannak', 'Kedves {eltern}!
 

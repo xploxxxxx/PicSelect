@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Заказ йоцуш',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'Сан бер тобанан суьртахь бен дац, цхьаьний сурт ца доккху.',
     'bis zu {n} Wunschfotos' => 'уггар дукха {n} дукха веза сурт',
+    'Bestellübersicht als PDF' => 'Заказан хьажам PDF-хь',
+    'Bestellübersicht' => 'Заказан хьажам',
+    'Bestellt am {datum}' => 'Заказ йина {datum}',
+    'Bestellt von' => 'Заказ йинарг',
+    'Anzahl' => 'Дукхалла',
+    'Artikel' => 'Хӏума',
+    'Betrag' => 'Мах',
+    'Gewählte Fotos' => 'Хаьржина суьрташ',
+    'Anmerkung' => 'Билгалдаккхар',
     '@mail' => [
         'online' => ['{kind} суьрташ онлайн ду', 'Маршалла, {eltern},
 

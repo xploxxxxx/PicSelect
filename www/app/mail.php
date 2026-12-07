@@ -77,7 +77,8 @@ function smtp_from_env(): bool
 /**
  * Mail über SMTP senden. Gibt [true, ''] oder [false, Fehlermeldung] zurück.
  */
-function smtp_send(string $to, string $subject, string $body, ?string $replyTo = null): array
+/** $attach: Liste von [Dateiname, Inhalt, MIME-Typ]. */
+function smtp_send(string $to, string $subject, string $body, ?string $replyTo = null, array $attach = []): array
 {
     $c = smtp_config();
     if (empty($c['host'])) {
@@ -143,15 +144,29 @@ function smtp_send(string $to, string $subject, string $body, ?string $replyTo =
             'Subject: ' . $enc($subject),
             'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . $domain . '>',
             'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: quoted-printable',
         ];
         if ($replyTo && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
             $headers[] = 'Reply-To: <' . $replyTo . '>';
         }
         $text = quoted_printable_encode(str_replace("\n", "\r\n", str_replace(["\r\n", "\r"], "\n", $body)));
-        $text = preg_replace('/^\./m', '..', $text);
-        fwrite($fp, implode("\r\n", $headers) . "\r\n\r\n" . $text . "\r\n.\r\n");
+        if (!$attach) {
+            $headers[] = 'Content-Type: text/plain; charset=UTF-8';
+            $headers[] = 'Content-Transfer-Encoding: quoted-printable';
+            $msgBody = $text;
+        } else { // mit Anhang: multipart/mixed
+            $b = 'ps-' . bin2hex(random_bytes(12));
+            $headers[] = 'Content-Type: multipart/mixed; boundary="' . $b . '"';
+            $msgBody = "--$b\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . $text . "\r\n";
+            foreach ($attach as [$name, $data, $mime]) {
+                $fn = str_replace(['"', "\r", "\n"], '', (string)$name);
+                $ascii = preg_replace('/[^A-Za-z0-9._ -]/', '_', $fn);
+                $msgBody .= "--$b\r\nContent-Type: $mime; name=\"$ascii\"\r\nContent-Transfer-Encoding: base64\r\n" .
+                    "Content-Disposition: attachment; filename=\"$ascii\"; filename*=UTF-8''" . rawurlencode($fn) . "\r\n\r\n" . chunk_split(base64_encode((string)$data), 76, "\r\n");
+            }
+            $msgBody .= "--$b--";
+        }
+        $msgBody = preg_replace('/^\./m', '..', $msgBody);
+        fwrite($fp, implode("\r\n", $headers) . "\r\n\r\n" . $msgBody . "\r\n.\r\n");
         [$code, $msg] = $read();
         if ($code !== 250) {
             throw new RuntimeException('Nachricht abgelehnt: ' . $msg);
@@ -167,19 +182,19 @@ function smtp_send(string $to, string $subject, string $body, ?string $replyTo =
 }
 
 /** Mail senden und protokollieren. $kind z. B. 'order', $ref z. B. 'child:12'. */
-function send_mail(string $to, string $subject, string $body, string $kind = 'info', string $ref = ''): bool
+function send_mail(string $to, string $subject, string $body, string $kind = 'info', string $ref = '', array $attach = []): bool
 {
     if (setting('mail_enabled') !== '1' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
         return false;
     }
-    [$ok, $err] = smtp_send($to, $subject, $body, setting('admin_email') ?: null);
+    [$ok, $err] = smtp_send($to, $subject, $body, setting('admin_email') ?: null, $attach);
     q('INSERT INTO mail_log (to_addr, subject, kind, ref, ok, error) VALUES (?, ?, ?, ?, ?, ?)', [$to, $subject, $kind, $ref, $ok ? 1 : 0, $err ?: null]);
     return $ok;
 }
 
 /** Vorlage einsetzen und senden ($lang = Sprache der Eltern). */
-function send_template(string $kind, string $to, array $vars, string $ref = '', ?string $lang = null): bool
+function send_template(string $kind, string $to, array $vars, string $ref = '', ?string $lang = null, array $attach = []): bool
 {
     [$subj, $body] = mail_template($kind, $vars, $lang);
-    return send_mail($to, $subj, $body, $kind, $ref);
+    return send_mail($to, $subj, $body, $kind, $ref, $attach);
 }

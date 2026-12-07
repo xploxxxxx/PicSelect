@@ -428,6 +428,24 @@ function photo_ok_for(int $photoId, array $c): bool
     return $ph && ((int)$ph['child_id'] === (int)$c['id'] || ($ph['group_id'] && (int)$ph['group_id'] === (int)$c['group_id']));
 }
 
+// ---- Eltern-Ansicht für den Admin (ohne Code) -------------------------------------------
+if (!$post && $p === 'preview') {
+    $pc = (int)($_GET['child'] ?? 0);
+    if (!is_admin() || !row('SELECT 1 FROM children WHERE id = ?', [$pc])) {
+        redirect('index.php');
+    }
+    if (!in_array($pc, $_SESSION['children'], true)) {
+        $_SESSION['children'][] = $pc;
+    }
+    $_SESSION['admin_preview'] = true;
+    redirect('index.php?p=gallery&child=' . $pc);
+}
+/** Admin schaut sich die Eltern-Ansicht an (auch wenn die Galerie noch offline ist). */
+function admin_preview(): bool
+{
+    return !empty($_SESSION['admin_preview']) && is_admin();
+}
+
 // ---- Kurzlinks ------------------------------------------------------------------------
 if (!$post && isset($_GET['a'])) { // Online-Fragebogen
     redirect('index.php?p=anmeldung&k=' . urlencode(norm_code((string)$_GET['a'])));
@@ -787,16 +805,24 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
             return $text;
         };
         $text = $orderText();
+        // Bestellübersicht als PDF: an die Eltern in ihrer Sprache, Kopie an das Studio
+        $pdfName = order_receipt_filename($created);
+        $pdf = $email !== '' ? order_receipt_pdf($created) : null;
         if ($email !== '') {
             send_template('order', $email, ['eltern' => $name, 'bestellung' => $text, 'summe' => money($grand), 'zahlung' => pay_text($firstKg),
                 'frist' => $firstKg['order_deadline'] ? date_de($firstKg['order_deadline']) : t('Bestellschluss'),
-                'link' => base_url() . '/?c=' . $firstChild['code'] . '&lang=' . lang()], 'order:' . $created[0], lang());
+                'link' => base_url() . '/?c=' . $firstChild['code'] . '&lang=' . lang()], 'order:' . $created[0], lang(),
+                $pdf !== null ? [[$pdfName, $pdf, 'application/pdf']] : []);
         }
         if (setting('admin_email') !== '') {
             $prevLang = lang_set('de');
             $adminText = $orderText();
             lang_set($prevLang);
-            send_mail(setting('admin_email'), "Neue Bestellung ($name)", $adminText . "\nGesamt: " . money($grand) . (lang() !== 'de' ? "\nSprache der Eltern: " . LANGS[lang()][1] : ''), 'admin', 'order:' . $created[0]);
+            $pdfDe = lang() === 'de' && $pdf !== null ? $pdf : order_receipt_pdf($created, 'de');
+            send_mail(setting('admin_email'), "Neue Bestellung ($name)", $adminText . "\nGesamt: " . money($grand) . (lang() !== 'de' ? "\nSprache der Eltern: " . LANGS[lang()][1] : '') .
+                ($pdf !== null || $email === '' ? '' : "\n\n(Die Eltern haben keine Bestellübersicht als PDF bekommen – PDF-Erzeugung fehlgeschlagen.)") .
+                "\n\nAdmin: " . base_url() . '/admin.php?a=order&id=' . $created[0], 'admin', 'order:' . $created[0],
+                $pdfDe !== null ? [[$pdfName, $pdfDe, 'application/pdf']] : []);
         }
         redirect('index.php?p=done');
     }
@@ -806,6 +832,10 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
 if ($p === 'logout') {
     foreach (['children', 'pkg', 'over', 'extra', 'dig'] as $k) {
         $_SESSION[$k] = [];
+    }
+    if (!empty($_SESSION['admin_preview'])) {
+        unset($_SESSION['admin_preview']);
+        redirect('admin.php');
     }
     redirect('index.php');
 }
@@ -833,6 +863,7 @@ function page_head(string $title, bool $cart = true): void
   <?php endif; ?>
 </div></header>
 <main><div class="wrap">
+<?php if (admin_preview()): ?><div class="flash flash-warn">Admin-Ansicht: Du siehst die Galerie wie die Eltern<?= $kids ? ' (' . h(implode(', ', array_map('child_name', $kids))) . ')' : '' ?>. Bestellungen hier sind echte Bestellungen. <a href="index.php?p=logout">Ansicht beenden</a> · <a href="admin.php">zum Admin</a></div><?php endif; ?>
 <?= render_flash() ?>
 <?php
 }
@@ -1077,7 +1108,7 @@ if (in_array($p, ['gallery', 'fill', 'over', 'files'], true) && $kids) {
     }
     $c = $kids[$cid];
     $kg = kg_of($c);
-    if (!gallery_open($kg)) {
+    if (!gallery_open($kg) && !admin_preview()) {
         page_head(t('Galerie'));
         echo '<div class="card"><p>' . h(t('Diese Galerie ist nicht online.')) . '</p></div>';
         page_foot();
@@ -1517,6 +1548,23 @@ if ($p === 'cart' && $kids) {
     exit;
 }
 
+// ---- Bestellübersicht als PDF (nur die eigenen, gerade abgeschickten Bestellungen) ----
+if ($p === 'receipt' && $kids) {
+    $ids = array_values(array_filter(array_map('intval', $_SESSION['last_orders'] ?? []), fn($oid) => isset($kids[(int)val('SELECT child_id FROM orders WHERE id = ?', [$oid])])));
+    if (!$ids) {
+        redirect('index.php?p=gallery');
+    }
+    $pdf = order_receipt_pdf($ids);
+    if ($pdf === null) { // ohne Chromium: druckbare Seite
+        echo order_receipt_html($ids);
+        exit;
+    }
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="' . order_receipt_filename($ids) . '"');
+    echo $pdf;
+    exit;
+}
+
 // ---- Danke ----
 if ($p === 'done' && $kids) {
     $ids = array_map('intval', $_SESSION['last_orders'] ?? []);
@@ -1550,7 +1598,8 @@ if ($p === 'done' && $kids) {
         echo '<p>' . th('Bis {datum} kannst du mit derselben Karte nachbestellen.', ['datum' => '<b>' . h(date_de($kg0['order_deadline'])) . '</b>']) . ' ' . h(t('Deine Lieblingsfotos bleiben markiert.')) . '</p>';
     }
     echo '<p class="muted">' . h(t('Bestellte Dateien bekommst du per E-Mail als Download-Link, sobald sie bearbeitet sind.')) . '</p>';
-    echo '<a class="btn ghost" href="index.php?p=gallery">← ' . h(t('Zurück zur Galerie')) . '</a></div>';
+    echo '<div class="actions">' . ($ids ? '<a class="btn" href="index.php?p=receipt" target="_blank">' . h(t('Bestellübersicht als PDF')) . '</a>' : '') .
+        '<a class="btn ghost" href="index.php?p=gallery">← ' . h(t('Zurück zur Galerie')) . '</a></div></div>';
     page_foot();
     exit;
 }

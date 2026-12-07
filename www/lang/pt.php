@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Sem encomenda',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'O meu filho só participa na foto de grupo e não é fotografado sozinho.',
     'bis zu {n} Wunschfotos' => 'até {n} fotos favoritas',
+    'Bestellübersicht als PDF' => 'Resumo da encomenda em PDF',
+    'Bestellübersicht' => 'Resumo da encomenda',
+    'Bestellt am {datum}' => 'Encomendado em {datum}',
+    'Bestellt von' => 'Encomendado por',
+    'Anzahl' => 'Qtd.',
+    'Artikel' => 'Artigo',
+    'Betrag' => 'Valor',
+    'Gewählte Fotos' => 'Fotos escolhidas',
+    'Anmerkung' => 'Nota',
     '@mail' => [
         'online' => ['As fotos de {kind} estão online', 'Olá {eltern},
 

@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Без нарачка',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'Моето дете е само на групната фотографија и не се фотографира поединечно.',
     'bis zu {n} Wunschfotos' => 'до {n} омилени фотографии',
+    'Bestellübersicht als PDF' => 'Преглед на нарачката како PDF',
+    'Bestellübersicht' => 'Преглед на нарачката',
+    'Bestellt am {datum}' => 'Нарачано на {datum}',
+    'Bestellt von' => 'Нарачал/а',
+    'Anzahl' => 'Количина',
+    'Artikel' => 'Артикл',
+    'Betrag' => 'Износ',
+    'Gewählte Fotos' => 'Избрани фотографии',
+    'Anmerkung' => 'Забелешка',
     '@mail' => [
         'online' => ['Фотографиите на {kind} се онлајн', 'Здраво, {eltern},
 

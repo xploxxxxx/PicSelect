@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'No order',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'My child only takes part in the group photo and is not photographed individually.',
     'bis zu {n} Wunschfotos' => 'up to {n} favourite photos',
+    'Bestellübersicht als PDF' => 'Order summary as PDF',
+    'Bestellübersicht' => 'Order summary',
+    'Bestellt am {datum}' => 'Ordered on {datum}',
+    'Bestellt von' => 'Ordered by',
+    'Anzahl' => 'Qty',
+    'Artikel' => 'Item',
+    'Betrag' => 'Amount',
+    'Gewählte Fotos' => 'Chosen photos',
+    'Anmerkung' => 'Note',
     '@mail' => [
         'online' => ['The photos of {kind} are online', 'Hello {eltern},
 

@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'بدون طلب',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'يشارك طفلي في الصورة الجماعية فقط ولا يُصوَّر منفردًا.',
     'bis zu {n} Wunschfotos' => 'حتى {n} صور مفضلة',
+    'Bestellübersicht als PDF' => 'ملخص الطلب بصيغة PDF',
+    'Bestellübersicht' => 'ملخص الطلب',
+    'Bestellt am {datum}' => 'تاريخ الطلب {datum}',
+    'Bestellt von' => 'صاحب الطلب',
+    'Anzahl' => 'الكمية',
+    'Artikel' => 'المنتج',
+    'Betrag' => 'المبلغ',
+    'Gewählte Fotos' => 'الصور المختارة',
+    'Anmerkung' => 'ملاحظة',
     '@mail' => [
         'online' => ['صور {kind} متاحة الآن على الإنترنت', 'مرحبًا {eltern}،
 

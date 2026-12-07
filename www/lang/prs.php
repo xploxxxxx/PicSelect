@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'بدون فرمایش',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'طفل من فقط در عکس گروپی است و جداگانه عکس گرفته نمی‌شود.',
     'bis zu {n} Wunschfotos' => 'حداکثر {n} عکس دلخواه',
+    'Bestellübersicht als PDF' => 'خلاصه فرمایش (PDF)',
+    'Bestellübersicht' => 'خلاصه فرمایش',
+    'Bestellt am {datum}' => 'تاریخ فرمایش {datum}',
+    'Bestellt von' => 'فرمایش‌دهنده',
+    'Anzahl' => 'تعداد',
+    'Artikel' => 'جنس',
+    'Betrag' => 'مبلغ',
+    'Gewählte Fotos' => 'عکس‌های انتخاب‌شده',
+    'Anmerkung' => 'یادداشت',
     '@mail' => [
         'online' => ['عکس‌های {kind} آنلاین شد', 'سلام {eltern}،
 

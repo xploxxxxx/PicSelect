@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Bez zamówienia',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'Moje dziecko jest tylko na zdjęciu grupowym i nie jest fotografowane osobno.',
     'bis zu {n} Wunschfotos' => 'do {n} ulubionych zdjęć',
+    'Bestellübersicht als PDF' => 'Podsumowanie zamówienia (PDF)',
+    'Bestellübersicht' => 'Podsumowanie zamówienia',
+    'Bestellt am {datum}' => 'Zamówiono {datum}',
+    'Bestellt von' => 'Zamawiający',
+    'Anzahl' => 'Ilość',
+    'Artikel' => 'Pozycja',
+    'Betrag' => 'Kwota',
+    'Gewählte Fotos' => 'Wybrane zdjęcia',
+    'Anmerkung' => 'Uwagi',
     '@mail' => [
         'online' => ['Zdjęcia ({kind}) są online', 'Dzień dobry, {eltern},
 

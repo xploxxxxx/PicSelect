@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Bê sipariş',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'Zarokê min tenê di wêneya komê de ye û bi tenê nayê kişandin.',
     'bis zu {n} Wunschfotos' => 'herî zêde {n} wêneyên bijare',
+    'Bestellübersicht als PDF' => 'Kurteya siparîşê wekî PDF',
+    'Bestellübersicht' => 'Kurteya siparîşê',
+    'Bestellt am {datum}' => 'Dîroka siparîşê {datum}',
+    'Bestellt von' => 'Siparîşder',
+    'Anzahl' => 'Hejmar',
+    'Artikel' => 'Berhem',
+    'Betrag' => 'Mîqdar',
+    'Gewählte Fotos' => 'Wêneyên hilbijartî',
+    'Anmerkung' => 'Nîşe',
     '@mail' => [
         'online' => ['Wêneyên {kind} li ser înternetê ne', 'Silav {eltern},
 

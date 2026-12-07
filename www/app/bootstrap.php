@@ -102,3 +102,4 @@ require APP_DIR . '/helpers.php';
 require APP_DIR . '/packages.php';
 require APP_DIR . '/mail.php';
 require APP_DIR . '/automation.php';
+require APP_DIR . '/receipt.php';

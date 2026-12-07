@@ -285,6 +285,15 @@ return [
     'Keine Bestellung' => 'Fără comandă',
     'Mein Kind ist nur beim Gruppenfoto dabei und wird nicht einzeln fotografiert.' => 'Copilul meu apare doar în fotografia de grup și nu este fotografiat individual.',
     'bis zu {n} Wunschfotos' => 'cel mult {n} fotografii preferate',
+    'Bestellübersicht als PDF' => 'Rezumatul comenzii ca PDF',
+    'Bestellübersicht' => 'Rezumatul comenzii',
+    'Bestellt am {datum}' => 'Comandat la {datum}',
+    'Bestellt von' => 'Comandat de',
+    'Anzahl' => 'Cant.',
+    'Artikel' => 'Articol',
+    'Betrag' => 'Sumă',
+    'Gewählte Fotos' => 'Fotografii alese',
+    'Anmerkung' => 'Observație',
     '@mail' => [
         'online' => ['Fotografiile lui {kind} sunt online', 'Bună ziua, {eltern},
 

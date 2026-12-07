@@ -116,7 +116,7 @@ function qr_decode(string $path): ?string
         return null;
     }
     $tmp = DATA_DIR . '/tmp/qr_' . getmypid() . '.jpg';
-    foreach ([1600, 900] as $size) {
+    foreach ([900, 700, 1300, 500] as $size) { // klein zuerst: bei großen Bildern stört das Druckraster der Karte
         if (!make_preview($path, $tmp, $size, 92)) {
             return null;
         }

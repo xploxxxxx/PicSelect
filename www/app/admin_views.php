@@ -656,7 +656,7 @@ function view_kg(array $kg, string $tab): void
         };
         </script>
         <script src="assets/jsQR.js"></script>
-        <script src="assets/import.js?v=2"></script>
+        <script src="assets/import.js?v=3"></script>
         <?php
     } elseif ($tab === 'photos') {
         $groups = rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$id]);

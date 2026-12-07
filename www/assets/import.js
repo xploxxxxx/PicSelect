@@ -5,7 +5,9 @@
   const status = $('#status'), prog = $('#prog'), bar = prog.querySelector('div');
   const segBox = $('#segments'), upBox = $('#uploadBox'), summary = $('#summary'), upBtn = $('#uploadBtn');
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  const DETECT_MAX = 1400;   // Kantenlänge für QR-Suche
+  // Kantenlängen für die QR-Suche, der Reihe nach. Bei großen Bildern stört das Druckraster der Karte,
+  // deshalb zuerst klein (800 px fand im Test alle Karten), danach weitere Größen als Rückfall.
+  const DETECT_SIZES = [800, 1100, 600, 1400];
   const UPLOAD_MAX = 2000;   // Kantenlänge der hochgeladenen Bilder
   const THUMB = 160;
   let segments = [];
@@ -68,8 +70,12 @@
   async function analyse(file) {
     const bmp = await createImageBitmap(file);
     try {
-      const c = drawScaled(bmp, DETECT_MAX);
-      const qr = await detectQR(c);
+      let qr = null, c = null;
+      for (const size of DETECT_SIZES) {
+        c = drawScaled(bmp, size);
+        qr = await detectQR(c);
+        if (qr) break;
+      }
       const t = drawScaled(c, THUMB);
       return {qr, thumb: t.toDataURL('image/jpeg', 0.7)};
     } finally {

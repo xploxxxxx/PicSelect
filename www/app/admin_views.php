@@ -892,7 +892,7 @@ function view_child(array $c, array $kg): void
         <form method="post" action="admin.php?a=child_package&id=<?= $c['id'] ?>" class="row">
           <?= csrf_field() ?>
           <div><select name="package_id"><option value="">— keine Wahl (zurücksetzen) —</option><option value="none" <?= !$c['package_id'] && (int)($c['no_order'] ?? 0) ? 'selected' : '' ?>>Keine Bestellung (nur Gruppenfoto)</option>
-            <?php foreach (rows('SELECT * FROM packages WHERE IFNULL(group_id, 0) = ? ORDER BY sort, id', [(int)$c['group_id']]) as $pk): ?><option value="<?= $pk['id'] ?>" <?= (int)$c['package_id'] === (int)$pk['id'] ? 'selected' : '' ?>><?= h($pk['name']) ?> · <?= money((int)$pk['price_cents']) ?></option><?php endforeach; ?></select></div>
+            <?php foreach (rows('SELECT * FROM packages WHERE IFNULL(group_id, 0) = CAST(? AS INTEGER) ORDER BY sort, id', [(int)$c['group_id']]) as $pk): ?><option value="<?= $pk['id'] ?>" <?= (int)$c['package_id'] === (int)$pk['id'] ? 'selected' : '' ?>><?= h($pk['name']) ?> · <?= money((int)$pk['price_cents']) ?></option><?php endforeach; ?></select></div>
           <div class="shrink"><button class="btn small ghost">Paketwahl ändern</button></div>
         </form>
         <?php endif; ?>

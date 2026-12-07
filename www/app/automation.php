@@ -323,7 +323,7 @@ function import_publish(int $jobId): int
         }
         $kgId = (int)$ref['kg_id'];
         $orig = basename($f['rel_path']);
-        $dup = val('SELECT id FROM photos WHERE kg_id = ? AND orig_name = ? AND IFNULL(child_id,0) = ? AND IFNULL(group_id,0) = ?',
+        $dup = val('SELECT id FROM photos WHERE kg_id = ? AND orig_name = ? AND IFNULL(child_id, 0) = CAST(? AS INTEGER) AND IFNULL(group_id, 0) = CAST(? AS INTEGER)',
             [$kgId, $orig, $childId ?? 0, $groupId ?? 0]);
         if ($dup) {
             q('UPDATE import_files SET photo_id = ? WHERE id = ?', [$dup, $f['id']]);

@@ -362,7 +362,7 @@ case 'child_package':
     $c = row('SELECT * FROM children WHERE id = ?', [$id]);
     if ($c) {
         $pk = (int)($_POST['package_id'] ?? 0);
-        if ($pk && !val('SELECT 1 FROM packages WHERE id = ? AND IFNULL(group_id, 0) = ?', [$pk, (int)$c['group_id']])) {
+        if ($pk && !val('SELECT 1 FROM packages WHERE id = ? AND IFNULL(group_id, 0) = CAST(? AS INTEGER)', [$pk, (int)$c['group_id']])) {
             $pk = 0;
         }
         $none = ($_POST['package_id'] ?? '') === 'none';
@@ -566,7 +566,7 @@ case 'upload':
         json_out(['error' => 'Ungültiges Ziel'], 400);
     }
     $orig = basename(str_replace('\\', '/', (string)($_POST['orig_name'] ?? 'bild.jpg')));
-    $dup = val('SELECT id FROM photos WHERE kg_id = ? AND orig_name = ? AND IFNULL(child_id,0) = ? AND IFNULL(group_id,0) = ?',
+    $dup = val('SELECT id FROM photos WHERE kg_id = ? AND orig_name = ? AND IFNULL(child_id, 0) = CAST(? AS INTEGER) AND IFNULL(group_id, 0) = CAST(? AS INTEGER)',
         [$id, $orig, $childId ?? 0, $groupId ?? 0]);
     if ($dup) {
         json_out(['ok' => true, 'skipped' => true, 'id' => (int)$dup]);

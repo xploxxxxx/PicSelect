@@ -20,7 +20,7 @@ function admin_head(string $title, string $nav = ''): void
     <a href="admin.php?a=products" class="<?= $nav === 'products' ? 'on' : '' ?>">Vorlagen &amp; Produkte</a>
     <a href="admin.php?a=calc" class="<?= $nav === 'calc' ? 'on' : '' ?>">Preiskalkulation</a>
     <a href="admin.php?a=settings" class="<?= $nav === 'settings' ? 'on' : '' ?>">Einstellungen</a>
-    <a href="admin.php?a=system" class="<?= $nav === 'system' ? 'on' : '' ?>">System<?= update_available() ? ' <span class="badge offen" title="Neue Version verfügbar">neu</span>' : '' ?></a>
+    <a href="admin.php?a=system" class="<?= $nav === 'system' ? 'on' : '' ?>">System<?= update_channel()['channel'] === 'test' ? ' <span class="badge offen" title="Test-Version läuft">Test</span>' : (update_available() ? ' <span class="badge offen" title="Neue Version verfügbar">neu</span>' : '') ?></a>
     <a href="index.php" target="_blank">Eltern-Ansicht ↗</a>
   </nav>
   <a href="admin.php?a=logout" class="small">Abmelden</a>
@@ -2043,31 +2043,73 @@ function view_system(): void
 {
     $cur = app_version();
     $latest = latest_version(isset($_GET['check']));
+    $latestTest = latest_version(isset($_GET['check']), 'test');
+    $ch = update_channel();
+    $onTest = $ch['channel'] === 'test';
     $us = update_status();
     $log = is_file(DATA_DIR . '/update.log') ? (string)file_get_contents(DATA_DIR . '/update.log') : '';
+    $log = preg_replace('/\e\[[0-9;]*m|\[[0-9;]*m(?=\S)/', '', $log); // Farbcodes aus älteren Protokollen
     $free = fn(string $d) => is_dir($d) ? round((float)@disk_free_space($d) / 1e9, 1) . ' GB frei von ' . round((float)@disk_total_space($d) / 1e9, 1) . ' GB' : 'nicht vorhanden';
     $bk = glob(MEDIA_DIR . '/backup/picselect-*.sqlite.gz') ?: [];
     sort($bk);
     $lastBk = $bk ? end($bk) : null;
     $running = $us && in_array($us[0], ['wartet', 'laeuft'], true) && time() - $us[1] < 1800;
+    $since = $onTest && $ch['since'] ? gmdate('Y-m-d H:i:s', $ch['since']) : null;
+    $newOrders = $since ? (int)val('SELECT COUNT(*) FROM orders WHERE created_at >= ?', [$since]) : 0;
+    $newRegs = $since ? (int)val('SELECT COUNT(*) FROM children WHERE registered_at >= ? OR claimed_at >= ?', [$since, $since]) : 0;
+    $schemaNow = (int)db()->query('PRAGMA user_version')->fetchColumn();
+    $promoted = $onTest && $latest !== null && $latest === $cur; // Test-Version wurde am Mac zur Hauptversion freigegeben
+    $btn = function (string $mode, string $label, string $confirm, bool $primary = true, string $extra = ''): string {
+        return '<form method="post" action="admin.php?a=system_update" style="margin:0" onsubmit="return confirm(' . h(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')">' . csrf_field()
+            . '<input type="hidden" name="mode" value="' . h($mode) . '"><button class="btn' . ($primary ? '' : ' ghost') . '"' . $extra . '>' . $label . '</button></form>';
+    };
     admin_head('System', 'system');
     ?>
     <h1>System</h1>
     <div class="grid2">
       <div class="card">
         <h2 style="margin-top:0">Update</h2>
-        <p>Installiert: <b class="mono"><?= h($cur) ?></b><br>Auf GitHub: <b class="mono"><?= h($latest ?? 'unbekannt') ?></b> <a class="small" href="admin.php?a=system&check=1">jetzt prüfen</a></p>
+        <?php if ($onTest): ?>
+        <div class="flash flash-warn"><b>Test-Version <?= h($cur) ?> läuft</b><?= $ch['since'] ? ' seit ' . date('d.m.Y H:i', $ch['since']) : '' ?>. Vorher lief die Hauptversion <b class="mono"><?= h($ch['main_version'] ?: '?') ?></b>.</div>
+        <?php endif; ?>
+        <table>
+          <tr><td>Installiert</td><td><b class="mono"><?= h($cur) ?></b> <span class="badge<?= $onTest ? ' offen' : ' bezahlt' ?>"><?= $onTest ? 'Test-Version' : 'Hauptversion' ?></span></td></tr>
+          <tr><td>Hauptversion auf GitHub</td><td><b class="mono"><?= h($latest ?? 'unbekannt') ?></b> <span class="small muted">(Branch main)</span></td></tr>
+          <tr><td>Test-Version auf GitHub</td><td><b class="mono"><?= h($latestTest ?? 'keine') ?></b> <span class="small muted">(Branch test)</span></td></tr>
+        </table>
+        <p class="small"><a href="admin.php?a=system&check=1">jetzt prüfen</a></p>
         <?php if ($us): ?><p>Letztes Update: <span class="badge <?= ['fertig' => 'bezahlt', 'fehler' => 'storniert'][$us[0]] ?? 'offen' ?>"><?= h(['wartet' => 'wartet auf Start', 'laeuft' => 'läuft', 'fertig' => 'fertig', 'fehler' => 'Fehler'][$us[0]]) ?></span> <span class="small muted"><?= date('d.m.Y H:i', $us[1]) ?></span></p><?php endif; ?>
         <?php if ($running): ?>
           <div class="flash flash-ok">Das Update läuft. Die Seite ist dabei kurz nicht erreichbar (1–3 Minuten) und lädt sich danach selbst neu.</div>
           <script>setTimeout(function(){ location.reload(); }, 15000);</script>
+        <?php elseif (!$onTest): ?>
+          <div class="actions">
+            <?= $btn('main', $latest && version_compare($latest, $cur, '>') ? 'Auf ' . h($latest) . ' aktualisieren' : 'Neu installieren (gleiche Version)', 'Jetzt die Hauptversion von GitHub installieren? Vorher wird die Datenbank gesichert.', (bool)($latest && version_compare($latest, $cur, '>'))) ?>
+            <?php if ($latestTest): ?>
+            <?= $btn('test', 'Test-Version ' . h($latestTest) . ' ausprobieren', "Test-Version $latestTest installieren?\n\nDie Datenbank wird vorher extra gesichert. Gefällt dir die Version nicht, kommst du mit einem Klick zur Hauptversion $cur zurück. Eltern sehen während des Tests die Test-Version.", false) ?>
+            <?php endif; ?>
+          </div>
         <?php else: ?>
-        <form method="post" action="admin.php?a=system_update" onsubmit="return confirm('Jetzt die neueste Version von GitHub installieren? Vorher wird die Datenbank gesichert.')">
-          <?= csrf_field() ?>
-          <button class="btn<?= $latest && version_compare($latest, $cur, '>') ? '' : ' ghost' ?>"><?= $latest && version_compare($latest, $cur, '>') ? 'Auf ' . h($latest) . ' aktualisieren' : 'Neu installieren (gleiche Version)' ?></button>
-        </form>
+          <?php if ($promoted): ?>
+          <div class="flash flash-ok">Die Test-Version <b><?= h($cur) ?></b> ist auf GitHub jetzt die Hauptversion. Stell hier auf die Hauptversion um – die Daten bleiben, wie sie sind.</div>
+          <div class="actions"><?= $btn('main', 'Als Hauptversion übernehmen', 'Auf die Hauptversion umstellen? Die Daten bleiben unverändert.') ?></div>
+          <?php else: ?>
+          <h3>Gefällt dir die Test-Version?</h3>
+          <p class="small" style="margin-top:0"><b>Ja:</b> am Mac im Ordner PicSelect-Upload <b>„2 Test als Hauptversion freigeben“</b> starten. Danach erscheint hier „Als Hauptversion übernehmen“.</p>
+          <?php if ($latestTest && $latestTest !== $cur): ?>
+          <div class="actions"><?= $btn('test', 'Neuere Test-Version ' . h($latestTest) . ' installieren', "Test-Version $latestTest installieren? Der Stand vor dem ersten Test bleibt für die Rückkehr gemerkt.", false) ?></div>
+          <?php endif; ?>
+          <p class="small"><b>Nein:</b> zurück zur Hauptversion <b class="mono"><?= h($latest ?? $ch['main_version']) ?></b>.</p>
+          <div class="actions">
+            <?php if ($ch['backup'] !== ''): ?>
+            <?= $btn('restore', 'Zurück und Datenbank zurücksetzen', "Zurück zur Hauptversion und die Datenbank auf den Stand vor dem Test (" . ($ch['since'] ? date('d.m.Y H:i', $ch['since']) : '?') . ") zurücksetzen?\n\nSeit dem Test: $newOrders Bestellungen, $newRegs Anmeldungen. Diese gehen dabei verloren (der Stand wird aber als Sicherung aufgehoben).", $schemaNow > $ch['schema']) ?>
+            <?php endif; ?>
+            <?= $btn('main', 'Zurück, Daten behalten', "Zurück zur Hauptversion, alle Daten aus der Testzeit bleiben?" . ($schemaNow > $ch['schema'] ? "\n\nAchtung: Die Test-Version hat die Datenbank umgebaut. Die Hauptversion kommt damit meist zurecht, sicherer ist aber „Zurück und Datenbank zurücksetzen“." : ''), $schemaNow <= $ch['schema']) ?>
+          </div>
+          <p class="small muted">Seit Beginn des Tests: <b><?= $newOrders ?></b> Bestellungen und <b><?= $newRegs ?></b> Anmeldungen.<?= $schemaNow > $ch['schema'] ? ' Die Test-Version hat die Datenbank umgebaut (Stand ' . $ch['schema'] . ' → ' . $schemaNow . '), deshalb ist Zurücksetzen empfohlen.' : ' Die Datenbank wurde nicht umgebaut, „Daten behalten“ ist gefahrlos.' ?></p>
+          <?php endif; ?>
         <?php endif; ?>
-        <p class="small muted">Das Update holt die neueste Version aus dem Repository, sichert vorher die Datenbank und baut die Container neu. Datenbank, Einstellungen und alle Fotos bleiben erhalten – sie liegen außerhalb des Programms.</p>
+        <p class="small muted">Ein Update holt das Programm von GitHub, sichert vorher die Datenbank und baut die Container neu. Fotos und Einstellungen bleiben erhalten. Test-Versionen kommen aus dem Branch <span class="mono">test</span>, die Hauptversion aus <span class="mono">main</span>.</p>
       </div>
       <div class="card">
         <h2 style="margin-top:0">Speicher</h2>

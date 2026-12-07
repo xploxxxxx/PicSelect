@@ -141,3 +141,15 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Kind in andere Gruppe verschieben; Eltern-Ansicht ohne Code; „Als PDF“ in den Druckansichten
 - [ ] Beim Kind: Auskunft als PDF, danach Probe-Kind vollständig löschen → Protokoll zeigt beide Aktionen
 - [ ] Sprachumschalter: Arabisch und Türkisch durch alle 5 Schritte, nichts ragt über den Rand
+
+## Neu in 2.2.1
+
+- [ ] Beim Kind im Admin: Paketwahl zeigt alle Pakete der Gruppe, das gewählte ist vorgewählt, Ändern funktioniert
+- [ ] Denselben Ordner zweimal importieren → beim zweiten Mal keine doppelten Fotos
+- [ ] Admin → System zeigt Hauptversion und Test-Version auf GitHub
+- [ ] „1 Als Test hochladen“ → im Admin „Test-Version ausprobieren“ → im Menü steht „Test“
+- [ ] „Zurück, Daten behalten“ → Hauptversion läuft wieder, Daten unverändert
+- [ ] Noch einmal testen, dann „Zurück und Datenbank zurücksetzen“ → Stand von vor dem Test, `nachtest-….sqlite.gz` liegt im Sicherungsordner
+- [ ] Noch einmal testen, dann „2 Test als Hauptversion freigeben“ → im Admin „Als Hauptversion übernehmen“
+- [ ] Protokoll des Updates ohne Farbcodes wie „[1;32m“
+

@@ -771,24 +771,26 @@ function app_version(): string
     return '0';
 }
 
-/** Neueste Version auf GitHub (zwischengespeichert, höchstens alle 6 Stunden abgefragt). */
-function latest_version(bool $refresh = false): ?string
+/** Neueste Version auf GitHub je Branch (main = Hauptversion, test = Test-Version), höchstens alle 6 Stunden abgefragt. */
+function latest_version(bool $refresh = false, string $branch = 'main'): ?string
 {
     global $CONFIG;
     $repo = (string)($CONFIG['update_repo'] ?? '');
-    if ($repo === '' || !preg_match('#^[\w.-]+/[\w.-]+$#', $repo)) {
+    if ($repo === '' || !preg_match('#^[\w.-]+/[\w.-]+$#', $repo) || !in_array($branch, ['main', 'test'], true)) {
         return null;
     }
-    $checked = (int)setting('update_checked', '0');
-    if ($refresh || time() - $checked > 6 * 3600) {
-        $ctx = stream_context_create(['http' => ['timeout' => 4, 'header' => "User-Agent: PicSelect\r\n"]]);
-        $v = @file_get_contents('https://raw.githubusercontent.com/' . $repo . '/main/VERSION?t=' . time(), false, $ctx);
-        set_setting('update_checked', (string)time());
-        if ($v !== false && preg_match('/^\d+(\.\d+){0,3}$/', trim($v))) {
-            set_setting('update_latest', trim($v));
+    $sk = $branch === 'main' ? 'update_latest' : 'update_latest_test';
+    $ck = $branch === 'main' ? 'update_checked' : 'update_checked_test';
+    if ($refresh || time() - (int)setting($ck, '0') > 6 * 3600) {
+        $ctx = stream_context_create(['http' => ['timeout' => 4, 'header' => "User-Agent: PicSelect\r\n", 'ignore_errors' => true]]);
+        $v = @file_get_contents('https://raw.githubusercontent.com/' . $repo . '/' . $branch . '/VERSION?t=' . time(), false, $ctx);
+        set_setting($ck, (string)time());
+        $ok = $v !== false && preg_match('/^\d+(\.\d+){0,3}(-[\w.]+)?$/', trim($v));
+        if ($ok || $branch === 'test') { // gibt es den Test-Branch nicht (mehr), wird die Angabe gelöscht
+            set_setting($sk, $ok ? trim($v) : '');
         }
     }
-    $v = setting('update_latest', '');
+    $v = setting($sk, '');
     return $v !== '' ? $v : null;
 }
 
@@ -796,6 +798,20 @@ function update_available(): bool
 {
     $l = setting('update_latest', '');
     return $l !== '' && version_compare($l, app_version(), '>');
+}
+
+/** Welche Version läuft: Hauptversion oder Test-Version, mit dem Stand vor dem Test (schreibt der Update-Dienst). */
+function update_channel(): array
+{
+    $f = DATA_DIR . '/update-channel';
+    $c = is_file($f) ? (parse_ini_string((string)file_get_contents($f), false, INI_SCANNER_RAW) ?: []) : [];
+    return [
+        'channel' => ($c['channel'] ?? 'main') === 'test' ? 'test' : 'main',
+        'since' => (int)($c['since'] ?? 0),
+        'main_version' => (string)($c['main_version'] ?? ''),
+        'backup' => (string)($c['backup'] ?? ''),
+        'schema' => (int)($c['schema'] ?? 0),
+    ];
 }
 
 /** Stand eines über den Admin ausgelösten Updates: [Zustand, Zeitpunkt] oder null. */

@@ -198,9 +198,30 @@ Anmeldung, Galerie, Warenkorb, Bestellung und Download-Seite gibt es in 29 Sprac
 | Protokoll Hintergrunddienst | `cd /opt/picselect && sudo docker compose logs -f worker` |
 | Protokoll Galerie | `sudo docker compose logs -f web` |
 | Neustart | `sudo docker compose restart` |
-| Update auf neue Version | im Admin unter **System → Aktualisieren** (sichert vorher die Datenbank), oder in der VM: `curl -fsSL https://raw.githubusercontent.com/xploxxxxx/PicSelect/main/install-von-github.sh \| sudo bash -s -- --update` |
+| Update auf neue Version | im Admin unter **System → Aktualisieren** (sichert vorher die Datenbank), Test-Versionen siehe unten, oder in der VM: `curl -fsSL https://raw.githubusercontent.com/xploxxxxx/PicSelect/main/install-von-github.sh \| sudo bash -s -- --update` |
 | Einstellungen ändern | `sudo nano /opt/picselect/.env`, danach `sudo docker compose up -d` und `sudo systemctl restart picselect-firewall` |
 | Debian-Updates | laufen automatisch (unattended-upgrades) |
+
+### Test-Versionen ausprobieren und zurückgehen
+
+Neue Versionen kommen zuerst als **Test-Version** auf den Server. Gefällt sie dir, wird sie zur **Hauptversion**, sonst gehst du mit einem Klick zurück. Die Skripte liegen im Ordner `PicSelect-Upload` neben `picselect.bundle`:
+
+| Skript | Wofür |
+|---|---|
+| `1 Als Test hochladen.command` | neues Paket als Test-Version auf GitHub (Branch `test`), die Hauptversion bleibt unverändert |
+| `2 Test als Hauptversion freigeben.command` | die Test-Version auf GitHub zur Hauptversion machen (Branch `test` → `main`) |
+| `3 Direkt als Hauptversion hochladen.command` | ohne Testphase direkt als Hauptversion (Notfall, erstes Hochladen) |
+
+Ablauf:
+
+1. Am Mac **„1 Als Test hochladen“** starten.
+2. Im Admin unter **System** auf **„Test-Version … ausprobieren“**. Vorher wird die Datenbank extra gesichert (`vortest-….sqlite.gz` im Sicherungsordner). Solange die Test-Version läuft, steht im Menü neben System „Test“. Eltern sehen in dieser Zeit die Test-Version.
+3. **Gefällt sie dir:** am Mac **„2 Test als Hauptversion freigeben“**, danach im Admin **„Als Hauptversion übernehmen“**. Die Daten bleiben, wie sie sind.
+4. **Gefällt sie dir nicht:** im Admin unter System eine der beiden Möglichkeiten:
+   - **„Zurück und Datenbank zurücksetzen“**: Hauptversion und Datenbank wie vor dem Test. Bestellungen und Anmeldungen aus der Testzeit gehen verloren; die Seite zeigt vorher, wie viele es sind. Der Stand aus der Testzeit wird trotzdem als `nachtest-….sqlite.gz` aufgehoben. Empfohlen, wenn die Test-Version die Datenbank umgebaut hat – das zeigt die Seite an.
+   - **„Zurück, Daten behalten“**: nur das Programm zurück, alle Daten bleiben.
+
+Eine neuere Test-Version lässt sich jederzeit darüber installieren; der Stand vor dem ersten Test bleibt für die Rückkehr gemerkt. Tests am besten nicht während einer laufenden Bestellfrist.
 
 ## 10. Fehlerbehebung
 

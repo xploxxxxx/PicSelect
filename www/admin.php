@@ -994,11 +994,17 @@ case 'system_update': // Update anstoßen: der Host (picselect-update.path) sieh
     if (!$post) {
         redirect('admin.php?a=system');
     }
-    if (@file_put_contents(DATA_DIR . '/update-request', date('c') . "\n") === false) {
+    $mode = (string)($_POST['mode'] ?? 'main');
+    $mode = in_array($mode, ['main', 'test', 'restore'], true) ? $mode : 'main';
+    if ($mode === 'restore' && (update_channel()['channel'] !== 'test' || update_channel()['backup'] === '')) {
+        $mode = 'main';
+    }
+    $line = ['main' => 'main', 'test' => 'test', 'restore' => 'main restore'][$mode];
+    if (@file_put_contents(DATA_DIR . '/update-request', $line . "\n") === false) {
         flash('Update konnte nicht angestoßen werden (Datenordner nicht beschreibbar).', 'err');
     } else {
         @unlink(DATA_DIR . '/update-status');
-        flash('Update angestoßen. Es startet in wenigen Sekunden.');
+        flash(['main' => 'Update auf die Hauptversion angestoßen.', 'test' => 'Installation der Test-Version angestoßen.', 'restore' => 'Rückkehr zur Hauptversion angestoßen, die Datenbank wird auf den Stand vor dem Test zurückgesetzt.'][$mode] . ' Es startet in wenigen Sekunden.');
     }
     redirect('admin.php?a=system');
 

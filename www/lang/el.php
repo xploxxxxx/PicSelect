@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'Η παραγγελία φωτογραφιών σου στο {studio}',
     'Hallo {eltern},' => 'Γεια σου {eltern},',
     'wir haben deine Bestellung erhalten.' => 'λάβαμε την παραγγελία σου.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'Επίλεξε αν το παιδί σου μπορεί να είναι στην ομαδική φωτογραφία.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Το παιδί σου δεν θα φωτογραφηθεί μόνο του. Δεν χρειάζεται να παραγγείλεις τίποτα.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Μπορεί το παιδί σου να είναι στην ομαδική φωτογραφία;',
+    'folgt' => 'ακολουθεί',
     '@mail' => [
         'online' => ['Οι φωτογραφίες του παιδιού {kind} είναι online', 'Γεια σας {eltern},
 

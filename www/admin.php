@@ -85,7 +85,7 @@ const LOG_NAMES = [
     'upload' => 'Fotos hochgeladen', 'photos_action' => 'Fotos bearbeitet', 'order_note' => 'Bestellnotiz geändert', 'product_save' => 'Produkt gespeichert',
     'product_delete' => 'Produkt gelöscht', 'password' => 'Passwort geändert', 'import_job_save' => 'Import geprüft', 'import_job_delete' => 'Import gelöscht',
     'import_rescan' => 'Import neu eingelesen', 'auto_save' => 'Automatik geändert', 'mail_tpl_save' => 'Mailvorlage geändert', 'mail_test' => 'Testmail', 'kg_run' => 'Schritt ausgelöst',
-    'system_update' => 'Update angestoßen', 'calc_save' => 'Preiskalkulation geändert',
+    'system_update' => 'Update angestoßen', 'calc_save' => 'Preiskalkulation geändert', 'final_done' => 'Fertige Dateien im Browser hochgeladen',
     'export_lab' => 'Stückliste exportiert', 'export_edit' => 'Bearbeitungsliste exportiert', 'pdf' => 'PDF erstellt', 'child_info' => 'Auskunft zu einem Kind erstellt',
 ];
 $logSkip = ['order_status', 'order_mail', 'settings_save']; // protokollieren selbst genauer
@@ -550,6 +550,48 @@ case 'package_new':
     redirect('admin.php?a=package&id=' . (int)db()->lastInsertId());
 
 // ---- Import ------------------------------------------------------------------
+case 'final_upload': // fertig bearbeitete Datei im Browser hochladen (statt Austausch/Fertig über Syncthing)
+    $kg = row('SELECT * FROM kindergartens WHERE id = ?', [$id]);
+    if (!$kg || !$post) {
+        json_out(['error' => 'Kunde fehlt'], 404);
+    }
+    $f = $_FILES['file'] ?? null;
+    if (!$f || $f['error'] !== UPLOAD_ERR_OK) {
+        json_out(['error' => 'Upload-Fehler ' . ($f['error'] ?? '?') . ($f && $f['error'] === UPLOAD_ERR_INI_SIZE ? ' (Datei zu groß, höchstens 64 MB)' : '')], 400);
+    }
+    $info = @getimagesize($f['tmp_name']);
+    if (!$info || $info[2] !== IMAGETYPE_JPEG) {
+        json_out(['error' => 'Keine JPEG-Datei'], 400);
+    }
+    $base = mb_strtolower(pathinfo(basename(str_replace('\\', '/', (string)$f['name'])), PATHINFO_FILENAME));
+    $all = rows('SELECT id, orig_name FROM photos WHERE kg_id = ?', [$id]);
+    $find = fn(string $b) => array_values(array_filter($all, fn($p) => mb_strtolower(pathinfo($p['orig_name'], PATHINFO_FILENAME)) === $b));
+    $matches = $find($base) ?: $find((string)preg_replace('/ \d+$/', '', $base)); // „Bild 1.jpg“ (Kopie aus dem Finder) notfalls wie „Bild.jpg“
+    if (!$matches) {
+        json_out(['ok' => true, 'matched' => 0]);
+    }
+    @mkdir(MEDIA_DIR . '/finals/' . $id, 0775, true);
+    $n = 0;
+    foreach ($matches as $p) {
+        $dest = $id . '/' . $p['id'] . '.jpg';
+        if (@copy($f['tmp_name'], MEDIA_DIR . '/finals/' . $dest)) {
+            q('UPDATE photos SET final_file = ?, final_src_mtime = ?, final_at = CURRENT_TIMESTAMP WHERE id = ?', [$dest, time(), $p['id']]);
+            $n++;
+        }
+    }
+    $ordered = array_map('intval', array_column(ordered_photos($id), 'photo_id'));
+    json_out(['ok' => true, 'matched' => $n, 'ordered' => (bool)array_intersect($ordered, array_column($matches, 'id'))]);
+
+case 'final_done': // nach dem Hochladen: Stand zurückmelden und fertige Download-Links verschicken
+    $kg = kg_or_404($id);
+    $st = finals_status($id);
+    $sent = 0;
+    if (setting('auto_deliver', '1') === '1') {
+        $r = deliveries_run($kg);
+        $sent = is_array($r) ? (int)($r['sent'] ?? 0) : (int)$r;
+    }
+    json_out(['ok' => true, 'done' => $st['done'], 'ordered' => $st['ordered'], 'missing' => array_slice($st['missing'], 0, 20), 'sent' => $sent]);
+
 case 'upload':
     $kg = row('SELECT * FROM kindergartens WHERE id = ?', [$id]);
     if (!$kg) {
@@ -1054,7 +1096,9 @@ case 'kg_run': // Schritte nach dem Bestellschluss von Hand auslösen
         flash($st['done'] . ' von ' . $st['ordered'] . ' bestellten Fotos liegen fertig bearbeitet vor.');
     } elseif ($step === 'publish' || $step === 'unpublish') { // Online-Galerie freigeben
         q('UPDATE kindergartens SET published_at = ' . ($step === 'publish' ? 'CURRENT_TIMESTAMP' : 'NULL') . ' WHERE id = ?', [$id]);
-        flash($step === 'publish' ? 'Galerie ist online. Eltern mit E-Mail-Adresse bekommen beim nächsten Durchlauf die Nachricht „Fotos sind online“.' : 'Galerie ist offline.');
+        $noGroup = $step === 'publish' ? groups_missing_group_photo($id) : [];
+        flash($step === 'publish' ? 'Galerie ist online. Eltern mit E-Mail-Adresse bekommen beim nächsten Durchlauf die Nachricht „Fotos sind online“.'
+            . ($noGroup ? ' Achtung: noch kein Gruppenfoto in ' . implode(', ', $noGroup) . '.' : '') : 'Galerie ist offline.', $noGroup ? 'warn' : 'ok');
         kg_tab($id, $_POST['tab'] ?? '', '');
     } elseif ($step === 'release' || $step === 'unrelease') { // Download-Bereich für Kunden freigeben
         q('UPDATE kindergartens SET downloads_released_at = ' . ($step === 'release' ? 'CURRENT_TIMESTAMP' : 'NULL') . ' WHERE id = ?', [$id]);

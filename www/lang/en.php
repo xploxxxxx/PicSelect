@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'Your photo order at {studio}',
     'Hallo {eltern},' => 'Hello {eltern},',
     'wir haben deine Bestellung erhalten.' => 'we have received your order.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'Please choose whether your child may be in the group photo.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Your child will not be photographed individually. You don\'t need to order anything.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'May your child be in the group photo?',
+    'folgt' => 'to follow',
     '@mail' => [
         'online' => ['The photos of {kind} are online', 'Hello {eltern},
 

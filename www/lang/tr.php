@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => '{studio} fotoğraf siparişin',
     'Hallo {eltern},' => 'Merhaba {eltern},',
     'wir haben deine Bestellung erhalten.' => 'siparişini aldık.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'Lütfen çocuğunuzun grup fotoğrafında yer alıp alamayacağını seçin.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Çocuğun tek başına fotoğraflanmayacak. Sipariş vermen gerekmiyor.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Çocuğun grup fotoğrafında yer alabilir mi?',
+    'folgt' => 'daha sonra',
     '@mail' => [
         'online' => ['{kind} adlı çocuğun fotoğrafları çevrimiçi', 'Merhaba {eltern},
 

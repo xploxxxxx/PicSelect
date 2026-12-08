@@ -124,11 +124,14 @@
     const seen = new Set();
     segments.forEach((s, idx) => {
       if (s.target) seen.add(s.target);
-      const warn = (!s.target && s.files.length) || s.kind === 'unknown' || (s.target && !s.files.length);
+      const tcw = s.target.startsWith('child:') ? Object.values(KF.map.children).find(c => 'child:' + c.id === s.target) : null;
+      const warn = (!s.target && s.files.length) || s.kind === 'unknown' || (s.target && !s.files.length) || (tcw && tcw.nosolo && s.files.length);
       let note = '';
       if (s.kind === 'start' && s.files.length) note = 'Bilder vor der ersten Karte – werden nicht hochgeladen, außer du wählst ein Ziel.';
       if (s.kind === 'unknown') note = 'Karte gehört nicht zu diesem Kindergarten. Ziel wählen oder überspringen.';
       if (s.target && !s.files.length) note = 'Karte erkannt, aber keine Bilder danach.';
+      const tc = s.target.startsWith('child:') ? Object.values(KF.map.children).find(c => 'child:' + c.id === s.target) : null;
+      if (tc && tc.nosolo && s.files.length) note = 'Für dieses Kind sind keine Einzelfotos vorgesehen (Gruppenbild oder keine Bestellung). Trotzdem hochladen?';
       const strip = s.files.slice(0, 12).map(f => `<img src="${f.thumb}" title="${esc(f.file.name)}">`).join('');
       html += `<div class="seg${warn ? ' warn' : ''}" data-idx="${idx}">
         ${s.card ? `<img class="card-img" src="${s.card.thumb}" title="${esc(s.card.name)}">` : '<div class="card-img"></div>'}
@@ -143,7 +146,7 @@
       const s = segments[+el.dataset.idx];
       const sel = el.querySelector('.tsel');
       sel.value = s.target;
-      sel.addEventListener('change', () => { s.target = sel.value; renderSummary(); el.classList.toggle('warn', !s.target && s.files.length > 0); });
+      sel.addEventListener('change', () => { s.target = sel.value; render(); });
     });
     renderSummary();
     upBox.style.display = '';

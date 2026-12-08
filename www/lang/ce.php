@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'Хьан суьртийн заказ {studio}-хь',
     'Hallo {eltern},' => 'Маршалла {eltern},',
     'wir haben deine Bestellung erhalten.' => 'хьан заказ тхуна кхаьчна.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'Дехар до, харжа хьайн бер тобанан суьрта тӀехь хила мега я ца мега.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Хьан бер цхьалха суьрта ца доккху. Хьуна хӀумма а заказ дан ца оьшу.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Хьан бер тобанан суьрта тӀехь хила мега?',
+    'folgt' => 'тӀаьхьо',
     '@mail' => [
         'online' => ['{kind} суьрташ онлайн ду', 'Маршалла, {eltern},
 

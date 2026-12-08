@@ -418,6 +418,22 @@ function lab_rows(int $kgId, array $statuses): array
             $out[$key]['kinds'][$r['kind'] === 'extra' ? 'Einzeln' : 'Paket'] = true;
         }
     }
+    // Paketbestellungen ohne Gruppenfoto-Zeile (bestellt, bevor das Gruppenfoto hochgeladen war): Gruppenfoto der Gruppe ergänzen
+    $miss = rows("SELECT o.id AS order_id, o.order_no, o.status, c.first_name, c.last_name, c.code AS child_code, c.group_id, g.name AS group_name,
+            pk.name AS pkg_name, pk.group_qty, pr.lab_code AS group_code, pr.name AS group_product
+        FROM orders o JOIN order_items i ON i.order_id = o.id AND i.kind = 'package' JOIN packages pk ON pk.id = i.package_id AND pk.with_group = 1
+        LEFT JOIN products pr ON pr.id = pk.group_product_id
+        LEFT JOIN children c ON c.id = o.child_id LEFT JOIN groups_ g ON g.id = c.group_id
+        WHERE o.kg_id = ? AND o.status IN ($ph)
+          AND NOT EXISTS (SELECT 1 FROM order_items j JOIN photos p ON p.id = j.photo_id WHERE j.order_id = o.id AND j.kind = 'pkg_photo' AND p.group_id IS NOT NULL AND p.child_id IS NULL)
+        ORDER BY g.name, c.last_name, c.first_name", array_merge([$kgId], $statuses));
+    foreach ($miss as $r) {
+        $gp = $r['group_id'] ? main_group_photo((int)$r['group_id']) : null;
+        $code = (string)($r['group_code'] ?: '13x18');
+        $out[$r['order_id'] . '|grp|' . mb_strtolower($code)] = $r + ['photo_id' => $gp['id'] ?? null, 'photo_orig_name' => $gp['orig_name'] ?? ('Gruppenfoto ' . $r['group_name'] . ' (fehlt noch)'),
+            'product_name' => $r['pkg_name'] . ': ' . ($r['group_product'] ?: 'Gruppenfoto'), 'product_id' => null, 'lab_code' => $code, 'qty' => max(1, (int)$r['group_qty']), 'kind' => 'pkg_photo',
+            'code' => $code, 'n' => max(1, (int)$r['group_qty']), 'names' => [$r['pkg_name'] . ': Gruppenfoto' => true], 'kinds' => ['Paket' => true]];
+    }
     // Gruppenbild-Kinder aus der Anmeldung (ohne Online-Bestellung) zählen bei den Gruppenfoto-Stückzahlen mit
     if (in_array('offen', $statuses, true)) {
         foreach (registration_group_kids($kgId) as $c) {
@@ -848,6 +864,15 @@ function registration_group_kids(int $kgId): array
         WHERE c.kg_id = ? AND pk.n_photos = 0 AND pk.with_group = 1
           AND NOT EXISTS (SELECT 1 FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.child_id = c.id AND o.status <> 'storniert' AND i.kind = 'package')
         ORDER BY g.name, c.last_name COLLATE NOCASE, c.first_name COLLATE NOCASE", [$kgId]);
+}
+
+/** Gruppen eines Kunden, deren Pakete ein Gruppenfoto enthalten, für die aber noch kein Gruppenfoto da ist. */
+function groups_missing_group_photo(int $kgId): array
+{
+    return array_column(rows("SELECT g.name FROM groups_ g
+        WHERE g.kg_id = ? AND EXISTS (SELECT 1 FROM packages pk WHERE pk.group_id = g.id AND pk.active = 1 AND pk.with_group = 1)
+          AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.group_id = g.id AND p.child_id IS NULL AND p.hidden = 0)
+        ORDER BY g.name COLLATE NOCASE", [$kgId]), 'name');
 }
 
 /** Erstes (Haupt-)Gruppenfoto einer Gruppe. */

@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'Porosia jote e fotove te {studio}',
     'Hallo {eltern},' => 'Përshëndetje {eltern},',
     'wir haben deine Bestellung erhalten.' => 'e morëm porosinë tënde.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'Të lutem zgjidh nëse fëmija yt mund të jetë në foton e grupit.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Fëmija yt nuk do të fotografohet veçmas. Nuk ke nevojë të porosisësh asgjë.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'A mund të jetë fëmija yt në foton e grupit?',
+    'folgt' => 'vjen më vonë',
     '@mail' => [
         'online' => ['Fotot e {kind} janë online', 'Përshëndetje {eltern},
 

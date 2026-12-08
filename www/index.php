@@ -515,7 +515,7 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
         }
         $now = gmdate('Y-m-d H:i:s');
         q('UPDATE children SET first_name = ?, last_name = ?, parent_name = ?, parent_email = ?, parent_phone = ?, claimed_at = ?, terms_accepted_at = ?, lang = ?, consent_gallery = 1, consent_group = ? WHERE id = ?',
-            [$f['first_name'], $f['last_name'], $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang(), isset($_POST['agree_group']) ? 1 : 0, $claimId]);
+            [$f['first_name'], $f['last_name'], $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang(), 1, $claimId]);
         unset($_SESSION['claim'], $_SESSION['claim_form']);
         session_regenerate_id(true);
         if (!in_array($claimId, $_SESSION['children'], true)) {
@@ -653,7 +653,11 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
         $st = pkg_state($c);
         $ordered = child_ordered_package($cid) !== null;
         if ($from === 'gallery') {
-            $back($ordered || (!allowed_packages($c) && !$st) ? 'extras' : 'package');
+            $allowed = allowed_packages($c);
+            if (!$ordered && $st && count($allowed) <= 1) {
+                $back('fill'); // nur ein Paket möglich und schon gewählt: Paketwahl überspringen
+            }
+            $back($ordered || (!$allowed && !$st) ? 'extras' : 'package');
         }
         if ($from === 'package') {
             $back($st ? 'fill' : (package_required($c) ? 'package' : 'extras'));
@@ -820,7 +824,7 @@ function page_head(string $title, bool $cart = true): void
 <html lang="<?= h(lang() === 'prs' ? 'fa-AF' : lang()) ?>" dir="<?= lang_dir() ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · <?= h($studio) ?></title>
-<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="stylesheet" href="assets/style.css?v=11">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="index.php"><?= h($studio) ?></a>
@@ -854,7 +858,7 @@ function shield_script(): string
     return <<<'JS'
 <script>
 (function(){
-  const isImg = e => e.target && e.target.closest && e.target.closest('.gal, .lightbox, .slots, .pkgthumbs, .orow, .cthumb, .gchoice');
+  const isImg = e => e.target && e.target.closest && (e.target.tagName === 'IMG' || e.target.closest('.gal, .lightbox, .slots, .pkgthumbs, .orow, .cthumb, .gchoice, .xtab, .sumtab'));
   document.addEventListener('contextmenu', e => { if (isImg(e)) e.preventDefault(); });
   document.addEventListener('dragstart', e => { if (e.target.tagName === 'IMG') e.preventDefault(); });
   let t = null;
@@ -1063,7 +1067,6 @@ if ($p === 'claim' && !empty($_SESSION['claim'])) {
           <div class="terms" lang="de" dir="ltr"><?= nl2br(h(setting('terms_text'))) ?></div>
           <label style="font-weight:400"><input type="checkbox" name="agree_terms" required> <?= h(t('Ich habe die AGB gelesen und akzeptiere sie.')) ?></label>
           <label style="font-weight:400"><input type="checkbox" name="agree_own" required> <?= h(t('Ich bin erziehungsberechtigt und das ist die Karte meines Kindes.')) ?></label>
-          <label style="font-weight:400"><input type="checkbox" name="agree_group" checked> <?= h(t('Ja, ich erlaube, dass mein Kind beim Gruppenfoto fotografiert wird. Das Gruppenfoto sehen alle Eltern der Gruppe.')) ?></label>
           <p class="small muted"><?= h(t('Die Fotos werden nicht für Werbung verwendet und nicht an Dritte weitergegeben, außer an das Fotolabor für die Abzüge.')) ?> <a href="index.php?p=datenschutz" target="_blank"><?= h(t('Datenschutzerklärung')) ?></a></p>
           <div class="actions"><button class="btn"><?= h(t('Eintragen und Fotos ansehen')) ?></button><a class="btn ghost" href="index.php"><?= h(t('Abbrechen')) ?></a></div>
         </div>
@@ -1469,6 +1472,9 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             }
             unset($r);
             $s['pkg'] = ['name' => t($kst['pkg']['name']), 'price' => (int)$kst['pkg']['price_cents'], 'rows' => array_values($rows)];
+            if ($kst['group_product'] && !$kst['group']) { // Paket mit Gruppenfoto, das Gruppenfoto ist noch nicht hochgeladen
+                $s['pkg']['group_pending'] = max(1, (int)$kst['pkg']['group_qty']) . '× ' . t($kst['group_product']['name']);
+            }
         }
         if ($kb['dig']) {
             $s['dig'] = ['price' => (int)$kb['dig']['cents'], 'n' => (int)$kb['dig']['pkg']];

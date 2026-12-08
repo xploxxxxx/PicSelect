@@ -346,3 +346,14 @@ pre.log{background:#111;color:#ddd;padding:12px;border-radius:8px;max-height:420
 .sumtab .stotal td{font-weight:800;font-size:1.05rem;border-bottom:0;padding-top:12px}
 .sumtab .sedit{font-weight:400;font-size:.85rem;margin-inline-start:8px}
 @media (max-width:560px){.sumtab .sfile{display:none}}
+
+/* ---- 2.2.2: schmale Fenster im Admin ---- */
+td .mono,td .small.mono{overflow-wrap:anywhere}
+@media (max-width:600px){
+  .row>.shrink{flex:1 1 100%}
+  .card table td{overflow-wrap:anywhere}
+}
+
+/* 2.2.2: Kopierschutz auch in Extras und Übersicht */
+.xtab img,.sumtab img,.done-card img{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+body.shield .xtab img,body.shield .sumtab img,body.shield .pkgthumbs img,body.shield .gchoice img{filter:blur(18px)}

@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'Твоята поръчка на снимки при {studio}',
     'Hallo {eltern},' => 'Здравей, {eltern},',
     'wir haben deine Bestellung erhalten.' => 'получихме поръчката ти.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'Моля, избери дали детето ти може да бъде на груповата снимка.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Детето ти няма да бъде снимано индивидуално. Не е нужно да поръчваш нищо.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Може ли детето ти да бъде на груповата снимка?',
+    'folgt' => 'предстои',
     '@mail' => [
         'online' => ['Снимките на {kind} са онлайн', 'Здравейте, {eltern},
 

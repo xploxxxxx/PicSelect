@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'طلب صورك لدى {studio}',
     'Hallo {eltern},' => 'مرحباً {eltern}،',
     'wir haben deine Bestellung erhalten.' => 'لقد استلمنا طلبك.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'يرجى اختيار ما إذا كان يمكن لطفلك الظهور في الصورة الجماعية.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'لن يتم تصوير طفلك بشكل فردي. لا تحتاج إلى طلب أي شيء.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'هل يمكن أن يظهر طفلك في الصورة الجماعية؟',
+    'folgt' => 'لاحقاً',
     '@mail' => [
         'online' => ['صور {kind} متاحة الآن على الإنترنت', 'مرحبًا {eltern}،
 

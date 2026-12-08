@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'ستاسو د انځورونو فرمایش په {studio} کې',
     'Hallo {eltern},' => 'سلام {eltern}،',
     'wir haben deine Bestellung erhalten.' => 'ستاسو فرمایش مو ترلاسه کړ.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'مهرباني وکړئ وټاکئ چې ایا ستاسو ماشوم په ګروپي انځور کې کېدای شي.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'ستاسو ماشوم به یوازې انځور نه شي. تاسو ته اړتیا نشته چې څه فرمایش کړئ.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'ایا ستاسو ماشوم په ګروپي انځور کې کېدای شي؟',
+    'folgt' => 'وروسته',
     '@mail' => [
         'online' => ['د {kind} عکسونه آنلاین شول', 'سلام {eltern}،
 

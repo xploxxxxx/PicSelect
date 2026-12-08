@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'Siparîşa te ya wêneyan li {studio}',
     'Hallo {eltern},' => 'Silav {eltern},',
     'wir haben deine Bestellung erhalten.' => 'me siparîşa te wergirt.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'Ji kerema xwe hilbijêre ka zarokê te dikare di wêneyê komê de be.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Zarokê te bi tenê nayê kişandin. Ne hewce ye tu tiştekî siparîş bikî.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Zarokê te dikare di wêneyê komê de be?',
+    'folgt' => 'dê bê',
     '@mail' => [
         'online' => ['Wêneyên {kind} li ser înternetê ne', 'Silav {eltern},
 

@@ -8,7 +8,7 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="stylesheet" href="assets/style.css?v=11">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="admin.php"><?= h($studio) ?> · Admin</a>
@@ -132,7 +132,7 @@ function view_dashboard(): void
         <div class="step" style="margin-top:16px">2 · Gruppen und Anzahl der Kinder</div>
         <label for="nkg">Je Zeile eine Gruppe mit der Anzahl der Kinder laut Kindergarten</label>
         <textarea id="nkg" name="groups" style="min-height:96px" placeholder="Igelgruppe: 22&#10;Bärengruppe: 19&#10;Mäusegruppe: 24"></textarea>
-        <label style="font-weight:400"><input type="checkbox" name="make_cards" checked> Gleich QR-Karten erzeugen: je Kind eine Karte ohne Paket, dazu <input type="number" name="reserve" value="2" min="0" max="20" style="width:60px;display:inline-block"> Reserve je Gruppe</label>
+        <label style="font-weight:400"><input type="checkbox" name="make_cards"> Gleich QR-Karten erzeugen: je Kind eine Karte ohne Paket, dazu <input type="number" name="reserve" value="2" min="0" max="20" style="width:60px;display:inline-block"> Reserve je Gruppe</label>
         <p class="small muted">Die Pakete kommen aus der <a href="admin.php?a=products">Vorlage</a>. Das Paket einer Karte steht fest, sobald sich die Eltern eintragen (Fragebogen oder Karte) oder du es beim Kind zuweist.</p>
         <div class="actions"><button class="btn">Auftrag anlegen →</button></div>
       </form>
@@ -157,9 +157,12 @@ function kg_tabs(array $kg, string $tab): void
         echo '<li class="' . $s['state'] . '"' . ($s['state'] === 'now' ? ' aria-current="step"' : '') . '><a href="admin.php?a=kg&id=' . $kg['id'] . '&tab=' . $s['tab'] . '"><span class="dot">' . ($s['state'] === 'done' ? '✓' : $i + 1) . '</span><b>' . h($s['label']) . '</b><small>' . h($s['info']) . '</small></a></li>';
     }
     echo '</ol>';
+    $noGroup = groups_missing_group_photo((int)$kg['id']);
+    $pubConfirm = $noGroup ? ' onsubmit="return confirm(' . h(json_encode('Achtung: In ' . (count($noGroup) === 1 ? 'der Gruppe ' : 'den Gruppen ') . implode(', ', $noGroup) . ' gibt es noch kein Gruppenfoto.' . "\n\n" . 'Bestellungen vor dem Hochladen bekommen das Gruppenfoto erst nachträglich in die Stückliste. Trotzdem freigeben?', JSON_UNESCAPED_UNICODE)) . ')"' : '';
     if (empty($kg['published_at']) && (int)val('SELECT COUNT(*) FROM photos WHERE kg_id = ?', [$kg['id']])) {
-        echo '<div class="flash flash-warn publishbar"><span>Die Fotos sind importiert, die Galerie ist aber noch <b>offline</b>. Eltern sehen erst etwas, wenn du sie freigibst.</span>' .
-            '<form method="post" action="admin.php?a=kg_run&id=' . $kg['id'] . '">' . csrf_field() . '<input type="hidden" name="step" value="publish"><input type="hidden" name="tab" value="' . h($tab) . '"><button class="btn small">Galerie jetzt freigeben</button></form></div>';
+        echo '<div class="flash flash-warn publishbar"><span>Die Fotos sind importiert, die Galerie ist aber noch <b>offline</b>. Eltern sehen erst etwas, wenn du sie freigibst.' .
+            ($noGroup ? '<br><b>Noch kein Gruppenfoto:</b> ' . h(implode(', ', $noGroup)) . '. Am besten zuerst importieren.' : '') . '</span>' .
+            '<form method="post" action="admin.php?a=kg_run&id=' . $kg['id'] . '"' . $pubConfirm . '>' . csrf_field() . '<input type="hidden" name="step" value="publish"><input type="hidden" name="tab" value="' . h($tab) . '"><button class="btn small">Galerie jetzt freigeben</button></form></div>';
     }
 }
 
@@ -256,7 +259,8 @@ function view_kg(array $kg, string $tab): void
             <label>Interne Notizen (Ansprechperson, Ausgabetermin …)</label><textarea name="notes"><?= h($kg['notes']) ?></textarea>
             <div class="actions"><button class="btn">Speichern</button></div>
           </form>
-          <form method="post" action="admin.php?a=kg_run&id=<?= $id ?>" id="pub"><?= csrf_field() ?><input type="hidden" name="step" value="publish"></form>
+          <?php $noGroup2 = groups_missing_group_photo((int)$id); ?>
+          <form method="post" action="admin.php?a=kg_run&id=<?= $id ?>" id="pub"<?= $noGroup2 ? ' onsubmit="return confirm(' . h(json_encode('Achtung: In ' . implode(', ', $noGroup2) . ' gibt es noch kein Gruppenfoto. Trotzdem freigeben?', JSON_UNESCAPED_UNICODE)) . ')"' : '' ?>><?= csrf_field() ?><input type="hidden" name="step" value="publish"></form>
           <form method="post" action="admin.php?a=kg_run&id=<?= $id ?>" id="unpub"><?= csrf_field() ?><input type="hidden" name="step" value="unpublish"></form>
         </div>
         <div class="card">
@@ -595,12 +599,12 @@ function view_kg(array $kg, string $tab): void
             <?php endif;
         }
     } elseif ($tab === 'import') {
-        $children = rows('SELECT c.id, c.code, c.first_name, c.last_name, g.name AS gname, pk.n_photos AS pkg_photos FROM children c LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ?', [$id]);
+        $children = rows('SELECT c.id, c.code, c.first_name, c.last_name, c.package_id, c.no_order, g.name AS gname, pk.n_photos AS pkg_photos FROM children c LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ?', [$id]);
         $groups = rows('SELECT id, code, name FROM groups_ WHERE kg_id = ?', [$id]);
         $map = ['children' => [], 'groups' => []];
         foreach ($children as $c) {
             $map['children'][$c['code']] = ['id' => (int)$c['id'], 'name' => child_name($c), 'group' => $c['gname'],
-                'nosolo' => $c['pkg_photos'] !== null && (int)$c['pkg_photos'] === 0]; // nur Gruppenfoto → keine Einzelfotos erwartet
+                'nosolo' => ($c['pkg_photos'] !== null && (int)$c['pkg_photos'] === 0) || (!$c['package_id'] && (int)$c['no_order'])]; // nur Gruppenfoto bzw. keine Bestellung → keine Einzelfotos erwartet
         }
         foreach ($groups as $g) {
             $map['groups'][$g['code']] = ['id' => (int)$g['id'], 'name' => $g['name']];
@@ -659,7 +663,7 @@ function view_kg(array $kg, string $tab): void
         };
         </script>
         <script src="assets/jsQR.js"></script>
-        <script src="assets/import.js?v=3"></script>
+        <script src="assets/import.js?v=4"></script>
         <?php
     } elseif ($tab === 'photos') {
         $groups = rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$id]);
@@ -700,7 +704,7 @@ function view_kg(array $kg, string $tab): void
             FROM orders o LEFT JOIN children c ON c.id = o.child_id LEFT JOIN groups_ g ON g.id = c.group_id
             WHERE $where ORDER BY o.created_at DESC", $params);
         $sum = rows("SELECT i.product_name, SUM(i.qty) AS n, SUM(i.qty * i.unit_cents) AS cents FROM order_items i JOIN orders o ON o.id = i.order_id
-            WHERE o.kg_id = ? AND o.status <> 'storniert' AND i.kind <> 'pkg_photo' GROUP BY i.kind, i.product_name ORDER BY i.kind DESC, n DESC", [$id]);
+            WHERE o.kg_id = ? AND o.status <> 'storniert' AND i.kind NOT IN ('pkg_photo', 'digital') GROUP BY i.kind, i.product_name ORDER BY i.kind DESC, n DESC", [$id]);
         $lab = [];
         foreach (lab_rows($id, ['offen', 'bezahlt', 'in_produktion', 'ausgeliefert']) as $lr) {
             $lab[$lr['code']] = ($lab[$lr['code']] ?? 0) + $lr['n'];
@@ -756,7 +760,7 @@ function view_kg(array $kg, string $tab): void
             <tr><td>2</td><td><b>Bearbeitungsliste</b> in Austausch/Bearbeitung/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted"><?= $fs['ordered'] ?> bestellte Fotos · am Mac „PicSelect Bearbeitung holen“ starten</span></td>
               <td><?= $kg['edit_exported_at'] ? '<span class="badge bezahlt">' . h(date('d.m. H:i', strtotime($kg['edit_exported_at'] . ' UTC'))) . '</span>' : '<span class="badge">offen</span>' ?></td><td class="right"><?= $runBtn('edit', $kg['edit_exported_at'] ? 'Neu schreiben' : 'Jetzt schreiben', !$kg['edit_exported_at']) ?></td></tr>
             <tr><td>3</td><td><b>Fertig bearbeitet</b> in Austausch/Fertig/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted">JPG, Dateiname wie beim Import<?= $fs['missing'] && count($fs['missing']) <= 8 ? ' · fehlt: ' . h(implode(', ', $fs['missing'])) : '' ?></span></td>
-              <td><span class="badge <?= $fs['ordered'] && !$fs['missing'] ? 'bezahlt' : ($fs['done'] ? 'offen' : '') ?>"><?= $fs['done'] ?> von <?= $fs['ordered'] ?></span></td><td class="right"><?= $runBtn('finals', 'Jetzt prüfen') ?></td></tr>
+              <td><span class="badge <?= $fs['ordered'] && !$fs['missing'] ? 'bezahlt' : ($fs['done'] ? 'offen' : '') ?>"><?= $fs['done'] ?> von <?= $fs['ordered'] ?></span></td><td class="right"><?= $runBtn('finals', 'Jetzt prüfen') ?> <a class="btn small" href="#fertigupload" onclick="document.getElementById('fertigupload').open=true">Im Browser hochladen</a></td></tr>
             <tr><td>4</td><td><b>Download-Links</b> für bestellte Dateien<br><span class="small muted"><?= $nDigital ?> Bestellungen mit Dateien<?= setting('auto_deliver', '1') === '1' ? ' · gehen per Mail raus, sobald die Bestellung bezahlt ist und alle Dateien fertig sind' : '' ?><?= $nUnpaid ? ' · <b>' . $nUnpaid . ' warten auf die Zahlung</b>' : '' ?></span></td>
               <td><span class="badge <?= $nDigital && $nDelivSent === $nDigital ? 'bezahlt' : ($nDeliv ? 'offen' : '') ?>"><?= $nDelivSent ?> von <?= $nDigital ?> verschickt</span></td><td class="right"><?= $runBtn('deliver', 'Jetzt senden') ?></td></tr>
             <tr><td>5</td><td><b>Download-Bereich</b> für Kunden<br><span class="small muted">nach deiner Freigabe kommen Eltern über den QR-Code der Karte zu ihren fertigen Dateien (auch wenn die Galerie schon zu ist)</span></td>
@@ -770,6 +774,56 @@ function view_kg(array $kg, string $tab): void
           </table></div>
           <p class="small muted" style="margin-bottom:0">Bestellungen ohne E-Mail-Adresse: Der Download-Link steht mit QR-Code auf dem Kuvert-Zettel.</p>
         </div>
+        <details class="card" id="fertigupload">
+          <summary><b>Fertige Dateien im Browser hochladen</b> <span class="small muted">(statt Austausch/Fertig über Syncthing)</span></summary>
+          <p>Wähle die fertig bearbeiteten JPGs. Sie werden über den Dateinamen den Fotos zugeordnet (gleicher Name wie beim Import), <b>in voller Größe</b> hochgeladen und ersetzen die Vorschau in der Galerie. Bezahlte Bestellungen mit Dateien bekommen danach automatisch ihren Download-Link.</p>
+          <div class="row">
+            <div><label>Ordner</label><input type="file" id="finDir" webkitdirectory directory multiple accept="image/jpeg"></div>
+            <div><label>oder einzelne Dateien</label><input type="file" id="finFiles" multiple accept="image/jpeg"></div>
+          </div>
+          <div id="finStatus" class="small" style="margin-top:10px"></div>
+          <div class="progress" id="finProg" style="display:none;margin-top:8px"><div></div></div>
+          <ul id="finList" class="small" style="max-height:220px;overflow:auto;margin:8px 0 0;padding-left:1.2em"></ul>
+        </details>
+        <script>
+        (function(){
+          const kg = <?= (int)$id ?>, csrf = <?= json_encode(csrf_token()) ?>;
+          const st = document.getElementById('finStatus'), pr = document.getElementById('finProg'), list = document.getElementById('finList');
+          const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+          let busy = false;
+          async function go(files) {
+            files = [...files].filter(f => /\.jpe?g$/i.test(f.name) && !f.name.startsWith('.'));
+            if (busy || !files.length) return;
+            busy = true; list.innerHTML = ''; pr.style.display = '';
+            let ok = 0, none = 0, err = 0, notOrdered = 0;
+            for (let i = 0; i < files.length; i++) {
+              const f = files[i];
+              st.textContent = 'Lade ' + (i + 1) + ' von ' + files.length + ': ' + f.name;
+              pr.firstElementChild.style.width = Math.round(i / files.length * 100) + '%';
+              const fd = new FormData(); fd.append('csrf', csrf); fd.append('file', f, f.name);
+              let msg;
+              try {
+                const r = await fetch('admin.php?a=final_upload&id=' + kg, {method: 'POST', body: fd, credentials: 'same-origin'});
+                const j = await r.json().catch(() => ({error: 'HTTP ' + r.status}));
+                if (!r.ok || j.error) { err++; msg = '❌ ' + (j.error || 'Fehler'); }
+                else if (!j.matched) { none++; msg = '⚠️ kein Foto mit diesem Namen'; }
+                else { ok++; if (!j.ordered) notOrdered++; msg = '✓ übernommen' + (j.ordered ? '' : ' (nicht bestellt)'); }
+              } catch (e) { err++; msg = '❌ ' + e.message; }
+              list.insertAdjacentHTML('beforeend', '<li>' + esc(f.name) + ' – ' + msg + '</li>');
+            }
+            pr.firstElementChild.style.width = '100%';
+            const fd = new FormData(); fd.append('csrf', csrf);
+            const d = await fetch('admin.php?a=final_done&id=' + kg, {method: 'POST', body: fd, credentials: 'same-origin'}).then(r => r.json()).catch(() => ({}));
+            st.innerHTML = '<div class="flash ' + (err || none ? 'flash-warn' : 'flash-ok') + '"><b>Fertig.</b> ' + ok + ' übernommen' + (notOrdered ? ' (davon ' + notOrdered + ' nicht bestellt)' : '') +
+              (none ? ', <b>' + none + ' ohne passendes Foto</b>' : '') + (err ? ', <b>' + err + ' Fehler</b>' : '') +
+              (d.ordered !== undefined ? '. Bestellte Fotos fertig: <b>' + d.done + ' von ' + d.ordered + '</b>' + (d.missing && d.missing.length ? ' · fehlt: ' + esc(d.missing.join(', ')) : '') : '') +
+              (d.sent ? '. ' + d.sent + ' Download-Links verschickt' : '') + '. <a href="admin.php?a=kg&tab=orders&id=' + kg + '#ablauf">Seite neu laden</a></div>';
+            busy = false;
+          }
+          document.getElementById('finDir').addEventListener('change', e => go(e.target.files));
+          document.getElementById('finFiles').addEventListener('change', e => go(e.target.files));
+        })();
+        </script>
         <div class="card">
           <div class="row" style="justify-content:space-between;align-items:center">
             <h2 style="margin:0;flex:0 0 auto">Bestellungen (<?= count($orders) ?>)</h2>
@@ -1673,7 +1727,8 @@ function view_print_shoot(array $kg): void
   <tr<?= $isSolo ? '' : ' class="no"' ?>>
     <td><b><?= h(child_name($c)) ?></b></td>
     <td><?= $c['pkg_name'] !== null ? h($c['pkg_name']) : '<span class="muted">noch nicht gewählt</span>' ?></td>
-    <td><?= $isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : 'ja') : 'nein, nur Gruppenfoto' ?><?= $c['consent_group'] !== null && (int)$c['consent_group'] === 0 ? '<br><b style="color:#b42318">nicht aufs Gruppenfoto!</b>' : '' ?></td>
+    <?php $noGrp = $c['consent_group'] !== null && (int)$c['consent_group'] === 0; ?>
+    <td><?= !$isSolo && $noGrp ? '<b style="color:#b42318">gar nicht fotografieren</b>' : ($isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : 'ja') : 'nein, nur Gruppenfoto') . ($noGrp ? '<br><b style="color:#b42318">nicht aufs Gruppenfoto!</b>' : '') ?></td>
     <td class="box"><?= $isSolo ? '☐' : '–' ?></td>
     <td></td>
     <td class="cl nowrap"><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a6']) ?>">A6</a><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a4']) ?>">A4</a></td>

@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'Comanda ta de fotografii la {studio}',
     'Hallo {eltern},' => 'Bună ziua {eltern},',
     'wir haben deine Bestellung erhalten.' => 'am primit comanda ta.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'Te rugăm să alegi dacă copilul tău poate fi în fotografia de grup.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Copilul tău nu va fi fotografiat individual. Nu trebuie să comanzi nimic.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Poate copilul tău să fie în fotografia de grup?',
+    'folgt' => 'urmează',
     '@mail' => [
         'online' => ['Fotografiile lui {kind} sunt online', 'Bună ziua, {eltern},
 

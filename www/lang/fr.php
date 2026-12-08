@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'Ta commande de photos chez {studio}',
     'Hallo {eltern},' => 'Bonjour {eltern},',
     'wir haben deine Bestellung erhalten.' => 'nous avons bien reçu ta commande.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'Choisis si ton enfant peut figurer sur la photo de groupe.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Ton enfant ne sera pas photographié seul. Tu n\'as rien à commander.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Ton enfant peut-il figurer sur la photo de groupe ?',
+    'folgt' => 'à venir',
     '@mail' => [
         'online' => ['Les photos de {kind} sont en ligne', 'Bonjour {eltern},
 

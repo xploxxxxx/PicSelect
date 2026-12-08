@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'Fotórendelésed – {studio}',
     'Hallo {eltern},' => 'Kedves {eltern}!',
     'wir haben deine Bestellung erhalten.' => 'Megkaptuk a rendelésedet.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'Kérjük, válaszd ki, hogy gyermeked rajta lehet-e a csoportképen.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Gyermekedet nem fényképezik egyénileg. Nem kell semmit rendelned.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Rajta lehet a gyermeked a csoportképen?',
+    'folgt' => 'később',
     '@mail' => [
         'online' => ['{kind} fotói fent vannak', 'Kedves {eltern}!
 

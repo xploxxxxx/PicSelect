@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'فرمایش عکس تو در {studio}',
     'Hallo {eltern},' => 'سلام {eltern}،',
     'wir haben deine Bestellung erhalten.' => 'فرمایشت را دریافت کردیم.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'لطفاً انتخاب کن که آیا طفلت می‌تواند در عکس گروپی باشد.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'از طفلت عکس تکی گرفته نمی‌شود. لازم نیست چیزی فرمایش بدهی.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'آیا طفلت می‌تواند در عکس گروپی باشد؟',
+    'folgt' => 'بعداً',
     '@mail' => [
         'online' => ['عکس‌های {kind} آنلاین شد', 'سلام {eltern}،
 

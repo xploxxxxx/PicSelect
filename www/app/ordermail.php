@@ -46,7 +46,7 @@ function summary_from_order(int $oid): ?array
     foreach ($items as $i) {
         $pid = (int)$i['photo_id'];
         if ($i['kind'] === 'package') {
-            $s['pkg'] = ['name' => t($i['product_name']), 'price' => (int)$i['unit_cents'], 'rows' => []];
+            $s['pkg'] = ['name' => t($i['product_name']), 'price' => (int)$i['unit_cents'], 'rows' => [], 'package_id' => (int)$i['package_id']];
         } elseif ($i['kind'] === 'pkg_photo') {
             $isGroup = !empty($names[$pid]['group_id']);
             $pkgRows[$pid]['photo'] = $pid;
@@ -64,6 +64,12 @@ function summary_from_order(int $oid): ?array
     if ($s['pkg']) {
         uasort($pkgRows, fn($a, $b) => (int)$a['group'] <=> (int)$b['group']);
         $s['pkg']['rows'] = array_values($pkgRows);
+        // Paket mit Gruppenfoto, aber beim Bestellen gab es noch keines: „folgt“ anzeigen
+        $pk = $s['pkg']['package_id'] ? row('SELECT * FROM packages WHERE id = ?', [$s['pkg']['package_id']]) : null;
+        $gp = $pk ? pkg_group_product($pk) : null;
+        if ($gp && !array_filter($pkgRows, fn($r) => $r['group'])) {
+            $s['pkg']['group_pending'] = max(1, (int)$pk['group_qty']) . '× ' . t($gp['name']);
+        }
     }
     if ($s['dig']) {
         $s['dig']['n'] = count(array_filter($digPhotos, fn($p) => empty($names[$p]['group_id'])));
@@ -83,6 +89,9 @@ function summary_html(array $s, callable $img, array $edit = []): string
         $h .= $sec(t('Paket') . ': ' . $s['pkg']['name'], 'pkg', money($s['pkg']['price']));
         foreach ($s['pkg']['rows'] as $r) {
             $h .= '<tr>' . $th((int)$r['photo'], (string)$r['file']) . '<td colspan="2">' . ($r['group'] ? '<b>' . h(t('Gruppenfoto')) . '</b> · ' : '') . h(implode(', ', $r['what'])) . '</td><td class="sn"></td></tr>';
+        }
+        if (!empty($s['pkg']['group_pending'])) {
+            $h .= '<tr>' . $th(null, '') . '<td colspan="2"><b>' . h(t('Gruppenfoto')) . '</b> · ' . h($s['pkg']['group_pending']) . ' · <span class="smuted">' . h(t('folgt')) . '</span></td><td class="sn"></td></tr>';
         }
     } else {
         $h .= $sec(t('Paket'), 'pkg') . '<tr><td colspan="5" class="snone">' . h(t('keines')) . '</td></tr>';
@@ -187,6 +196,9 @@ function order_mail_parts(array $orderIds, bool $forAdmin = false): array
             $txt .= '  ' . $s['pkg']['name'] . '  ' . money($s['pkg']['price']) . "\n";
             foreach ($s['pkg']['rows'] as $r) {
                 $txt .= '    ' . $r['file'] . ': ' . ($r['group'] ? t('Gruppenfoto') . ', ' : '') . implode(', ', $r['what']) . "\n";
+            }
+            if (!empty($s['pkg']['group_pending'])) {
+                $txt .= '    ' . t('Gruppenfoto') . ': ' . $s['pkg']['group_pending'] . ' (' . t('folgt') . ")\n";
             }
         }
         if ($s['dig']) {

@@ -27,6 +27,9 @@ $contact = setting('contact');
 
 $f = ['first_name' => '', 'last_name' => '', 'group_id' => '', 'package_id' => '', 'parent_name' => '', 'parent_email' => '', 'parent_phone' => ''];
 $errors = [];
+if (!$post && !empty($_SESSION['reg_parent'])) { // „Weiteres Kind anmelden“: Elterndaten übernehmen
+    $f = array_merge($f, array_intersect_key($_SESSION['reg_parent'], array_flip(['parent_name', 'parent_email', 'parent_phone'])));
+}
 
 if ($post) {
     check_csrf();
@@ -62,6 +65,10 @@ if ($post && $isOpen) {
             $errors[] = t('Bitte ein Paket auswählen.');
         }
     }
+    $groupAns = (string)($_POST['group_ok'] ?? '');
+    if ($noOrder && !in_array($groupAns, ['1', '0'], true)) {
+        $errors[] = t('Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.');
+    }
     if ($f['parent_name'] === '') {
         $errors[] = t('Bitte deinen Namen angeben.');
     }
@@ -85,7 +92,7 @@ if ($post && $isOpen) {
     }
     if (!$errors) {
         $now = gmdate('Y-m-d H:i:s');
-        $groupOk = isset($_POST['agree_group']) ? 1 : 0;
+        $groupOk = $noOrder ? (int)$groupAns : 1; // mit Paket ist das Kind ohnehin beim Gruppenfoto
         q('INSERT INTO children (kg_id, group_id, first_name, last_name, code, package_id, package_chosen_at, parent_name, parent_email, parent_phone, registered_at, terms_accepted_at, lang, no_order, consent_gallery, consent_group)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
             [$kg['id'], $gid, $f['first_name'], $f['last_name'], gen_code(), $pkg ? $pkg['id'] : null, $pkg ? $now : null,
@@ -93,6 +100,7 @@ if ($post && $isOpen) {
         $newId = (int)db()->lastInsertId();
         q('INSERT INTO code_attempts (ip, ts) VALUES (?, ?)', [$ipKey, time()]);
         $_SESSION['reg_done'][] = $newId;
+        $_SESSION['reg_parent'] = ['parent_name' => $f['parent_name'], 'parent_email' => $f['parent_email'], 'parent_phone' => $f['parent_phone']];
         $studio = setting('studio_name');
         $summary = fn() => t('Kind') . ': ' . $f['first_name'] . ' ' . $f['last_name'] . "\n" . t('Kindergarten') . ': ' . $kg['name'] .
             ($pkg ? "\n" . t('Paket') . ': ' . t($pkg['name']) . ' (' . money((int)$pkg['price_cents']) . ')' : ($noOrder ? "\n" . t('Paket') . ': ' . t('Keine Bestellung') : '')) .
@@ -127,10 +135,16 @@ if (isset($_GET['ok']) && $done) {
         <tr><th><?= h(t('Kind')) ?></th><th><?= h(t('Gruppe')) ?></th><th><?= h(t('Paket')) ?></th></tr>
         <?php foreach ($list as $c): ?>
         <tr><td><b><?= h(child_name($c)) ?></b></td><td><?= h($c['gname']) ?></td>
-          <td><?= $c['pkg_name'] ? h(t($c['pkg_name'])) . ($c['price_cents'] !== null ? ' · ' . money((int)$c['price_cents']) : '') : '–' ?></td></tr>
+          <td><?= $c['pkg_name'] ? h(t($c['pkg_name'])) . ($c['price_cents'] !== null ? ' · ' . money((int)$c['price_cents']) : '') : '–' ?>
+            <?php if ((int)$c['no_order']): ?><br><span class="small"><?= h(t('Gruppenfoto')) ?>: <?= h((int)$c['consent_group'] ? t('ja, mein Kind darf aufs Gruppenfoto') : t('nein, nicht aufs Gruppenfoto')) ?></span><?php endif; ?></td></tr>
         <?php endforeach; ?>
       </table>
+      <?php $allNo = !array_filter($list, fn($c) => !(int)$c['no_order']); ?>
+      <?php if ($allNo): ?>
+      <p style="margin-top:14px"><?= h(t('Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.')) ?></p>
+      <?php else: ?>
       <p style="margin-top:14px"><?= h(t('Am Fototag bekommt dein Kind eine Karte mit dem Zugangscode. Damit siehst du die Fotos online und wählst die Bilder für dein Paket.')) ?> <?= h(t(kg_card_cfg($kg)['pay'])) ?>.</p>
+      <?php endif; ?>
       <?php if ($isOpen): ?><a class="btn ghost" href="<?= h($self) ?>"><?= h(t('Weiteres Kind anmelden')) ?></a><?php endif; ?>
     </div>
     <?php
@@ -204,6 +218,11 @@ if (!$isOpen) {
       </div>
       <?php endforeach; ?>
       <p class="small muted pkg-hint" hidden><?= h(t('Bitte zuerst die Gruppe wählen.')) ?></p>
+      <fieldset class="groupq" hidden style="border:2px solid var(--accent);border-radius:10px;padding:12px 14px;margin:14px 0 0">
+        <legend style="font-weight:700;padding:0 6px"><?= h(t('Darf dein Kind beim Gruppenfoto dabei sein?')) ?></legend>
+        <label style="font-weight:400"><input type="radio" name="group_ok" value="1" <?= ($_POST['group_ok'] ?? '') === '1' ? 'checked' : '' ?>> <?= h(t('Ja, ich erlaube, dass mein Kind beim Gruppenfoto fotografiert wird. Das Gruppenfoto sehen alle Eltern der Gruppe.')) ?></label>
+        <label style="font-weight:400"><input type="radio" name="group_ok" value="0" <?= ($_POST['group_ok'] ?? '') === '0' ? 'checked' : '' ?>> <?= h(t('nein, nicht aufs Gruppenfoto')) ?></label>
+      </fieldset>
     </div>
     <script>
     (function(){
@@ -214,6 +233,12 @@ if (!$isOpen) {
           s.querySelectorAll('input').forEach(i => { i.disabled = !on; if (!on) i.checked = false; }); });
         hint.hidden = any; document.querySelectorAll('.pkgset-title').forEach(t => t.hidden = true); };
       sel.addEventListener('change', upd); upd();
+    })();
+    (function(){ // Gruppenfoto-Frage nur bei „Keine Bestellung“, dann Pflicht
+      const q = document.querySelector('.groupq'); if (!q) return;
+      const upd = () => { const none = !!document.querySelector('input[name=package_id][value=none]:checked');
+        q.hidden = !none; q.querySelectorAll('input').forEach(i => { i.required = none; }); };
+      document.addEventListener('change', e => { if (e.target.name === 'package_id' || e.target.id === 'grp') upd(); }); upd();
     })();
     </script>
     <?php endif; ?>
@@ -233,7 +258,6 @@ if (!$isOpen) {
       <div class="terms" lang="de" dir="ltr"><?= nl2br(h(setting('terms_text'))) ?></div>
       <label style="font-weight:400"><input type="checkbox" name="agree_terms" required <?= isset($_POST['agree_terms']) ? 'checked' : '' ?>> <?= h(t('Ich habe die AGB gelesen und akzeptiere sie.')) ?></label>
       <label style="font-weight:400"><input type="checkbox" name="agree_consent" required <?= isset($_POST['agree_consent']) ? 'checked' : '' ?>> <?= h(t(setting('consent_text'))) ?></label>
-      <label style="font-weight:400"><input type="checkbox" name="agree_group" <?= !$post || isset($_POST['agree_group']) ? 'checked' : '' ?>> <?= h(t('Ja, ich erlaube, dass mein Kind beim Gruppenfoto fotografiert wird. Das Gruppenfoto sehen alle Eltern der Gruppe.')) ?></label>
       <p class="small muted"><?= h(t('Die Fotos werden nicht für Werbung verwendet und nicht an Dritte weitergegeben, außer an das Fotolabor für die Abzüge.')) ?>
         <a href="index.php?p=datenschutz" target="_blank"><?= h(t('Datenschutzerklärung')) ?></a></p>
       <div class="actions"><button class="btn"><?= h(t('Verbindlich anmelden')) ?></button></div>

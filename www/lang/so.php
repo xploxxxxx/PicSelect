@@ -355,6 +355,10 @@ return [
     'Deine Fotobestellung bei {studio}' => 'Dalabkaaga sawirada ee {studio}',
     'Hallo {eltern},' => 'Salaan {eltern},',
     'wir haben deine Bestellung erhalten.' => 'dalabkaaga waan helnay.',
+    'Bitte wähle aus, ob dein Kind beim Gruppenfoto dabei sein darf.' => 'Fadlan dooro in ilmahaagu ku jiri karo sawirka kooxda.',
+    'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Ilmahaaga si gaar ah looma sawirayo. Waxba uma baahnid inaad dalbato.',
+    'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Ilmahaagu ma ku jiri karaa sawirka kooxda?',
+    'folgt' => 'way imanaysaa',
     '@mail' => [
         'online' => ['Sawirrada {kind} waa online', 'Salaan {eltern},
 

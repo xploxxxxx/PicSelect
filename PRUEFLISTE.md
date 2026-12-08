@@ -153,3 +153,16 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Noch einmal testen, dann „2 Test als Hauptversion freigeben“ → im Admin „Als Hauptversion übernehmen“
 - [ ] Protokoll des Updates ohne Farbcodes wie „[1;32m“
 
+## Neu in 2.2.2
+
+- [ ] Neuer Auftrag: Häkchen „Gleich QR-Karten erzeugen“ ist zuerst aus
+- [ ] Fragebogen mit Paket: keine Gruppenfoto-Frage. Mit „Keine Bestellung“: Ja/Nein ist Pflicht, ohne Antwort kommt ein Hinweis
+- [ ] „Keine Bestellung“ + Nein → Shooting-Liste zeigt „gar nicht fotografieren“; Danke-Seite passt („Bestellen musst du nichts“)
+- [ ] „Weiteres Kind anmelden“: Name, E-Mail, Telefon sind ausgefüllt
+- [ ] Galerie freigeben ohne Gruppenfoto → Warnung und Rückfrage
+- [ ] Bestellung ohne Gruppenfoto → Übersicht „Gruppenfoto · folgt“; nach dem Import des Gruppenfotos steht es in der Stückliste
+- [ ] Browser-Import: Einzelfotos für ein Kind mit „Keine Bestellung“ → Warnung im Abschnitt
+- [ ] Bestellungen → „Im Browser hochladen“: fertige JPGs werden zugeordnet, Liste zeigt „übernommen“ / „kein Foto mit diesem Namen“
+- [ ] Rechtsklick auf Fotos in Extras und Übersicht ist gesperrt
+- [ ] Admin am Handy: keine seitliche Verschiebung bei Bestellungen und System
+

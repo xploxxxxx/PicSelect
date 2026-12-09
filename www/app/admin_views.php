@@ -8,7 +8,7 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=12">
+<link rel="stylesheet" href="assets/style.css?v=13">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="admin.php"><?= h($studio) ?> · Admin</a>
@@ -663,7 +663,7 @@ function view_kg(array $kg, string $tab): void
         };
         </script>
         <script src="assets/jsQR.js"></script>
-        <script src="assets/import.js?v=5"></script>
+        <script src="assets/import.js?v=7"></script>
         <?php
     } elseif ($tab === 'photos') {
         $groups = rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$id]);

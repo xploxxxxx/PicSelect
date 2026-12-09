@@ -361,6 +361,9 @@ return [
     'folgt' => 'way imanaysaa',
     'Gruppenfoto als Datei' => 'Sawirka kooxda oo fayl ah',
     'Bitte bestätige die AGB.' => 'Fadlan xaqiiji shuruudaha.',
+    'Abmeldung senden' => 'Dir ka-noqoshada',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Mahadsanid, waan qornay: ilmahaaga lama sawiri doono.',
+    'Bestellen musst du nichts.' => 'Uma baahnid inaad wax dalbato.',
     '@mail' => [
         'online' => ['Sawirrada {kind} waa online', 'Salaan {eltern},
 
@@ -409,6 +412,14 @@ mahadsanid diiwaangelinta!
 {details}
 
 Maalinta sawirka ilmahaagu wuxuu helayaa kaar leh koodhka gelitaanka gallery-ga online. Marka sawirradu online noqdaan, waxaad heli doontaa iimayl.
+
+Salaan diiran
+{studio}'],
+        'deregistration' => ['Ka-noqosho: {kind}', 'Salaan {eltern},
+
+waan qornay: {kind} lama sawiri doono maalinta sawirka, sawirka kooxdana sidoo kale.
+
+{details}
 
 Salaan diiran
 {studio}'],

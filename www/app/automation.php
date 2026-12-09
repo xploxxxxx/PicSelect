@@ -118,21 +118,66 @@ function qr_decode(string $path): ?string
         return null;
     }
     $tmp = DATA_DIR . '/tmp/qr_' . getmypid() . '.jpg';
-    foreach ([900, 700, 1300, 500] as $size) { // klein zuerst: bei großen Bildern stört das Druckraster der Karte
+    // Mehrere Größen, die Funde werden zusammengezählt: kleine Stufen helfen bei großen Karten (Druckraster),
+    // große bei kleinen Karten – etwa wenn Geschwister zwei Karten nebeneinander halten. 2400 = Originalgröße des Exports.
+    $found = [];
+    foreach ([900, 1300, 2400, 700, 500] as $size) {
         if (!make_preview($path, $tmp, $size, 92)) {
-            return null;
+            break;
         }
         $out = [];
         exec(escapeshellarg($zbar) . ' -q --raw -Sdisable -Sqrcode.enable ' . escapeshellarg($tmp) . ' 2>/dev/null', $out, $rc);
         @unlink($tmp);
-        $out = array_values(array_unique(array_filter(array_map('trim', $out), fn($l) => $l !== '')));
-        if ($rc === 0 && $out) {
-            return implode("\n", $out);
+        foreach ($out as $l) {
+            if (trim($l) !== '') {
+                $found[trim($l)] = true;
+            }
         }
-        // Zweiter Versuch nur, wenn das Bild überhaupt nach einer Karte aussieht, wäre teurer zu prüfen –
-        // die kleinere Stufe hilft bei unscharfen oder sehr großen Karten.
     }
-    return null;
+    if ($found) { // Kartenbild: vergrößert noch einmal suchen, findet kleine zweite Karten (Geschwister)
+        $big = DATA_DIR . '/tmp/qrbig_' . getmypid() . '.jpg';
+        if (upscale_jpeg($path, $big, 1.5)) {
+            $out = [];
+            exec(escapeshellarg($zbar) . ' -q --raw -Sdisable -Sqrcode.enable ' . escapeshellarg($big) . ' 2>/dev/null', $out);
+            foreach ($out as $l) {
+                if (trim($l) !== '') {
+                    $found[trim($l)] = true;
+                }
+            }
+        }
+        @unlink($big);
+    }
+    return $found ? implode("\n", array_keys($found)) : null;
+}
+
+/** Bild vergrößern (für die QR-Suche), höchstens 4000 px Kantenlänge. */
+function upscale_jpeg(string $src, string $dst, float $factor): bool
+{
+    $info = @getimagesize($src);
+    if (!$info) {
+        return false;
+    }
+    $factor = min($factor, 4000 / max(1, $info[0], $info[1]));
+    if ($factor <= 1.0) {
+        return false;
+    }
+    if ($vips = tool_path('vips')) {
+        exec(escapeshellarg($vips) . ' resize ' . escapeshellarg($src) . ' ' . escapeshellarg($dst . '[Q=92]') . ' ' . $factor . ' 2>&1', $o, $rc);
+        if ($rc === 0 && is_file($dst)) {
+            return true;
+        }
+    }
+    $img = @imagecreatefromjpeg($src);
+    if (!$img) {
+        return false;
+    }
+    $out = imagescale($img, (int)round($info[0] * $factor), (int)round($info[1] * $factor), IMG_BILINEAR_FIXED);
+    $ok = $out && imagejpeg($out, $dst, 92);
+    imagedestroy($img);
+    if ($out) {
+        imagedestroy($out);
+    }
+    return $ok;
 }
 
 /** Aufnahmezeit aus EXIF (für die Sortierung). */

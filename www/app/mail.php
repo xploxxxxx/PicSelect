@@ -23,6 +23,10 @@ const MAIL_TEMPLATES = [
         'Anmeldung zum Fototag – {studio}',
         "Hallo {eltern},\n\ndanke für die Anmeldung!\n\n{details}\n\nAm Fototag bekommt dein Kind eine Karte mit dem Zugangscode zur Online-Galerie. Sobald die Fotos online sind, bekommst du eine E-Mail.\n\nLiebe Grüße\n{studio}",
     ],
+    'deregistration' => [
+        'Abmeldung: {kind}',
+        "Hallo {eltern},\n\nwir haben es vermerkt: {kind} wird am Fototag nicht fotografiert, auch nicht beim Gruppenfoto.\n\n{details}\n\nLiebe Grüße\n{studio}",
+    ],
 ];
 
 const MAIL_TEMPLATE_LABELS = [
@@ -31,6 +35,7 @@ const MAIL_TEMPLATE_LABELS = [
     'order' => 'Bestellbestätigung',
     'delivery' => 'Dateien fertig (Download-Link)',
     'registration' => 'Bestätigung Online-Fragebogen',
+    'deregistration' => 'Bestätigung Abmeldung (keine Bestellung, nicht aufs Gruppenfoto)',
 ];
 
 /** Betreff und Text einer Vorlage mit eingesetzten Werten. Für andere Sprachen gilt die mitgelieferte Übersetzung. */

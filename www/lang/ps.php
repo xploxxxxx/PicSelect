@@ -361,6 +361,9 @@ return [
     'folgt' => 'وروسته',
     'Gruppenfoto als Datei' => 'ډله‌ییز عکس د فایل په توګه',
     'Bitte bestätige die AGB.' => 'مهرباني وکړئ شرایط تایید کړئ.',
+    'Abmeldung senden' => 'د نه ګډون خبر ولېږئ',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'مننه، موږ ثبت کړه: ستاسو د ماشوم عکس به نه اخیستل کېږي.',
+    'Bestellen musst du nichts.' => 'تاسو اړتیا نه لرئ چې څه فرمایش ورکړئ.',
     '@mail' => [
         'online' => ['د {kind} عکسونه آنلاین شول', 'سلام {eltern}،
 
@@ -409,6 +412,14 @@ return [
 {details}
 
 د عکاسۍ په ورځ ستاسو ماشوم آنلاین ګالرۍ ته د ننوتلو کوډ لرونکی کارت ترلاسه کوي. کله چې عکسونه آنلاین شول، برېښنالیک به ترلاسه کړئ.
+
+په درنښت
+{studio}'],
+        'deregistration' => ['نه ګډون: {kind}', 'سلام {eltern}،
+
+موږ ثبت کړه: د عکاسۍ په ورځ به د {kind} عکس نه اخیستل کېږي، په ډله‌ییز عکس کې هم نه.
+
+{details}
 
 په درنښت
 {studio}'],

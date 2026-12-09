@@ -225,7 +225,9 @@ function package_form_fields(?array $pk, bool $locked = false): string
         </div>
         <div class="row">
           <div class="shrink" style="width:170px"><label>Datei-Upgrade Paketfotos €</label><input type="text" name="digital_price" value="<?= $pk && (int)$pk['digital_price_cents'] ? $m($pk['digital_price_cents']) : '' ?>" placeholder="leer = keines"></div>
-          <div class="shrink" style="width:190px"><label>je weiteres Foto (Überhang) €</label><input type="text" name="digital_extra" value="<?= $pk ? $m($pk['digital_extra_cents'] ?? null) : '' ?>" placeholder="<?= h($m(setting('digital_extra_cents', '900'))) ?> (Standard)"></div>
+          <?php $std = $m(setting('digital_extra_cents', '900')); $own = $pk && ($pk['digital_extra_cents'] ?? null) !== null; ?>
+          <div class="shrink" style="width:190px"><label>je weiteres Foto (Überhang) €</label><input type="text" name="digital_extra" value="<?= h($own ? $m($pk['digital_extra_cents']) : $std) ?>">
+            <?php if (!$own): ?><input type="hidden" name="digital_extra_std" value="<?= h($std) ?>"><?php endif; ?><span class="small muted"><?= $own ? 'eigener Preis für dieses Paket' : 'Standard aus den Einstellungen' ?></span></div>
           <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="digital_group" <?= $pk && $pk['digital_group'] ? 'checked' : '' ?>> auch Gruppenfoto als Datei</label></div>
           <div class="shrink" style="width:150px"><label>Erst ab … Lieblingsfotos</label><input type="number" name="min_favs" min="0" max="99" value="<?= (int)($pk['min_favs'] ?? 0) ?: '' ?>" placeholder="immer zeigen"></div>
           <div class="shrink" style="width:80px"><label>Reihenf.</label><input type="number" name="sort" value="<?= (int)($pk['sort'] ?? 0) ?>"></div>
@@ -249,6 +251,9 @@ function package_form_read(): array
         }
     }
     $extra = trim((string)($_POST['digital_extra'] ?? ''));
+    if ($extra !== '' && isset($_POST['digital_extra_std']) && parse_money($extra) === parse_money((string)$_POST['digital_extra_std'])) {
+        $extra = ''; // Standard bleibt Standard: ändert sich mit der Einstellung
+    }
     $f = [
         'name' => trim((string)($_POST['name'] ?? '')),
         'description' => trim((string)($_POST['description'] ?? '')),

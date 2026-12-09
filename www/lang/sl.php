@@ -361,6 +361,9 @@ return [
     'folgt' => 'sledi',
     'Gruppenfoto als Datei' => 'Skupinska fotografija kot datoteka',
     'Bitte bestätige die AGB.' => 'Prosimo, potrdite pogoje.',
+    'Abmeldung senden' => 'Pošlji odjavo',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Hvala, zabeležili smo: tvoj otrok ne bo fotografiran.',
+    'Bestellen musst du nichts.' => 'Ničesar ti ni treba naročiti.',
     '@mail' => [
         'online' => ['Fotografije otroka {kind} so na spletu', 'Pozdravljeni, {eltern},
 
@@ -409,6 +412,14 @@ hvala za prijavo!
 {details}
 
 Na dan fotografiranja vaš otrok dobi kartico z dostopno kodo za spletno galerijo. Takoj ko bodo fotografije na spletu, boste prejeli e-pošto.
+
+Lep pozdrav
+{studio}'],
+        'deregistration' => ['Odjava: {kind}', 'Pozdravljeni, {eltern},
+
+zabeležili smo: {kind} na dan fotografiranja ne bo fotografiran/a, tudi ne na skupinski fotografiji.
+
+{details}
 
 Lep pozdrav
 {studio}'],

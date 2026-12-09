@@ -828,7 +828,7 @@ function page_head(string $title, bool $cart = true): void
 <html lang="<?= h(lang() === 'prs' ? 'fa-AF' : lang()) ?>" dir="<?= lang_dir() ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · <?= h($studio) ?></title>
-<link rel="stylesheet" href="assets/style.css?v=12">
+<link rel="stylesheet" href="assets/style.css?v=13">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="index.php"><?= h($studio) ?></a>
@@ -901,6 +901,22 @@ function bar(string $text, string $button): void
     echo '<div class="cartbar"><div class="wrap"><span>' . $text . '</span>' . $button . '</div></div>';
 }
 
+/**
+ * Weiter-Knopf am Seitenende (Paket füllen, Extras): Eltern scrollen so an allen Lieblingsfotos vorbei.
+ * Die Leiste unten zeigt dann nur den Stand und einen Pfeil zum Knopf, solange das Seitenende nicht sichtbar ist.
+ */
+function next_at_end(string $form): string
+{
+    return '<div class="nextend" id="weiter">' . $form . '</div>' .
+        '<script>(function(){const t=document.getElementById("weiter"),a=document.querySelector(".cartbar .tonext");if(!t||!a||!("IntersectionObserver" in window))return;' .
+        'new IntersectionObserver(es=>{a.hidden=es[0].isIntersecting;}).observe(t);})();</script>';
+}
+
+function to_next_link(): string
+{
+    return '<a class="btn tonext" href="#weiter">↓ ' . h(t('Weiter')) . '</a>';
+}
+
 function next_form(int $cid, string $from, string $label, bool $enabled = true): string
 {
     return '<form method="post" action="index.php?p=next" style="margin:0">' . csrf_field() . '<input type="hidden" name="child" value="' . $cid . '">' .
@@ -912,6 +928,49 @@ function lightbox_html(): string
 {
     return '<div class="lightbox" id="lb" dir="ltr"><button class="x" aria-label="' . h(t('Schließen')) . '">×</button><button class="prev" aria-label="' . h(t('Zurück')) . '">‹</button><img alt="">' .
         '<button class="next" aria-label="' . h(t('Weiter')) . '">›</button><button class="lbheart" type="button" hidden></button></div>';
+}
+
+/**
+ * Extras ohne Springen: Auswahl im Hintergrund speichern, dann nur Datei-Upgrade, Tabelle, Leiste und Warenkorb-Zahl austauschen.
+ * Die Bildschirmlage bleibt. Klappt etwas nicht, wird das Formular normal abgeschickt (Seite lädt neu).
+ */
+function extras_script(): string
+{
+    return <<<'JS'
+<script>
+(function(){
+  const sel = '#dateien form, table.xtab form';
+  let busy = false;
+  document.addEventListener('submit', async e => {
+    const f = e.target;
+    if (!f.matches(sel) || busy) return;
+    e.preventDefault();
+    busy = true;
+    const fd = new FormData(f);
+    if (e.submitter && e.submitter.name) fd.append(e.submitter.name, e.submitter.value);
+    const y = window.scrollY;
+    try {
+      const r = await fetch(f.action, {method: 'POST', body: fd, headers: {'X-Requested-With': 'fetch'}, credentials: 'same-origin'});
+      if (!r.ok) throw new Error();
+      const html = await (await fetch(location.pathname + location.search, {credentials: 'same-origin'})).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      for (const s of ['#dateien', 'table.xtab', '.cartbar span', '#cartCount']) {
+        const a = document.querySelector(s), b = doc.querySelector(s);
+        if (a && b) a.replaceWith(b); else if (a && !b && s === '#dateien') a.remove();
+      }
+      window.scrollTo(0, y);
+    } catch (err) {
+      if (e.submitter && e.submitter.name) { // gedrückten Knopf mitschicken
+        const h = document.createElement('input'); h.type = 'hidden'; h.name = e.submitter.name; h.value = e.submitter.value; f.appendChild(h);
+      }
+      f.submit();
+      return;
+    }
+    busy = false;
+  });
+})();
+</script>
+JS;
 }
 
 /** Lightbox und Herz-Knöpfe (ohne JavaScript funktionieren die Herzen als normale Formulare). */
@@ -1357,10 +1416,10 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
                 $grid($rest, $favPhotos ? ' dim' : '');
             }
         }
-        echo '<div style="height:70px"></div>';
         $filled = count(array_filter($st['fill'], fn($v) => $v !== null));
-        bar($st['complete'] ? '✓ ' . h(t('Dein Paket ist fertig.')) : th('{x} von {y} belegt', ['x' => '<b>' . $filled . '</b>', 'y' => '<b>' . $nSlots . '</b>']),
-            next_form($cid, 'fill', t('Weiter zu den Extras') . ' →', $st['complete']));
+        bar($st['complete'] ? '✓ ' . h(t('Dein Paket ist fertig.')) : th('{x} von {y} belegt', ['x' => '<b>' . $filled . '</b>', 'y' => '<b>' . $nSlots . '</b>']), to_next_link());
+        echo next_at_end(next_form($cid, 'fill', t('Weiter zu den Extras') . ' →', $st['complete']));
+        echo '<div style="height:70px"></div>';
         echo lightbox_html() . gallery_script($cid, false);
         page_foot();
         exit;
@@ -1430,9 +1489,10 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
                 '<select name="product" aria-label="' . h(t('Produkt')) . '">' . (in_array($pid, $b['noGroupFile'], true) ? $prodOptsNoFile : $prodOpts) . '</select><button class="btn small ghost" name="delta" value="1">+ ' . h(t('Hinzufügen')) . '</button></form></td></tr>';
         }
         echo '</table></div>';
+        bar(($sum || $b['dig'] ? h(t('Extras:')) . ' <b>' . money($sum + ($b['dig'] ? (int)$b['dig']['cents'] : 0)) . '</b>' : h(t('Keine Extras gewählt'))), to_next_link());
+        echo next_at_end(next_form($cid, 'extras', t('Weiter zur Übersicht') . ' →'));
         echo '<div style="height:70px"></div>';
-        bar(($sum || $b['dig'] ? h(t('Extras:')) . ' <b>' . money($sum + ($b['dig'] ? (int)$b['dig']['cents'] : 0)) . '</b>' : h(t('Keine Extras gewählt'))), next_form($cid, 'extras', t('Weiter zur Übersicht') . ' →'));
-        echo lightbox_html() . gallery_script($cid, false);
+        echo lightbox_html() . gallery_script($cid, false) . extras_script();
         page_foot();
         exit;
     }

@@ -108,13 +108,14 @@ if ($post && $isOpen) {
             ($pkg ? "\n" . t('Paket') . ': ' . t($pkg['name']) . ' (' . money((int)$pkg['price_cents']) . ')' : ($noOrder ? "\n" . t('Paket') . ': ' . t('Keine Bestellung') : '')) .
             "\n" . t('Gruppenfoto') . ': ' . ($groupOk ? t('ja, mein Kind darf aufs Gruppenfoto') : t('nein, nicht aufs Gruppenfoto'));
         if ($f['parent_email'] !== '') {
-            send_template('registration', $f['parent_email'], ['eltern' => $f['parent_name'], 'details' => $summary()], 'child:' . $newId, lang());
+            send_template($noPhoto ? 'deregistration' : 'registration', $f['parent_email'],
+                ['eltern' => $f['parent_name'], 'kind' => $f['first_name'] . ' ' . $f['last_name'], 'details' => $summary()], 'child:' . $newId, lang());
         }
         if (setting('admin_email') !== '') {
             $prevLang = lang_set('de');
             $adminSummary = $summary();
             lang_set($prevLang);
-            send_mail(setting('admin_email'), 'Neue Anmeldung: ' . $f['first_name'] . ' ' . $f['last_name'],
+            send_mail(setting('admin_email'), ($noPhoto ? 'Abmeldung: ' : 'Neue Anmeldung: ') . $f['first_name'] . ' ' . $f['last_name'],
                 $adminSummary . "\nElternteil: " . $f['parent_name'] . ' ' . $f['parent_email'] . ' ' . $f['parent_phone'] . (lang() !== 'de' ? "\nSprache: " . LANGS[lang()][1] : ''), 'admin', 'child:' . $newId);
         }
         redirect($self . '&ok=1');
@@ -132,7 +133,8 @@ if (isset($_GET['ok']) && $done) {
         WHERE c.kg_id = ? AND c.id IN ($ph) ORDER BY c.id", array_merge([$kg['id']], $done));
     ?>
     <div class="card" style="max-width:640px;margin:20px auto">
-      <h1><?= h(t('Danke, die Anmeldung ist bei uns!')) ?></h1>
+      <?php $allOff = !array_filter($list, fn($c) => !((int)$c['no_order'] && !(int)$c['consent_group'])); ?>
+      <h1><?= h($allOff ? t('Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.') : t('Danke, die Anmeldung ist bei uns!')) ?></h1>
       <table>
         <tr><th><?= h(t('Kind')) ?></th><th><?= h(t('Gruppe')) ?></th><th><?= h(t('Paket')) ?></th></tr>
         <?php foreach ($list as $c): ?>
@@ -142,7 +144,9 @@ if (isset($_GET['ok']) && $done) {
         <?php endforeach; ?>
       </table>
       <?php $allNo = !array_filter($list, fn($c) => !(int)$c['no_order']); ?>
-      <?php if ($allNo): ?>
+      <?php if ($allOff): ?>
+      <p style="margin-top:14px"><?= h(t('Bestellen musst du nichts.')) ?></p>
+      <?php elseif ($allNo): ?>
       <p style="margin-top:14px"><?= h(t('Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.')) ?></p>
       <?php else: ?>
       <p style="margin-top:14px"><?= h(t('Am Fototag bekommt dein Kind eine Karte mit dem Zugangscode. Damit siehst du die Fotos online und wählst die Bilder für dein Paket.')) ?> <?= h(t(kg_card_cfg($kg)['pay'])) ?>.</p>
@@ -242,7 +246,8 @@ if (!$isOpen) {
         q.hidden = !none; q.querySelectorAll('input').forEach(i => { i.required = none; });
         // „Keine Bestellung“ und „nein“ zum Gruppenfoto: Kind wird nicht fotografiert, nur die AGB ankreuzen
         const noPhoto = none && !!document.querySelector('input[name=group_ok][value="0"]:checked');
-        const cl = document.querySelector('.consentline'); if (cl) { cl.hidden = noPhoto; cl.querySelector('input').required = !noPhoto; } };
+        const cl = document.querySelector('.consentline'); if (cl) { cl.hidden = noPhoto; cl.querySelector('input').required = !noPhoto; }
+        const rb = document.getElementById('regbtn'); if (rb) { rb.dataset.on = rb.dataset.on || rb.textContent; rb.textContent = noPhoto ? rb.dataset.off : rb.dataset.on; } };
       document.addEventListener('change', e => { if (e.target.name === 'package_id' || e.target.name === 'group_ok' || e.target.id === 'grp') upd(); }); upd();
     })();
     </script>
@@ -265,7 +270,7 @@ if (!$isOpen) {
       <label style="font-weight:400" class="consentline"><input type="checkbox" name="agree_consent" required <?= isset($_POST['agree_consent']) ? 'checked' : '' ?>> <?= h(t(setting('consent_text'))) ?></label>
       <p class="small muted"><?= h(t('Die Fotos werden nicht für Werbung verwendet und nicht an Dritte weitergegeben, außer an das Fotolabor für die Abzüge.')) ?>
         <a href="index.php?p=datenschutz" target="_blank"><?= h(t('Datenschutzerklärung')) ?></a></p>
-      <div class="actions"><button class="btn"><?= h(t('Verbindlich anmelden')) ?></button></div>
+      <div class="actions"><button class="btn" id="regbtn" data-off="<?= h(t('Abmeldung senden')) ?>"><?= h(t('Verbindlich anmelden')) ?></button></div>
     </div>
   </form>
 </div>

@@ -361,6 +361,9 @@ return [
     'folgt' => 'pendiente',
     'Gruppenfoto als Datei' => 'Foto de grupo como archivo',
     'Bitte bestätige die AGB.' => 'Confirme las condiciones.',
+    'Abmeldung senden' => 'Enviar la baja',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Gracias, lo hemos anotado: tu hijo no será fotografiado.',
+    'Bestellen musst du nichts.' => 'No tienes que pedir nada.',
     '@mail' => [
         'online' => ['Las fotos de {kind} ya están en línea', 'Hola, {eltern}:
 
@@ -409,6 +412,14 @@ Un saludo cordial
 {details}
 
 El día de fotos su hijo/a recibe una tarjeta con el código de acceso a la galería en línea. En cuanto las fotos estén en línea, recibirá un correo.
+
+Un saludo cordial
+{studio}'],
+        'deregistration' => ['Baja: {kind}', 'Hola, {eltern}:
+
+lo hemos anotado: {kind} no será fotografiado/a el día de las fotos, tampoco en la foto de grupo.
+
+{details}
 
 Un saludo cordial
 {studio}'],

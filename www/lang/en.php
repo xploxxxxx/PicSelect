@@ -361,6 +361,9 @@ return [
     'folgt' => 'to follow',
     'Gruppenfoto als Datei' => 'Group photo as a file',
     'Bitte bestätige die AGB.' => 'Please confirm the terms.',
+    'Abmeldung senden' => 'Send opt-out',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Thank you, we have noted it: your child will not be photographed.',
+    'Bestellen musst du nichts.' => 'You don\'t need to order anything.',
     '@mail' => [
         'online' => ['The photos of {kind} are online', 'Hello {eltern},
 
@@ -409,6 +412,14 @@ thank you for the registration!
 {details}
 
 On photo day your child receives a card with the access code for the online gallery. As soon as the photos are online, you will get an email.
+
+Kind regards
+{studio}'],
+        'deregistration' => ['Opt-out: {kind}', 'Hello {eltern},
+
+we have noted it: {kind} will not be photographed on photo day, not in the group photo either.
+
+{details}
 
 Kind regards
 {studio}'],

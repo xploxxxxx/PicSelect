@@ -361,6 +361,9 @@ return [
     'folgt' => 'bude doplněno',
     'Gruppenfoto als Datei' => 'Skupinová fotografie jako soubor',
     'Bitte bestätige die AGB.' => 'Potvrďte prosím podmínky.',
+    'Abmeldung senden' => 'Odeslat odhlášení',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Děkujeme, zaznamenali jsme: tvé dítě nebude fotografováno.',
+    'Bestellen musst du nichts.' => 'Nemusíš nic objednávat.',
     '@mail' => [
         'online' => ['Fotografie dítěte {kind} jsou online', 'Dobrý den, {eltern},
 
@@ -409,6 +412,14 @@ děkujeme za přihlášku!
 {details}
 
 V den fotografování dostane vaše dítě kartu s přístupovým kódem do online galerie. Jakmile budou fotografie online, dostanete e-mail.
+
+S pozdravem
+{studio}'],
+        'deregistration' => ['Odhlášení: {kind}', 'Dobrý den, {eltern},
+
+zaznamenali jsme: {kind} nebude v den focení fotografováno, ani na skupinové fotografii.
+
+{details}
 
 S pozdravem
 {studio}'],

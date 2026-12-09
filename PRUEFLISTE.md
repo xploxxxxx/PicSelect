@@ -183,3 +183,11 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Vorlagen & Produkte: neuer Hinweistext
 - [ ] Kunde → Stammdaten: kein Feld „Galerie online bis“, dafür „Galerie geht offline am …“
 - [ ] Datenschutz-Vorlage: „Ihre Einwilligung bei der Anmeldung … fragen wir das Gruppenfoto eigens ab“
+
+## Neu in 2.2.5
+
+- [ ] Import im Browser am iPhone: Foto mit zwei Karten nebeneinander → „Geschwister: … + …“
+- [ ] Neues Paket: beim Überhang steht der Standard als Zahl, darunter „Standard aus den Einstellungen“
+- [ ] Fragebogen „Keine Bestellung“ + Nein: Knopf „Abmeldung senden“, Danke-Seite „wir haben es vermerkt“, Mail „Abmeldung: …“
+- [ ] Paket füllen und Extras: Weiter-Knopf erst am Seitenende, unten in der Leiste der Pfeil „↓ Weiter“
+- [ ] Extras: Produkt hinzufügen, Menge ändern, Datei-Upgrade – die Seite springt nicht

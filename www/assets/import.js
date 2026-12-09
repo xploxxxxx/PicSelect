@@ -7,7 +7,10 @@
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   // Kantenlängen für die QR-Suche, der Reihe nach. Bei großen Bildern stört das Druckraster der Karte,
   // deshalb zuerst klein (800 px fand im Test alle Karten), danach weitere Größen als Rückfall.
+  // Die Funde aller Größen werden zusammengezählt. Bei 800 und 600 px wird zusätzlich jede Bildhälfte einzeln
+  // durchsucht: so findet die Erkennung auch zwei Karten nebeneinander (Geschwister).
   const DETECT_SIZES = [800, 1100, 600, 1400];
+  const TILE_SIZES = [800, 600];
   const UPLOAD_MAX = 2000;   // Kantenlänge der hochgeladenen Bilder
   const THUMB = 160;
   let segments = [];
@@ -55,28 +58,40 @@
   }
 
   // Alle QR-Codes im Bild (Geschwister halten mehrere Karten in die Kamera)
-  async function detectQR(canvas) {
+  async function detectQR(canvas, withTiles) {
     if (detector) {
       try {
         const r = await detector.detect(canvas);
         if (r && r.length) return [...new Set(r.map(x => x.rawValue).filter(Boolean))];
       } catch (e) { /* Fallback */ }
     }
-    // jsQR findet nur einen Code: gefundenen Code übermalen und weitersuchen
-    const ctx = canvas.getContext('2d', {willReadFrequently: true});
+    // jsQR findet nur einen Code und verwirrt sich bei mehreren Karten im Bild:
+    // gefundenen Code übermalen und weitersuchen, dazu linke/rechte und obere/untere Hälfte einzeln
     const found = [];
-    for (let i = 0; i < 4; i++) {
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const res = jsQR(data.data, data.width, data.height, {inversionAttempts: 'dontInvert'});
-      if (!res) break;
-      if (!found.includes(res.data)) found.push(res.data);
-      const L = res.location, pts = [L.topLeftCorner, L.topRightCorner, L.bottomRightCorner, L.bottomLeftCorner];
-      const cx = pts.reduce((a, p) => a + p.x, 0) / 4, cy = pts.reduce((a, p) => a + p.y, 0) / 4;
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      pts.forEach((p, k) => { const x = cx + (p.x - cx) * 1.3, y = cy + (p.y - cy) * 1.3; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-      ctx.closePath(); ctx.fill();
-    }
+    const scan = cv => {
+      const ctx = cv.getContext('2d', {willReadFrequently: true});
+      for (let i = 0; i < 4; i++) {
+        const data = ctx.getImageData(0, 0, cv.width, cv.height);
+        const res = jsQR(data.data, data.width, data.height, {inversionAttempts: 'dontInvert'});
+        if (!res) break;
+        if (!found.includes(res.data)) found.push(res.data);
+        const L = res.location, pts = [L.topLeftCorner, L.topRightCorner, L.bottomRightCorner, L.bottomLeftCorner];
+        const cx = pts.reduce((a, p) => a + p.x, 0) / 4, cy = pts.reduce((a, p) => a + p.y, 0) / 4;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        pts.forEach((p, k) => { const x = cx + (p.x - cx) * 1.3, y = cy + (p.y - cy) * 1.3; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+        ctx.closePath(); ctx.fill();
+      }
+    };
+    const part = (x, y, w, h) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d', {willReadFrequently: true}).drawImage(canvas, x, y, w, h, 0, 0, w, h);
+      return c;
+    };
+    const W = canvas.width, H = canvas.height, ow = Math.round(W * 0.6), oh = Math.round(H * 0.6);
+    const tiles = withTiles ? [part(0, 0, ow, H), part(W - ow, 0, ow, H), part(0, 0, W, oh), part(0, H - oh, W, oh)] : [];
+    scan(canvas);
+    tiles.forEach(scan);
     return found;
   }
 
@@ -106,12 +121,13 @@
   async function analyse(file) {
     const bmp = await createImageBitmap(file);
     try {
-      let qr = [], c = null, t = null;
+      const qr = [];
+      let t = null;
       for (const size of DETECT_SIZES) {
-        c = drawScaled(bmp, size);
+        if (size > Math.max(bmp.width, bmp.height) * 1.2 && size !== DETECT_SIZES[0]) continue; // größer als das Bild bringt nichts
+        const c = drawScaled(bmp, size);
         if (!t) t = drawScaled(c, THUMB); // Vorschau vor dem Übermalen
-        qr = await detectQR(c);
-        if (qr.length) break;
+        for (const code of await detectQR(c, TILE_SIZES.includes(size))) if (!qr.includes(code)) qr.push(code);
       }
       return {qr, thumb: t.toDataURL('image/jpeg', 0.7)};
     } finally {

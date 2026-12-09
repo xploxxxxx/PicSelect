@@ -361,6 +361,9 @@ return [
     'folgt' => 'wkrótce',
     'Gruppenfoto als Datei' => 'Zdjęcie grupowe jako plik',
     'Bitte bestätige die AGB.' => 'Potwierdź regulamin.',
+    'Abmeldung senden' => 'Wyślij rezygnację',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Dziękujemy, zanotowaliśmy: twoje dziecko nie będzie fotografowane.',
+    'Bestellen musst du nichts.' => 'Nie musisz niczego zamawiać.',
     '@mail' => [
         'online' => ['Zdjęcia ({kind}) są online', 'Dzień dobry, {eltern},
 
@@ -409,6 +412,14 @@ dziękujemy za zgłoszenie!
 {details}
 
 W dniu zdjęć Twoje dziecko dostanie kartę z kodem dostępu do galerii online. Gdy tylko zdjęcia będą online, wyślemy Ci e-mail.
+
+Pozdrawiamy serdecznie
+{studio}'],
+        'deregistration' => ['Rezygnacja: {kind}', 'Dzień dobry, {eltern},
+
+zanotowaliśmy: {kind} nie będzie fotografowane w dniu zdjęć, także na zdjęciu grupowym.
+
+{details}
 
 Pozdrawiamy serdecznie
 {studio}'],

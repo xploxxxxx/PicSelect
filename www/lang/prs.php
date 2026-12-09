@@ -361,6 +361,9 @@ return [
     'folgt' => 'بعداً',
     'Gruppenfoto als Datei' => 'عکس گروهی به شکل فایل',
     'Bitte bestätige die AGB.' => 'لطفاً شرایط را تأیید کنید.',
+    'Abmeldung senden' => 'ارسال انصراف',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'تشکر، ثبت کردیم: از فرزندت عکس گرفته نمی‌شود.',
+    'Bestellen musst du nichts.' => 'لازم نیست چیزی سفارش بدهی.',
     '@mail' => [
         'online' => ['عکس‌های {kind} آنلاین شد', 'سلام {eltern}،
 
@@ -409,6 +412,14 @@ return [
 {details}
 
 در روز عکاسی فرزند شما کارتی با کد ورود به گالری آنلاین دریافت می‌کند. به‌محض آنلاین شدن عکس‌ها، ایمیلی دریافت خواهید کرد.
+
+با احترام
+{studio}'],
+        'deregistration' => ['انصراف: {kind}', 'سلام {eltern}،
+
+ثبت کردیم: در روز عکاسی از {kind} عکس گرفته نمی‌شود، در عکس گروهی هم نه.
+
+{details}
 
 با احترام
 {studio}'],

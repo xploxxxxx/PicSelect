@@ -2,6 +2,13 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.2.5
+- Zwei QR-Karten auf einem Bild werden jetzt zuverlässig erkannt, auch beim Import im Browser am iPhone
+- Paket: Standard-Aufpreis je weiteres Foto steht als Zahl im Feld
+- Fragebogen „Keine Bestellung“ + Nein: Knopf „Abmeldung senden“, passende Danke-Seite und Mail „Abmeldung: …“
+- Paket füllen und Extras: Weiter-Knopf am Seitenende, unten nur noch der Stand mit Pfeil
+- Extras: Auswählen ohne Springen und ohne Neuladen
+
 ## 2.2.4
 - Geschwister: mehrere QR-Karten auf einem Bild – die folgenden Fotos kommen in jede Galerie
 - Zwei Kinderkarten direkt hintereinander: Prüfliste fragt „Geschwisterfoto?“ mit Knopf „Beiden Kindern zuordnen“

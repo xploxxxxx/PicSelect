@@ -361,6 +361,9 @@ return [
     'folgt' => 'dê bê',
     'Gruppenfoto als Datei' => 'Wêneya komê wekî pel',
     'Bitte bestätige die AGB.' => 'Ji kerema xwe mercan bipejirînin.',
+    'Abmeldung senden' => 'Vekişînê bişîne',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Spas, me nivîsand: wêneyê zarokê te nayê kişandin.',
+    'Bestellen musst du nichts.' => 'Ne hewce ye tu tiştekî ferman bikî.',
     '@mail' => [
         'online' => ['Wêneyên {kind} li ser înternetê ne', 'Silav {eltern},
 
@@ -409,6 +412,14 @@ ji bo tomarkirinê spas!
 {details}
 
 Di roja wêneyan de zarokê we kartek bi koda gihîştina galeriya onlîne distîne. Gava wêne li ser înternetê bin, hûn ê e-nameyekê bistînin.
+
+Bi silav
+{studio}'],
+        'deregistration' => ['Vekişîn: {kind}', 'Silav {eltern},
+
+me nivîsand: di roja wêneyan de wêneyê {kind} nayê kişandin, di wêneya komê de jî na.
+
+{details}
 
 Bi silav
 {studio}'],

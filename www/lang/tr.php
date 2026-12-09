@@ -361,6 +361,9 @@ return [
     'folgt' => 'daha sonra',
     'Gruppenfoto als Datei' => 'Grup fotoğrafı dosya olarak',
     'Bitte bestätige die AGB.' => 'Lütfen şartları kabul edin.',
+    'Abmeldung senden' => 'Katılmama bildirimini gönder',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Teşekkürler, not ettik: Çocuğunuzun fotoğrafı çekilmeyecek.',
+    'Bestellen musst du nichts.' => 'Sipariş vermenize gerek yok.',
     '@mail' => [
         'online' => ['{kind} adlı çocuğun fotoğrafları çevrimiçi', 'Merhaba {eltern},
 
@@ -409,6 +412,14 @@ kaydınız için teşekkürler!
 {details}
 
 Fotoğraf gününde çocuğunuz çevrimiçi galeriye erişim kodlu bir kart alır. Fotoğraflar çevrimiçi olur olmaz size bir e-posta göndereceğiz.
+
+Sevgiler
+{studio}'],
+        'deregistration' => ['Katılmama: {kind}', 'Merhaba {eltern},
+
+not ettik: {kind} fotoğraf gününde fotoğraflanmayacak, grup fotoğrafında da olmayacak.
+
+{details}
 
 Sevgiler
 {studio}'],

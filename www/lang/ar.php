@@ -361,6 +361,9 @@ return [
     'folgt' => 'لاحقاً',
     'Gruppenfoto als Datei' => 'صورة جماعية كملف',
     'Bitte bestätige die AGB.' => 'يُرجى تأكيد الشروط.',
+    'Abmeldung senden' => 'إرسال الانسحاب',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'شكرًا، سجّلنا ذلك: لن يتم تصوير طفلك.',
+    'Bestellen musst du nichts.' => 'لا تحتاج إلى طلب أي شيء.',
     '@mail' => [
         'online' => ['صور {kind} متاحة الآن على الإنترنت', 'مرحبًا {eltern}،
 
@@ -409,6 +412,14 @@ return [
 {details}
 
 في يوم التصوير يحصل طفلك على بطاقة عليها رمز الدخول إلى المعرض الإلكتروني. وفور نشر الصور ستصلك رسالة بالبريد الإلكتروني.
+
+مع أطيب التحيات
+{studio}'],
+        'deregistration' => ['انسحاب: {kind}', 'مرحبًا {eltern}،
+
+سجّلنا ذلك: لن يتم تصوير {kind} في يوم التصوير، ولا في الصورة الجماعية أيضًا.
+
+{details}
 
 مع أطيب التحيات
 {studio}'],

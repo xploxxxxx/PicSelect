@@ -361,6 +361,9 @@ return [
     'folgt' => 'vjen më vonë',
     'Gruppenfoto als Datei' => 'Foto grupi si skedar',
     'Bitte bestätige die AGB.' => 'Ju lutemi konfirmoni kushtet.',
+    'Abmeldung senden' => 'Dërgo tërheqjen',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Faleminderit, e shënuam: fëmija yt nuk do të fotografohet.',
+    'Bestellen musst du nichts.' => 'Nuk ke nevojë të porosisësh asgjë.',
     '@mail' => [
         'online' => ['Fotot e {kind} janë online', 'Përshëndetje {eltern},
 
@@ -409,6 +412,14 @@ faleminderit për regjistrimin!
 {details}
 
 Në ditën e fotove fëmija juaj merr një kartë me kodin e hyrjes në galerinë online. Sapo fotot të jenë online, do të merrni një e-mail.
+
+Me të fala
+{studio}'],
+        'deregistration' => ['Tërheqje: {kind}', 'Përshëndetje {eltern},
+
+e shënuam: {kind} nuk do të fotografohet ditën e fotografimit, as në foton e grupit.
+
+{details}
 
 Me të fala
 {studio}'],

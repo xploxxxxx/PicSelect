@@ -361,6 +361,9 @@ return [
     'folgt' => 'urmează',
     'Gruppenfoto als Datei' => 'Fotografie de grup ca fișier',
     'Bitte bestätige die AGB.' => 'Vă rugăm să confirmați condițiile.',
+    'Abmeldung senden' => 'Trimite renunțarea',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Mulțumim, am notat: copilul tău nu va fi fotografiat.',
+    'Bestellen musst du nichts.' => 'Nu trebuie să comanzi nimic.',
     '@mail' => [
         'online' => ['Fotografiile lui {kind} sunt online', 'Bună ziua, {eltern},
 
@@ -409,6 +412,14 @@ vă mulțumim pentru înscriere!
 {details}
 
 În ziua foto copilul dumneavoastră primește un card cu codul de acces la galeria online. Imediat ce fotografiile sunt online, veți primi un e-mail.
+
+Cu drag
+{studio}'],
+        'deregistration' => ['Renunțare: {kind}', 'Bună ziua, {eltern},
+
+am notat: {kind} nu va fi fotografiat/ă în ziua fotografiilor, nici la fotografia de grup.
+
+{details}
 
 Cu drag
 {studio}'],

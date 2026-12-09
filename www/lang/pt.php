@@ -361,6 +361,9 @@ return [
     'folgt' => 'a seguir',
     'Gruppenfoto als Datei' => 'Foto de grupo em ficheiro',
     'Bitte bestätige die AGB.' => 'Confirme as condições.',
+    'Abmeldung senden' => 'Enviar a desistência',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Obrigado, registámos: o teu filho não será fotografado.',
+    'Bestellen musst du nichts.' => 'Não precisas de encomendar nada.',
     '@mail' => [
         'online' => ['As fotos de {kind} estão online', 'Olá {eltern},
 
@@ -409,6 +412,14 @@ obrigado pela inscrição!
 {details}
 
 No dia das fotos a sua criança recebe um cartão com o código de acesso à galeria online. Assim que as fotos estiverem online, receberá um e-mail.
+
+Com os melhores cumprimentos
+{studio}'],
+        'deregistration' => ['Desistência: {kind}', 'Olá {eltern},
+
+registámos: {kind} não será fotografado/a no dia das fotos, nem na foto de grupo.
+
+{details}
 
 Com os melhores cumprimentos
 {studio}'],

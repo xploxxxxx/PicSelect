@@ -361,6 +361,9 @@ return [
     'folgt' => 'később',
     'Gruppenfoto als Datei' => 'Csoportkép fájlként',
     'Bitte bestätige die AGB.' => 'Kérjük, fogadja el a feltételeket.',
+    'Abmeldung senden' => 'Lemondás küldése',
+    'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Köszönjük, feljegyeztük: gyermekedről nem készül fotó.',
+    'Bestellen musst du nichts.' => 'Semmit sem kell rendelned.',
     '@mail' => [
         'online' => ['{kind} fotói fent vannak', 'Kedves {eltern}!
 
@@ -409,6 +412,14 @@ Köszönjük a jelentkezést!
 {details}
 
 A fotózás napján gyermeke egy kártyát kap az online galéria belépési kódjával. Amint a fotók fent vannak, e-mailt küldünk.
+
+Üdvözlettel
+{studio}'],
+        'deregistration' => ['Lemondás: {kind}', 'Kedves {eltern}!
+
+feljegyeztük: {kind} a fotózás napján nem lesz lefényképezve, a csoportképen sem.
+
+{details}
 
 Üdvözlettel
 {studio}'],

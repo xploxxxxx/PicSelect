@@ -17,10 +17,10 @@ $groups = rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$kg['id']
 // Pakete je Gruppe (ohne Gruppen: die Vorlagen)
 $pkgByGroup = [];
 foreach ($groups as $g) {
-    $pkgByGroup[(int)$g['id']] = packages_for((int)$g['id']);
+    $pkgByGroup[(int)$g['id']] = packages_for((int)$g['id'], true);
 }
 if (!$groups) {
-    $pkgByGroup[0] = packages_for(null);
+    $pkgByGroup[0] = packages_for(null, true);
 }
 $packages = array_merge(...array_values($pkgByGroup ?: [[]]));
 $contact = setting('contact');
@@ -75,8 +75,10 @@ if ($post && $isOpen) {
     if ($f['parent_email'] !== '' && !filter_var($f['parent_email'], FILTER_VALIDATE_EMAIL)) {
         $errors[] = t('Die E-Mail-Adresse scheint nicht zu stimmen.');
     }
-    if (!isset($_POST['agree_terms']) || !isset($_POST['agree_consent'])) {
-        $errors[] = t('Bitte AGB und Einwilligung bestätigen.');
+    // Keine Bestellung und nicht aufs Gruppenfoto: das Kind wird gar nicht fotografiert, nur die AGB sind nötig
+    $noPhoto = $noOrder && $groupAns === '0';
+    if (!isset($_POST['agree_terms']) || (!$noPhoto && !isset($_POST['agree_consent']))) {
+        $errors[] = $noPhoto ? t('Bitte bestätige die AGB.') : t('Bitte AGB und Einwilligung bestätigen.');
     }
     if (!$errors) {
         $dup = val('SELECT 1 FROM children WHERE kg_id = ? AND lower(first_name) = lower(?) AND lower(last_name) = lower(?)',
@@ -94,9 +96,9 @@ if ($post && $isOpen) {
         $now = gmdate('Y-m-d H:i:s');
         $groupOk = $noOrder ? (int)$groupAns : 1; // mit Paket ist das Kind ohnehin beim Gruppenfoto
         q('INSERT INTO children (kg_id, group_id, first_name, last_name, code, package_id, package_chosen_at, parent_name, parent_email, parent_phone, registered_at, terms_accepted_at, lang, no_order, consent_gallery, consent_group)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$kg['id'], $gid, $f['first_name'], $f['last_name'], gen_code(), $pkg ? $pkg['id'] : null, $pkg ? $now : null,
-             $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang(), $noOrder ? 1 : 0, $groupOk]);
+             $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang(), $noOrder ? 1 : 0, $noPhoto ? 0 : 1, $groupOk]);
         $newId = (int)db()->lastInsertId();
         q('INSERT INTO code_attempts (ip, ts) VALUES (?, ?)', [$ipKey, time()]);
         $_SESSION['reg_done'][] = $newId;
@@ -237,8 +239,11 @@ if (!$isOpen) {
     (function(){ // Gruppenfoto-Frage nur bei „Keine Bestellung“, dann Pflicht
       const q = document.querySelector('.groupq'); if (!q) return;
       const upd = () => { const none = !!document.querySelector('input[name=package_id][value=none]:checked');
-        q.hidden = !none; q.querySelectorAll('input').forEach(i => { i.required = none; }); };
-      document.addEventListener('change', e => { if (e.target.name === 'package_id' || e.target.id === 'grp') upd(); }); upd();
+        q.hidden = !none; q.querySelectorAll('input').forEach(i => { i.required = none; });
+        // „Keine Bestellung“ und „nein“ zum Gruppenfoto: Kind wird nicht fotografiert, nur die AGB ankreuzen
+        const noPhoto = none && !!document.querySelector('input[name=group_ok][value="0"]:checked');
+        const cl = document.querySelector('.consentline'); if (cl) { cl.hidden = noPhoto; cl.querySelector('input').required = !noPhoto; } };
+      document.addEventListener('change', e => { if (e.target.name === 'package_id' || e.target.name === 'group_ok' || e.target.id === 'grp') upd(); }); upd();
     })();
     </script>
     <?php endif; ?>
@@ -257,7 +262,7 @@ if (!$isOpen) {
       <?= lang_legal_note() ?>
       <div class="terms" lang="de" dir="ltr"><?= nl2br(h(setting('terms_text'))) ?></div>
       <label style="font-weight:400"><input type="checkbox" name="agree_terms" required <?= isset($_POST['agree_terms']) ? 'checked' : '' ?>> <?= h(t('Ich habe die AGB gelesen und akzeptiere sie.')) ?></label>
-      <label style="font-weight:400"><input type="checkbox" name="agree_consent" required <?= isset($_POST['agree_consent']) ? 'checked' : '' ?>> <?= h(t(setting('consent_text'))) ?></label>
+      <label style="font-weight:400" class="consentline"><input type="checkbox" name="agree_consent" required <?= isset($_POST['agree_consent']) ? 'checked' : '' ?>> <?= h(t(setting('consent_text'))) ?></label>
       <p class="small muted"><?= h(t('Die Fotos werden nicht für Werbung verwendet und nicht an Dritte weitergegeben, außer an das Fotolabor für die Abzüge.')) ?>
         <a href="index.php?p=datenschutz" target="_blank"><?= h(t('Datenschutzerklärung')) ?></a></p>
       <div class="actions"><button class="btn"><?= h(t('Verbindlich anmelden')) ?></button></div>

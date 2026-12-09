@@ -8,7 +8,7 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=11">
+<link rel="stylesheet" href="assets/style.css?v=12">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="admin.php"><?= h($studio) ?> · Admin</a>
@@ -253,7 +253,7 @@ function view_kg(array $kg, string $tab): void
               <div><label>bis (optional)</label><input type="date" name="shoot_date_to" value="<?= h($kg['shoot_date_to'] ?? '') ?>"></div>
               <div><label>Bestellschluss</label><input type="date" name="order_deadline" value="<?= h($kg['order_deadline']) ?>"></div>
             </div>
-            <label>Galerie online bis (leer = unbegrenzt)</label><input type="date" name="gallery_until" value="<?= h($kg['gallery_until']) ?>">
+            <p class="small muted" style="margin:.2em 0 .6em"><?= h(gallery_offline_info($kg)) ?>. Die Frist stellst du unter <a href="admin.php?a=settings">Einstellungen</a> ein.</p>
             <label style="font-weight:400"><input type="checkbox" name="active" <?= (int)$kg['active'] ? 'checked' : '' ?>> Kunde aktiv (Karten und Fragebogen funktionieren)</label>
             <p class="small" style="margin:.4em 0">Online-Galerie: <?= !empty($kg['published_at']) ? '<span class="badge bezahlt">online seit ' . h(date('d.m.Y', strtotime($kg['published_at'] . ' UTC'))) . '</span> <button class="btn small ghost" form="unpub">offline nehmen</button>' : '<span class="badge">offline</span> <button class="btn small" form="pub">jetzt freigeben</button>' ?></p>
             <label>Interne Notizen (Ansprechperson, Ausgabetermin …)</label><textarea name="notes"><?= h($kg['notes']) ?></textarea>
@@ -616,7 +616,7 @@ function view_kg(array $kg, string $tab): void
         ?>
         <?php
         $jobs = rows("SELECT DISTINCT j.* FROM import_jobs j JOIN import_files f ON f.job_id = j.id
-            LEFT JOIN children c ON f.target = 'child:' || c.id LEFT JOIN groups_ g ON f.target = 'group:' || g.id
+            LEFT JOIN children c ON f.target = 'child:' || c.id OR f.target LIKE 'child:' || c.id || '+%' LEFT JOIN groups_ g ON f.target = 'group:' || g.id
             WHERE c.kg_id = ? OR g.kg_id = ? ORDER BY j.id DESC LIMIT 20", [$id, $id]);
         $pending = rows("SELECT * FROM import_jobs WHERE status IN ('neu', 'analyse', 'pruefen', 'freigegeben', 'uebernahme') ORDER BY id DESC");
         ?>
@@ -663,7 +663,7 @@ function view_kg(array $kg, string $tab): void
         };
         </script>
         <script src="assets/jsQR.js"></script>
-        <script src="assets/import.js?v=4"></script>
+        <script src="assets/import.js?v=5"></script>
         <?php
     } elseif ($tab === 'photos') {
         $groups = rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$id]);
@@ -766,7 +766,7 @@ function view_kg(array $kg, string $tab): void
             <tr><td>5</td><td><b>Download-Bereich</b> für Kunden<br><span class="small muted">nach deiner Freigabe kommen Eltern über den QR-Code der Karte zu ihren fertigen Dateien (auch wenn die Galerie schon zu ist)</span></td>
               <td><?= $kg['downloads_released_at'] ? '<span class="badge bezahlt">frei seit ' . h(date('d.m.', strtotime($kg['downloads_released_at'] . ' UTC'))) . '</span>' : '<span class="badge">gesperrt</span>' ?></td><td class="right"><?= $kg['downloads_released_at'] ? $runBtn('unrelease', 'Sperren') : $runBtn('release', 'Freigeben', $nDeliv > 0) ?></td></tr>
             <?php $offD = (int)setting('gallery_offline_days', '14'); $delM = (int)setting('delete_unordered_months', '6'); ?>
-            <tr><td>6</td><td><b>Galerie offline</b><br><span class="small muted"><?= $offD && $kg['order_deadline'] ? 'automatisch am ' . date('d.m.Y', strtotime($kg['order_deadline'] . " +$offD days")) . ' (' . $offD . ' Tage nach Bestellschluss)' : 'keine Frist eingestellt' ?></span></td>
+            <tr><td>6</td><td><b>Galerie offline</b><br><span class="small muted"><?= h(gallery_offline_info($kg)) ?></span></td>
               <td><?= gallery_open($kg) ? '<span class="badge">online</span>' : '<span class="badge bezahlt">offline</span>' ?></td><td></td></tr>
             <tr><td>7</td><td><b>Nicht bestellte Fotos löschen</b><br><span class="small muted"><?= $delM && $kg['order_deadline'] ? 'automatisch ab ' . date('d.m.Y', strtotime($kg['order_deadline'] . " +$delM months")) . ' (' . $delM . ' Monate nach Bestellschluss)' : 'keine Frist eingestellt' ?> · bestellte Fotos bleiben</span></td>
               <td><?= $kg['purged_at'] ? '<span class="badge bezahlt">gelöscht ' . h(date('d.m.Y', strtotime($kg['purged_at'] . ' UTC'))) . '</span>' : '<span class="badge">' . (int)(purge_unordered((int)$kg['id'], true)[(int)$kg['id']] ?? 0) . ' Fotos</span>' ?></td>
@@ -1312,7 +1312,7 @@ function view_products(): void
     ?>
     <h1>Paket-Vorlagen</h1>
     <p class="muted"><b>Die Vorlage wird beim Anlegen einer Gruppe kopiert</b>; danach änderst du die Pakete direkt in der Gruppe (Kunde → Gruppen &amp; Pakete). Änderungen hier wirken nur auf neue Gruppen.</p>
-    <p class="muted">Eltern wählen zuerst ein Paket und danach in der Galerie die Fotos dafür. <b>Die Wahl ist verbindlich:</b> Danach sehen Eltern die anderen Pakete nicht mehr und können nur noch auf ein teureres Paket wechseln, nie auf ein günstigeres. Korrigieren kannst nur du (beim jeweiligen Kind). Der Inhalt bestimmt, was das Labor je gewähltem Foto produziert – Schreibweise: <span class="mono">1x 20x30, 2x 13x18</span> (Menge x Laborcode). Preise sind Endpreise inkl. MwSt.</p>
+    <p class="muted">Eltern markieren zuerst ihre Lieblingsfotos und wählen dann das Paket. <b>Das Paket aus der Anmeldung ist die Untergrenze:</b> Größere Pakete werden angeboten, kleinere nicht. Nach der Bestellung geht es nur noch nach oben. Nach unten korrigieren kannst nur du, beim jeweiligen Kind. Ein Paket besteht aus Produkten mit Stückzahl. Preise sind Endpreise inkl. MwSt.</p>
     <div class="card">
       <form method="post" action="admin.php?a=package_setting" class="row" style="align-items:center">
         <?= csrf_field() ?>
@@ -1540,7 +1540,7 @@ function view_reg_poster(array $kg): void
     // Pakete aller Gruppen, gleiche Pakete (Name + Preis) nur einmal
     $packages = [];
     foreach (rows('SELECT id, name FROM groups_ WHERE kg_id = ? ORDER BY name', [$kg['id']]) ?: [['id' => null, 'name' => '']] as $g) {
-        foreach (packages_for($g['id'] ? (int)$g['id'] : null) as $pk) {
+        foreach (packages_for($g['id'] ? (int)$g['id'] : null, true) as $pk) {
             $key = $pk['name'] . '|' . $pk['price_cents'];
             $packages[$key] = $packages[$key] ?? $pk + ['groups' => []];
             $packages[$key]['groups'][] = $g['name'];
@@ -1837,11 +1837,23 @@ function view_import_job(array $job): void
     if ($cur) {
         $segs[] = $cur;
     }
+    // Geschwister-Verdacht: Kinderkarte direkt nach einer anderen Kinderkarte → Knopf „beiden Kindern zuordnen“
+    foreach ($segs as $k => $sg) {
+        $prev = $segs[$k - 1] ?? null;
+        if ($k > 0 && $sg['card'] && $sg['card']['card_kind'] === 'child' && $prev['card'] && $prev['card']['card_kind'] === 'child' && !$prev['files']
+            && (int)$prev['card']['card_ref'] !== (int)$sg['card']['card_ref'] && !str_contains((string)($sg['files'][0]['target'] ?? ''), '+')) {
+            $segs[$k]['sib'] = 'child:' . (int)$prev['card']['card_ref'] . '+' . (int)$sg['card']['card_ref'];
+        }
+    }
     $editable = in_array($job['status'], ['pruefen', 'fertig'], true);
     $kgIds = array_column(import_job_customers((int)$job['id']), 'id');
-    $label = function (?string $t): string {
+    $label = function (?string $t) use (&$label): string {
         if (!$t || !str_contains($t, ':')) {
             return 'nicht zuordnen';
+        }
+        $parts = target_parts($t);
+        if (count($parts) > 1) { // Geschwister
+            return 'Geschwister: ' . implode(' + ', array_map(fn($p) => $label($p[0] . ':' . $p[1]), $parts));
         }
         [$type, $id] = explode(':', $t);
         if ($type === 'group') {
@@ -1875,6 +1887,7 @@ function view_import_job(array $job): void
             $first = $sg['files'][0] ?? null;
             $last = $sg['files'] ? end($sg['files']) : null;
             $target = $first['target'] ?? '';
+            $cardOnly = !$first && $sg['card'] && $sg['card']['card_kind'] === 'child' ? 'child:' . (int)$sg['card']['card_ref'] : ''; // Karte ohne Fotos danach
             $notes = array_unique(array_filter(array_merge([$sg['card']['note'] ?? null], array_column($sg['files'], 'note'))));
             $done = $sg['files'] && !array_filter($sg['files'], fn($f) => !$f['photo_id']);
             $warn = $notes && !($notes === ['vor der ersten Karte'] && count($sg['files']) <= 5); ?>
@@ -1882,7 +1895,7 @@ function view_import_job(array $job): void
           <?php if ($sg['card']): ?><img class="card-img" src="img.php?if=<?= $sg['card']['id'] ?>" alt="Karte" loading="lazy"><?php else: ?><div class="card-img"></div><?php endif; ?>
           <div style="min-width:0">
             <b><?= $sg['card'] ? h(['child' => 'Kinderkarte', 'group' => 'Gruppenkarte', 'pause' => 'Pause-Karte', 'unknown' => 'Unbekannte Karte'][$sg['card']['card_kind']] ?? '') : 'Vor der ersten Karte' ?></b>
-            <span class="small muted">· <?= count($sg['files']) ?> Bilder · <?= h($label($target)) ?><?= $done ? ' · <span class="badge bezahlt">online</span>' : '' ?></span>
+            <span class="small muted">· <?= count($sg['files']) ?> Bilder · <?= h($cardOnly ? $label($cardOnly) . ' · keine Fotos danach' : $label($target)) ?><?= $done ? ' · <span class="badge bezahlt">online</span>' : '' ?></span>
             <?php foreach ($notes as $n): ?><div class="small" style="color:var(--warn)"><?= h($n) ?></div><?php endforeach; ?>
             <div class="strip"><?php foreach (array_slice($sg['files'], 0, 12) as $f): ?><img src="img.php?if=<?= $f['id'] ?>" alt="" loading="lazy" title="<?= h(basename($f['rel_path'])) ?>"><?php endforeach; ?><?= count($sg['files']) > 12 ? '<span class="small muted">+' . (count($sg['files']) - 12) . '</span>' : '' ?></div>
           </div>
@@ -1891,6 +1904,7 @@ function view_import_job(array $job): void
             <input type="hidden" name="seg_end[<?= (int)$first['seq'] ?>]" value="<?= (int)$last['seq'] ?>">
             <select name="seg[<?= (int)$first['seq'] ?>]" aria-label="Ziel">
               <option value="">— nicht zuordnen —</option>
+              <?php foreach (array_unique(array_filter([str_contains($target, '+') ? $target : '', $sg['sib'] ?? ''])) as $sv): ?><option value="<?= h($sv) ?>" <?= $target === $sv ? 'selected' : '' ?>><?= h($label($sv)) ?></option><?php endforeach; ?>
               <?php foreach ($kgIds ?: array_column(rows('SELECT id FROM kindergartens WHERE active = 1'), 'id') as $kid):
                   $kgName = (string)val('SELECT name FROM kindergartens WHERE id = ?', [$kid]); ?>
               <optgroup label="<?= h($kgName) ?>">
@@ -1901,6 +1915,9 @@ function view_import_job(array $job): void
               </optgroup>
               <?php endforeach; ?>
             </select>
+            <?php if (!empty($sg['sib'])): ?>
+            <button class="btn small" name="sib" value="<?= (int)$first['seq'] ?>|<?= h($sg['sib']) ?>" style="margin-top:6px">Beiden Kindern zuordnen</button>
+            <?php endif; ?>
             <?php endif; ?>
           </div>
         </div>

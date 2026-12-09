@@ -357,3 +357,4 @@ td .mono,td .small.mono{overflow-wrap:anywhere}
 /* 2.2.2: Kopierschutz auch in Extras und Übersicht */
 .xtab img,.sumtab img,.done-card img{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
 body.shield .xtab img,body.shield .sumtab img,body.shield .pkgthumbs img,body.shield .gchoice img{filter:blur(18px)}
+.consentline[hidden]{display:none}

@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Το παιδί σου δεν θα φωτογραφηθεί μόνο του. Δεν χρειάζεται να παραγγείλεις τίποτα.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Μπορεί το παιδί σου να είναι στην ομαδική φωτογραφία;',
     'folgt' => 'ακολουθεί',
+    'Gruppenfoto als Datei' => 'Ομαδική φωτογραφία ως αρχείο',
+    'Bitte bestätige die AGB.' => 'Επιβεβαιώστε τους όρους.',
     '@mail' => [
         'online' => ['Οι φωτογραφίες του παιδιού {kind} είναι online', 'Γεια σας {eltern},
 

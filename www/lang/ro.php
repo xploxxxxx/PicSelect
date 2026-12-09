@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Copilul tău nu va fi fotografiat individual. Nu trebuie să comanzi nimic.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Poate copilul tău să fie în fotografia de grup?',
     'folgt' => 'urmează',
+    'Gruppenfoto als Datei' => 'Fotografie de grup ca fișier',
+    'Bitte bestätige die AGB.' => 'Vă rugăm să confirmați condițiile.',
     '@mail' => [
         'online' => ['Fotografiile lui {kind} sunt online', 'Bună ziua, {eltern},
 

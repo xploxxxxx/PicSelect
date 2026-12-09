@@ -54,29 +54,65 @@
     return c;
   }
 
+  // Alle QR-Codes im Bild (Geschwister halten mehrere Karten in die Kamera)
   async function detectQR(canvas) {
     if (detector) {
       try {
         const r = await detector.detect(canvas);
-        if (r && r.length) return r[0].rawValue;
+        if (r && r.length) return [...new Set(r.map(x => x.rawValue).filter(Boolean))];
       } catch (e) { /* Fallback */ }
     }
+    // jsQR findet nur einen Code: gefundenen Code übermalen und weitersuchen
     const ctx = canvas.getContext('2d', {willReadFrequently: true});
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const res = jsQR(data.data, data.width, data.height, {inversionAttempts: 'dontInvert'});
-    return res ? res.data : null;
+    const found = [];
+    for (let i = 0; i < 4; i++) {
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const res = jsQR(data.data, data.width, data.height, {inversionAttempts: 'dontInvert'});
+      if (!res) break;
+      if (!found.includes(res.data)) found.push(res.data);
+      const L = res.location, pts = [L.topLeftCorner, L.topRightCorner, L.bottomRightCorner, L.bottomLeftCorner];
+      const cx = pts.reduce((a, p) => a + p.x, 0) / 4, cy = pts.reduce((a, p) => a + p.y, 0) / 4;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      pts.forEach((p, k) => { const x = cx + (p.x - cx) * 1.3, y = cy + (p.y - cy) * 1.3; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      ctx.closePath(); ctx.fill();
+    }
+    return found;
+  }
+
+  // Mehrere Codes auf einem Bild: Geschwister (alle Kinderkarten) oder unklar
+  function parseCodes(codes) {
+    if (!codes || !codes.length) return null;
+    if (codes.length === 1) return parseQR(codes[0]);
+    const all = codes.map(parseQR);
+    const kids = all.filter(q => q.kind === 'child');
+    const other = all.filter(q => q.kind !== 'child' && !(q.kind === 'unknown' && /^Fremder/.test(q.label)));
+    if (kids.length && !other.length) {
+      const uniq = [...new Map(kids.map(k => [k.target, k])).values()];
+      if (uniq.length === 1) return uniq[0];
+      return {kind: 'child', target: 'child:' + uniq.map(k => k.target.split(':')[1]).join('+'), label: 'Geschwister: ' + uniq.map(k => k.label).join(' + ')};
+    }
+    if (!kids.length && other.length === 1) return other[0];
+    if (!kids.length && !other.length) return all[0];
+    return {kind: 'unknown', label: 'Mehrere Karten auf einem Bild, die nicht zusammenpassen – bitte Ziel wählen'};
+  }
+
+  const childOf = target => Object.values(KF.map.children).find(c => 'child:' + c.id === target);
+  function targetLabel(target) {
+    if (!target.includes('+')) return '';
+    return 'Geschwister: ' + target.split(':')[1].split('+').map(id => { const c = childOf('child:' + id); return c ? c.name : '?'; }).join(' + ');
   }
 
   async function analyse(file) {
     const bmp = await createImageBitmap(file);
     try {
-      let qr = null, c = null;
+      let qr = [], c = null, t = null;
       for (const size of DETECT_SIZES) {
         c = drawScaled(bmp, size);
+        if (!t) t = drawScaled(c, THUMB); // Vorschau vor dem Übermalen
         qr = await detectQR(c);
-        if (qr) break;
+        if (qr.length) break;
       }
-      const t = drawScaled(c, THUMB);
       return {qr, thumb: t.toDataURL('image/jpeg', 0.7)};
     } finally {
       bmp.close && bmp.close();
@@ -103,9 +139,16 @@
       let r;
       try { r = await analyse(f); }
       catch (e) { r = {qr: null, thumb: '', error: true}; }
-      const q = parseQR(r.qr);
+      const q = parseCodes(r.qr);
       if (q) {
-        segments.push({card: {name: f.name, thumb: r.thumb}, kind: q.kind, target: q.target || '', label: q.kind === 'pause' ? 'PAUSE – nicht zuordnen' : q.label, files: []});
+        const seg = {card: {name: f.name, thumb: r.thumb}, kind: q.kind, target: q.target || '', label: q.kind === 'pause' ? 'PAUSE – nicht zuordnen' : q.label, files: []};
+        // zwei Kinderkarten direkt hintereinander: vielleicht Geschwister – nachfragen, nichts automatisch
+        const prev = segments[segments.length - 1];
+        if (q.kind === 'child' && !seg.target.includes('+') && prev && prev.kind === 'child' && !prev.files.length && !prev.target.includes('+') && prev.target !== seg.target) {
+          seg.sib = 'child:' + prev.target.split(':')[1] + '+' + seg.target.split(':')[1];
+          prev.sibNext = true;
+        }
+        segments.push(seg);
       } else {
         segments[segments.length - 1].files.push({file: f, thumb: r.thumb, seq: i, error: r.error});
       }
@@ -125,20 +168,26 @@
     segments.forEach((s, idx) => {
       if (s.target) seen.add(s.target);
       const tcw = s.target.startsWith('child:') ? Object.values(KF.map.children).find(c => 'child:' + c.id === s.target) : null;
-      const warn = (!s.target && s.files.length) || s.kind === 'unknown' || (s.target && !s.files.length) || (tcw && tcw.nosolo && s.files.length);
+      const sibOpen = s.sib && s.target !== s.sib;
+      const warn = (!s.target && s.files.length) || s.kind === 'unknown' || (s.target && !s.files.length && !s.sibNext) || (tcw && tcw.nosolo && s.files.length) || sibOpen;
       let note = '';
       if (s.kind === 'start' && s.files.length) note = 'Bilder vor der ersten Karte – werden nicht hochgeladen, außer du wählst ein Ziel.';
       if (s.kind === 'unknown') note = 'Karte gehört nicht zu diesem Kindergarten. Ziel wählen oder überspringen.';
       if (s.target && !s.files.length) note = 'Karte erkannt, aber keine Bilder danach.';
       const tc = s.target.startsWith('child:') ? Object.values(KF.map.children).find(c => 'child:' + c.id === s.target) : null;
       if (tc && tc.nosolo && s.files.length) note = 'Für dieses Kind sind keine Einzelfotos vorgesehen (Gruppenbild oder keine Bestellung). Trotzdem hochladen?';
+      if (s.sibNext && !s.files.length) note = 'Direkt danach kommt eine weitere Kinderkarte.';
+      if (sibOpen) note = 'Geschwisterfoto? Zwei Kinderkarten direkt hintereinander. Die Fotos gehen sonst nur an dieses Kind.';
+      const extra = [...new Set([s.target.includes('+') ? s.target : '', s.sib || ''].filter(Boolean))]
+        .map(v => `<option value="${esc(v)}">${esc(targetLabel(v))}</option>`).join('');
       const strip = s.files.slice(0, 12).map(f => `<img src="${f.thumb}" title="${esc(f.file.name)}">`).join('');
       html += `<div class="seg${warn ? ' warn' : ''}" data-idx="${idx}">
         ${s.card ? `<img class="card-img" src="${s.card.thumb}" title="${esc(s.card.name)}">` : '<div class="card-img"></div>'}
         <div><b>${esc(s.label)}</b> <span class="muted small">· ${s.files.length} Bilder${s.card ? ' · Karte: ' + esc(s.card.name) : ''}</span>
           ${note ? `<div class="small" style="color:var(--warn)">${esc(note)}</div>` : ''}
           <div class="strip" style="margin-top:6px">${strip}${s.files.length > 12 ? `<span class="small muted" style="align-self:center">+${s.files.length - 12}</span>` : ''}</div></div>
-        <div><select class="tsel"><option value="">— nicht hochladen —</option>${KF.targets}</select></div>
+        <div><select class="tsel"><option value="">— nicht hochladen —</option>${extra}${KF.targets}</select>
+          ${sibOpen ? '<button type="button" class="btn small sibbtn" style="margin-top:6px">Beiden Kindern zuordnen</button>' : ''}</div>
       </div>`;
     });
     segBox.innerHTML = '<div class="card"><h2 style="margin-top:0">Zuordnung prüfen</h2>' + html + '</div>';
@@ -147,13 +196,16 @@
       const sel = el.querySelector('.tsel');
       sel.value = s.target;
       sel.addEventListener('change', () => { s.target = sel.value; render(); });
+      const sb = el.querySelector('.sibbtn');
+      if (sb) sb.addEventListener('click', () => { s.target = s.sib; s.label = targetLabel(s.sib); render(); });
     });
     renderSummary();
     upBox.style.display = '';
   }
 
   function renderSummary() {
-    const targets = new Set(segments.filter(s => s.target && s.files.length).map(s => s.target));
+    const targets = new Set(segments.filter(s => s.target && s.files.length)
+      .flatMap(s => { const [type, ids] = s.target.split(':'); return ids.split('+').map(id => type + ':' + id); }));
     const n = segments.reduce((a, s) => a + (s.target ? s.files.length : 0), 0);
     const skipped = segments.reduce((a, s) => a + (s.target ? 0 : s.files.length), 0);
     const missing = Object.values(KF.map.children).filter(c => !c.nosolo && !targets.has('child:' + c.id)); // „nur Gruppenfoto“ zählt nicht als fehlend

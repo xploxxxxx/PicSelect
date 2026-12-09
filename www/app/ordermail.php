@@ -15,6 +15,13 @@ function item_label(array $i): string
     return t($n);
 }
 
+/** „Ja: 3 Fotos aus dem Paket als Datei + Gruppenfoto als Datei“ */
+function dig_text(array $dig): string
+{
+    $txt = (int)$dig['n'] === 1 ? t('Ja: 1 Foto aus dem Paket als Datei') : t('Ja: {n} Fotos aus dem Paket als Datei', ['n' => (int)$dig['n']]);
+    return $txt . (!empty($dig['g']) ? ' + ' . t('Gruppenfoto als Datei') : '');
+}
+
 function photo_names(array $ids): array
 {
     $ids = array_values(array_unique(array_map('intval', $ids)));
@@ -73,6 +80,7 @@ function summary_from_order(int $oid): ?array
     }
     if ($s['dig']) {
         $s['dig']['n'] = count(array_filter($digPhotos, fn($p) => empty($names[$p]['group_id'])));
+        $s['dig']['g'] = (bool)array_filter($digPhotos, fn($p) => !empty($names[$p]['group_id']));
     }
     return $s;
 }
@@ -98,7 +106,7 @@ function summary_html(array $s, callable $img, array $edit = []): string
     }
     // Datei-Upgrade
     $h .= $sec(t('Datei-Upgrade'), 'dig', $s['dig'] ? money($s['dig']['price']) : '');
-    $h .= '<tr><td colspan="5" class="snone">' . h($s['dig'] ? ($s['dig']['n'] === 1 ? t('Ja: 1 Foto aus dem Paket als Datei') : t('Ja: {n} Fotos aus dem Paket als Datei', ['n' => $s['dig']['n']])) : t('nein')) . '</td></tr>';
+    $h .= '<tr><td colspan="5" class="snone">' . h($s['dig'] ? dig_text($s['dig']) : t('nein')) . '</td></tr>';
     // Einzeln
     $h .= $sec(t('Einzeln dazu'), 'items');
     if ($s['items']) {
@@ -202,7 +210,7 @@ function order_mail_parts(array $orderIds, bool $forAdmin = false): array
             }
         }
         if ($s['dig']) {
-            $txt .= '  ' . t('Datei-Upgrade') . '  ' . money($s['dig']['price']) . "\n";
+            $txt .= '  ' . t('Datei-Upgrade') . ': ' . dig_text($s['dig']) . '  ' . money($s['dig']['price']) . "\n";
         }
         foreach ($s['items'] as $i) {
             $txt .= '  ' . $i['qty'] . '× ' . $i['label'] . ' (' . $i['file'] . ')  ' . money($i['unit'] * $i['qty']) . "\n";

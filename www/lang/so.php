@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Ilmahaaga si gaar ah looma sawirayo. Waxba uma baahnid inaad dalbato.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Ilmahaagu ma ku jiri karaa sawirka kooxda?',
     'folgt' => 'way imanaysaa',
+    'Gruppenfoto als Datei' => 'Sawirka kooxda oo fayl ah',
+    'Bitte bestätige die AGB.' => 'Fadlan xaqiiji shuruudaha.',
     '@mail' => [
         'online' => ['Sawirrada {kind} waa online', 'Salaan {eltern},
 

@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Your child will not be photographed individually. You don\'t need to order anything.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'May your child be in the group photo?',
     'folgt' => 'to follow',
+    'Gruppenfoto als Datei' => 'Group photo as a file',
+    'Bitte bestätige die AGB.' => 'Please confirm the terms.',
     '@mail' => [
         'online' => ['The photos of {kind} are online', 'Hello {eltern},
 

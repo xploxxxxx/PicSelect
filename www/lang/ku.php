@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Zarokê te bi tenê nayê kişandin. Ne hewce ye tu tiştekî siparîş bikî.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Zarokê te dikare di wêneyê komê de be?',
     'folgt' => 'dê bê',
+    'Gruppenfoto als Datei' => 'Wêneya komê wekî pel',
+    'Bitte bestätige die AGB.' => 'Ji kerema xwe mercan bipejirînin.',
     '@mail' => [
         'online' => ['Wêneyên {kind} li ser înternetê ne', 'Silav {eltern},
 

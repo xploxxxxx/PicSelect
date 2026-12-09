@@ -143,7 +143,7 @@ function owned_files(int $childId, ?int $exceptOrder = null): array
 function digital_quote(array $pkg, array $pkgPhotos, array $extraPhotos, array $owned, array $groupPhotos = []): array
 {
     $offer = digital_offer($pkg);
-    $res = ['cents' => 0, 'photos' => [], 'pkg' => 0, 'extra' => 0];
+    $res = ['cents' => 0, 'photos' => [], 'pkg' => 0, 'extra' => 0, 'grp' => 0];
     if ($offer === null) {
         return $res;
     }
@@ -162,6 +162,7 @@ function digital_quote(array $pkg, array $pkgPhotos, array $extraPhotos, array $
     $res['cents'] = $res['photos'] ? $cents : 0;
     $res['pkg'] = count($pk);
     $res['extra'] = count($ex);
+    $res['grp'] = count($gr);
     return $res;
 }
 
@@ -226,10 +227,12 @@ function package_form_fields(?array $pk, bool $locked = false): string
           <div class="shrink" style="width:170px"><label>Datei-Upgrade Paketfotos €</label><input type="text" name="digital_price" value="<?= $pk && (int)$pk['digital_price_cents'] ? $m($pk['digital_price_cents']) : '' ?>" placeholder="leer = keines"></div>
           <div class="shrink" style="width:190px"><label>je weiteres Foto (Überhang) €</label><input type="text" name="digital_extra" value="<?= $pk ? $m($pk['digital_extra_cents'] ?? null) : '' ?>" placeholder="<?= h($m(setting('digital_extra_cents', '900'))) ?> (Standard)"></div>
           <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="digital_group" <?= $pk && $pk['digital_group'] ? 'checked' : '' ?>> auch Gruppenfoto als Datei</label></div>
+          <div class="shrink" style="width:150px"><label>Erst ab … Lieblingsfotos</label><input type="number" name="min_favs" min="0" max="99" value="<?= (int)($pk['min_favs'] ?? 0) ?: '' ?>" placeholder="immer zeigen"></div>
           <div class="shrink" style="width:80px"><label>Reihenf.</label><input type="number" name="sort" value="<?= (int)($pk['sort'] ?? 0) ?>"></div>
           <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="active" <?= !$pk || $pk['active'] ? 'checked' : '' ?>> aktiv</label></div>
         </div>
         <p class="small muted" style="margin:4px 0 0">Jedes Stück ist ein Platz, den die Eltern mit einem Lieblingsfoto füllen – das teuerste Produkt zuerst, dasselbe Foto darf mehrfach vorkommen.
+          „Erst ab … Lieblingsfotos“: Eltern sehen das Paket erst, wenn sie so viele Lieblingsfotos markiert haben; in der Anmeldung kommt es nicht vor.
           Datei-Upgrade: Paketfotos zum Upgrade-Preis (weniger verschiedene Fotos = anteilig), jedes weitere bestellte Foto zum Überhang-Preis. Schon gekaufte Dateien werden nicht noch einmal verrechnet, und das Upgrade kostet nie mehr als alle Dateien einzeln.<?= $pk ? '<br><b>Eltern sehen:</b> ' . h(package_contents($pk)) : '' ?></p>
     <?php
     return (string)ob_get_clean();
@@ -258,6 +261,7 @@ function package_form_read(): array
         'digital_price_cents' => max(0, parse_money((string)($_POST['digital_price'] ?? '0'))),
         'digital_extra_cents' => $extra === '' ? null : max(0, parse_money($extra)),
         'digital_group' => isset($_POST['digital_group']) ? 1 : 0,
+        'min_favs' => max(0, min(99, (int)($_POST['min_favs'] ?? 0))),
         'sort' => (int)($_POST['sort'] ?? 0),
         'active' => isset($_POST['active']) ? 1 : 0,
     ];
@@ -279,7 +283,7 @@ function package_form_read(): array
 }
 
 const PKG_COLUMNS = ['name', 'description', 'price_cents', 'n_photos', 'items', 'with_group', 'group_product_id', 'group_qty',
-    'digital_price_cents', 'digital_extra_cents', 'digital_group', 'sort', 'active'];
+    'digital_price_cents', 'digital_extra_cents', 'digital_group', 'min_favs', 'sort', 'active'];
 
 /** Pakete einer Gruppe aus einer Vorlage (null = Paket-Vorlagen) oder einer anderen Gruppe kopieren. */
 function copy_packages(int $toGroup, ?int $fromGroup = null): int

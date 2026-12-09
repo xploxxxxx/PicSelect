@@ -2,6 +2,16 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.2.4
+- Geschwister: mehrere QR-Karten auf einem Bild – die folgenden Fotos kommen in jede Galerie
+- Zwei Kinderkarten direkt hintereinander: Prüfliste fragt „Geschwisterfoto?“ mit Knopf „Beiden Kindern zuordnen“
+- Fragebogen: „Keine Bestellung“ und Nein zum Gruppenfoto – nur noch die AGB ankreuzen
+- Pakete können erst ab einer Mindestzahl Lieblingsfotos erscheinen (nicht in der Anmeldung)
+- Paketwechsel im Warenkorb: „Paket füllen“ beginnt leer, Datei-Upgrade wird abgewählt
+- Gruppenfoto als Datei nur mit Häkchen „auch Gruppenfoto als Datei“, dann auch so angezeigt
+- Feld „Galerie online bis“ entfernt; beim Kunden steht, wann die Galerie offline geht
+- Neuer Hinweistext auf „Vorlagen & Produkte“, Datenschutz-Vorlage angepasst
+
 ## 2.2.3
 - Neue Versionen heißen überall nach ihrer Nummer, mit der Liste, was geändert wurde
 - Admin → System zeigt bei jeder Version „Was ist neu“

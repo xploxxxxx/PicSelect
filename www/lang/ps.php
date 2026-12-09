@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'ستاسو ماشوم به یوازې انځور نه شي. تاسو ته اړتیا نشته چې څه فرمایش کړئ.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'ایا ستاسو ماشوم په ګروپي انځور کې کېدای شي؟',
     'folgt' => 'وروسته',
+    'Gruppenfoto als Datei' => 'ډله‌ییز عکس د فایل په توګه',
+    'Bitte bestätige die AGB.' => 'مهرباني وکړئ شرایط تایید کړئ.',
     '@mail' => [
         'online' => ['د {kind} عکسونه آنلاین شول', 'سلام {eltern}،
 

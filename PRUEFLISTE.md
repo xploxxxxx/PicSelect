@@ -170,3 +170,16 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 
 - [ ] Admin → System: überall Versionsnummern statt „Test-Version“, bei jeder Version die Liste „Neu in Version …“
 - [ ] Mac-Skripte „1 Neue Version zum Ausprobieren hochladen“ und „2 Ausprobierte Version freigeben“ zeigen Versionsnummer und Änderungen
+
+## Neu in 2.2.4
+
+- [ ] Zwei QR-Karten auf einem Bild (Server-Import und Import im Browser) → die folgenden Fotos sind in beiden Galerien
+- [ ] Zwei Kinderkarten direkt hintereinander → Prüfliste „Geschwisterfoto?“, Knopf „Beiden Kindern zuordnen“ → Fotos in beiden Galerien
+- [ ] Fragebogen „Keine Bestellung“ + Nein → nur das AGB-Häkchen, Einwilligung ausgeblendet; bei Ja wieder da
+- [ ] Paket mit „Erst ab 3 Lieblingsfotos“ → nicht im Fragebogen und nicht auf dem Elternzettel; in der Galerie erst ab 3 Lieblingsfotos
+- [ ] Paketwechsel Standard → Premium → Standard: „Paket füllen“ jedes Mal leer, Datei-Upgrade abgewählt, Lieblingsfotos und Extras bleiben
+- [ ] Paket ohne „auch Gruppenfoto als Datei“: in den Extras beim Gruppenfoto keine Datei-Produkte
+- [ ] Mit Häkchen: Extras, Übersicht und Bestellmail zeigen „+ Gruppenfoto als Datei“
+- [ ] Vorlagen & Produkte: neuer Hinweistext
+- [ ] Kunde → Stammdaten: kein Feld „Galerie online bis“, dafür „Galerie geht offline am …“
+- [ ] Datenschutz-Vorlage: „Ihre Einwilligung bei der Anmeldung … fragen wir das Gruppenfoto eigens ab“

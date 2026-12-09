@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Tvé dítě nebude fotografováno samostatně. Nemusíš nic objednávat.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Smí být tvé dítě na skupinové fotce?',
     'folgt' => 'bude doplněno',
+    'Gruppenfoto als Datei' => 'Skupinová fotografie jako soubor',
+    'Bitte bestätige die AGB.' => 'Potvrďte prosím podmínky.',
     '@mail' => [
         'online' => ['Fotografie dítěte {kind} jsou online', 'Dobrý den, {eltern},
 

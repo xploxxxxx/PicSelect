@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'از فرزندت عکس تکی گرفته نمی‌شود. لازم نیست چیزی سفارش بدهی.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'آیا فرزندت می‌تواند در عکس گروهی باشد؟',
     'folgt' => 'بعداً',
+    'Gruppenfoto als Datei' => 'عکس گروهی به صورت فایل',
+    'Bitte bestätige die AGB.' => 'لطفاً شرایط را تأیید کنید.',
     '@mail' => [
         'online' => ['عکس‌های {kind} آنلاین شد', 'سلام {eltern}،
 

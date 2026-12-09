@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Fëmija yt nuk do të fotografohet veçmas. Nuk ke nevojë të porosisësh asgjë.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'A mund të jetë fëmija yt në foton e grupit?',
     'folgt' => 'vjen më vonë',
+    'Gruppenfoto als Datei' => 'Foto grupi si skedar',
+    'Bitte bestätige die AGB.' => 'Ju lutemi konfirmoni kushtet.',
     '@mail' => [
         'online' => ['Fotot e {kind} janë online', 'Përshëndetje {eltern},
 

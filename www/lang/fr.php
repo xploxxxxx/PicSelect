@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Ton enfant ne sera pas photographié seul. Tu n\'as rien à commander.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Ton enfant peut-il figurer sur la photo de groupe ?',
     'folgt' => 'à venir',
+    'Gruppenfoto als Datei' => 'Photo de groupe en fichier',
+    'Bitte bestätige die AGB.' => 'Veuillez confirmer les conditions.',
     '@mail' => [
         'online' => ['Les photos de {kind} sont en ligne', 'Bonjour {eltern},
 

@@ -202,13 +202,12 @@ case 'kg':
 case 'kg_save':
     $old = kg_or_404($id);
     $sdt = ($_POST['shoot_date_to'] ?? '') ?: null;
-    q('UPDATE kindergartens SET name = ?, kind = ?, shoot_date = ?, shoot_date_to = ?, order_deadline = ?, gallery_until = ?, active = ?, notes = ? WHERE id = ?', [
+    q('UPDATE kindergartens SET name = ?, kind = ?, shoot_date = ?, shoot_date_to = ?, order_deadline = ?, active = ?, notes = ? WHERE id = ?', [
         trim($_POST['name'] ?? '') ?: 'Ohne Namen',
         in_array($_POST['kind'] ?? '', CUSTOMER_KINDS, true) ? $_POST['kind'] : 'Kindergarten',
         $_POST['shoot_date'] ?: null,
         $sdt && $_POST['shoot_date'] && $sdt > $_POST['shoot_date'] ? $sdt : null,
         $_POST['order_deadline'] ?: null,
-        $_POST['gallery_until'] ?: null,
         isset($_POST['active']) ? 1 : 0,
         trim($_POST['notes'] ?? ''),
         $id,
@@ -597,21 +596,29 @@ case 'upload':
     if (!$kg) {
         json_out(['error' => 'Kindergarten fehlt'], 404);
     }
-    [$type, $tid] = array_pad(explode(':', (string)($_POST['target'] ?? '')), 2, '0');
-    $tid = (int)$tid;
-    $childId = $groupId = null;
-    if ($type === 'child' && val('SELECT 1 FROM children WHERE id = ? AND kg_id = ?', [$tid, $id])) {
-        $childId = $tid;
-    } elseif ($type === 'group' && val('SELECT 1 FROM groups_ WHERE id = ? AND kg_id = ?', [$tid, $id])) {
-        $groupId = $tid;
-    } else {
+    // Ziel: ein Kind, eine Gruppe oder Geschwister („child:12+15“ – dasselbe Foto in jede Galerie)
+    $parts = target_parts((string)($_POST['target'] ?? ''));
+    foreach ($parts as [$type, $tid]) {
+        if (!val($type === 'child' ? 'SELECT 1 FROM children WHERE id = ? AND kg_id = ?' : 'SELECT 1 FROM groups_ WHERE id = ? AND kg_id = ?', [$tid, $id])) {
+            $parts = [];
+        }
+    }
+    if (!$parts) {
         json_out(['error' => 'Ungültiges Ziel'], 400);
     }
     $orig = basename(str_replace('\\', '/', (string)($_POST['orig_name'] ?? 'bild.jpg')));
-    $dup = val('SELECT id FROM photos WHERE kg_id = ? AND orig_name = ? AND IFNULL(child_id, 0) = CAST(? AS INTEGER) AND IFNULL(group_id, 0) = CAST(? AS INTEGER)',
-        [$id, $orig, $childId ?? 0, $groupId ?? 0]);
-    if ($dup) {
-        json_out(['ok' => true, 'skipped' => true, 'id' => (int)$dup]);
+    $todo = [];
+    foreach ($parts as [$type, $tid]) {
+        $childId = $type === 'child' ? $tid : null;
+        $groupId = $type === 'group' ? $tid : null;
+        $dup = val('SELECT id FROM photos WHERE kg_id = ? AND orig_name = ? AND IFNULL(child_id, 0) = CAST(? AS INTEGER) AND IFNULL(group_id, 0) = CAST(? AS INTEGER)',
+            [$id, $orig, $childId ?? 0, $groupId ?? 0]);
+        if (!$dup) {
+            $todo[] = [$childId, $groupId];
+        }
+    }
+    if (!$todo) {
+        json_out(['ok' => true, 'skipped' => true]);
     }
     $f = $_FILES['file'] ?? null;
     if (!$f || $f['error'] !== UPLOAD_ERR_OK) {
@@ -625,13 +632,17 @@ case 'upload':
     if (!is_dir($dir)) {
         mkdir($dir, 0775, true);
     }
-    $file = $id . '/' . bin2hex(random_bytes(10)) . '.jpg';
-    if (!move_uploaded_file($f['tmp_name'], MEDIA_DIR . '/photos/' . $file)) {
-        json_out(['error' => 'Speichern fehlgeschlagen'], 500);
+    $newIds = [];
+    foreach ($todo as [$childId, $groupId]) {
+        $file = $id . '/' . bin2hex(random_bytes(10)) . '.jpg';
+        if (!@copy($f['tmp_name'], MEDIA_DIR . '/photos/' . $file)) {
+            json_out(['error' => 'Speichern fehlgeschlagen'], 500);
+        }
+        q('INSERT INTO photos (kg_id, child_id, group_id, orig_name, file, width, height, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [$id, $childId, $groupId, $orig, $file, $info[0], $info[1], (int)($_POST['seq'] ?? 0)]);
+        $newIds[] = (int)db()->lastInsertId();
     }
-    q('INSERT INTO photos (kg_id, child_id, group_id, orig_name, file, width, height, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [$id, $childId, $groupId, $orig, $file, $info[0], $info[1], (int)($_POST['seq'] ?? 0)]);
-    json_out(['ok' => true, 'id' => (int)db()->lastInsertId()]);
+    json_out(['ok' => true, 'id' => $newIds[0], 'ids' => $newIds]);
 
 // ---- Fotos verwalten ---------------------------------------------------------
 case 'photos_action':
@@ -973,14 +984,21 @@ case 'import_job_save':
         redirect('admin.php?a=imports');
     }
     // Ziel je Abschnitt (alle Bilder bis zur nächsten Karte)
-    foreach ((array)($_POST['seg'] ?? []) as $firstSeq => $target) {
+    $seg = (array)($_POST['seg'] ?? []);
+    if (preg_match('/^(\d+)\|(child:\d+\+\d+)$/', (string)($_POST['sib'] ?? ''), $m)) { // „beiden Kindern zuordnen“
+        $seg[$m[1]] = $m[2];
+    }
+    foreach ($seg as $firstSeq => $target) {
         $target = (string)$target;
-        if ($target !== '' && !preg_match('/^(child|group):\d+$/', $target)) {
+        if ($target !== '' && !target_parts($target)) {
             continue;
         }
         $lastSeq = (int)($_POST['seg_end'][$firstSeq] ?? $firstSeq);
         q("UPDATE import_files SET target = ? WHERE job_id = ? AND seq BETWEEN ? AND ? AND card_kind IS NULL AND photo_id IS NULL",
             [$target, $id, (int)$firstSeq, $lastSeq]);
+        if (str_contains($target, '+')) { // als Geschwister bestätigt
+            q("UPDATE import_files SET note = NULL WHERE job_id = ? AND seq BETWEEN ? AND ? AND note = ?", [$id, (int)$firstSeq, $lastSeq, SIBLING_NOTE]);
+        }
     }
     if (($_POST['do'] ?? '') === 'publish') {
         q("UPDATE import_jobs SET status = 'freigegeben', n_assigned = (SELECT COUNT(*) FROM import_files WHERE job_id = ? AND target LIKE '%:%'), updated_at = CURRENT_TIMESTAMP WHERE id = ?", [$id, $id]);

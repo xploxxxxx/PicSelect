@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Твоје дете неће бити фотографисано појединачно. Не мораш ништа да наручиш.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Да ли твоје дете сме да буде на групној фотографији?',
     'folgt' => 'следи',
+    'Gruppenfoto als Datei' => 'Grupna fotografija kao datoteka',
+    'Bitte bestätige die AGB.' => 'Molimo potvrdite uslove.',
     '@mail' => [
         'online' => ['Fotografije deteta {kind} su online', 'Dobar dan, {eltern},
 

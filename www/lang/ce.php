@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Хьан бер цхьалха суьрта ца доккху. Хьуна хӀумма а заказ дан ца оьшу.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Хьан бер тобанан суьрта тӀехь хила мега?',
     'folgt' => 'тӀаьхьо',
+    'Gruppenfoto als Datei' => 'Тобанан сурт файл санна',
+    'Bitte bestätige die AGB.' => 'Дехар ду, бехкамаш тӀечӀагӀъе.',
     '@mail' => [
         'online' => ['{kind} суьрташ онлайн ду', 'Маршалла, {eltern},
 

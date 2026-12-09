@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Gyermekedet nem fényképezik egyénileg. Nem kell semmit rendelned.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Rajta lehet a gyermeked a csoportképen?',
     'folgt' => 'később',
+    'Gruppenfoto als Datei' => 'Csoportkép fájlként',
+    'Bitte bestätige die AGB.' => 'Kérjük, fogadja el a feltételeket.',
     '@mail' => [
         'online' => ['{kind} fotói fent vannak', 'Kedves {eltern}!
 

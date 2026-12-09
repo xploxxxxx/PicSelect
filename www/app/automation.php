@@ -108,7 +108,9 @@ function make_preview(string $src, string $dst, int $max = 2000, int $quality = 
     return $ok;
 }
 
-/** QR-Code in einem Foto suchen (zbar). Gibt den Text oder null zurück. */
+const SIBLING_NOTE = 'Geschwisterfoto? Zwei Kinderkarten direkt hintereinander';
+
+/** QR-Codes in einem Foto suchen (zbar). Gibt den Text zurück (mehrere Karten auf einem Bild: eine Zeile je Karte) oder null. */
 function qr_decode(string $path): ?string
 {
     $zbar = tool_path('zbarimg');
@@ -123,8 +125,9 @@ function qr_decode(string $path): ?string
         $out = [];
         exec(escapeshellarg($zbar) . ' -q --raw -Sdisable -Sqrcode.enable ' . escapeshellarg($tmp) . ' 2>/dev/null', $out, $rc);
         @unlink($tmp);
-        if ($rc === 0 && isset($out[0]) && trim($out[0]) !== '') {
-            return trim($out[0]);
+        $out = array_values(array_unique(array_filter(array_map('trim', $out), fn($l) => $l !== '')));
+        if ($rc === 0 && $out) {
+            return implode("\n", $out);
         }
         // Zweiter Versuch nur, wenn das Bild überhaupt nach einer Karte aussieht, wäre teurer zu prüfen –
         // die kleinere Stufe hilft bei unscharfen oder sehr großen Karten.
@@ -147,12 +150,37 @@ function exif_taken(string $path): ?string
     return "$m[1]-$m[2]-$m[3] $m[4]:$m[5]:$m[6]." . str_pad(substr($sub, 0, 3), 3, '0');
 }
 
-/** QR-Text auswerten: Kind-, Gruppen- oder Pause-Karte. */
+/**
+ * QR-Text auswerten: Kind-, Gruppen- oder Pause-Karte.
+ * Mehrere Kinderkarten auf einem Bild (Geschwister): 'refs' enthält alle Kinder, die folgenden Fotos gehen an jedes davon.
+ */
 function parse_card(?string $text): array
 {
     if ($text === null || $text === '') {
         return ['kind' => null];
     }
+    $lines = array_values(array_filter(array_map('trim', explode("\n", $text)), fn($l) => $l !== ''));
+    if (count($lines) > 1) {
+        $cards = array_map('parse_card', $lines);
+        $kids = array_values(array_filter($cards, fn($c) => $c['kind'] === 'child'));
+        // fremde QR-Codes im Hintergrund (z. B. auf einem Plakat) stören nicht
+        $other = array_filter($cards, fn($c) => $c['kind'] !== 'child' && !($c['kind'] === 'unknown' && str_starts_with($c['note'] ?? '', 'Fremder')));
+        if ($kids && !$other && count(array_unique(array_column($kids, 'kg'))) === 1) {
+            $refs = array_values(array_unique(array_column($kids, 'ref')));
+            if (count($refs) === 1) {
+                return $kids[0];
+            }
+            return ['kind' => 'child', 'ref' => $refs[0], 'refs' => $refs, 'kg' => $kids[0]['kg'], 'nosolo' => (bool)array_filter(array_column($kids, 'nosolo'))];
+        }
+        if (!$kids && !$other) {
+            return $cards[0];
+        }
+        if (count($other) === 1 && !$kids) {
+            return array_values($other)[0];
+        }
+        return ['kind' => 'unknown', 'note' => 'Mehrere Karten auf einem Bild, die nicht zusammenpassen – bitte Ziel wählen'];
+    }
+    $text = $lines[0];
     if (stripos($text, 'PICSELECT:PAUSE') !== false) {
         return ['kind' => 'pause'];
     }
@@ -251,8 +279,9 @@ function import_analyze(int $jobId): void
         return strnatcasecmp($a['rel_path'], $b['rel_path']);
     });
 
-    $current = null;      // 'child:ID' / 'group:ID' / '' (Pause) / null (vor der ersten Karte)
+    $current = null;      // 'child:ID' / 'child:ID+ID' (Geschwister) / 'group:ID' / '' (Pause) / null (vor der ersten Karte)
     $currentNote = '';
+    $lastCard = null;     // vorige Karte, solange noch kein Foto danach kam
     $nCards = $nAssigned = 0;
     db()->beginTransaction();
     foreach ($files as $seq => $f) {
@@ -263,8 +292,12 @@ function import_analyze(int $jobId): void
             $nCards++;
             $currentNote = '';
             if ($card['kind'] === 'child') {
-                $current = 'child:' . $card['ref'];
+                $current = 'child:' . implode('+', $card['refs'] ?? [$card['ref']]);
                 $currentNote = $card['nosolo'] ? 'Kind nur fürs Gruppenfoto (Gruppenbild oder keine Bestellung), trotzdem einzeln fotografiert' : '';
+                // zwei Kinderkarten direkt hintereinander: vielleicht Geschwister – in die Prüfliste, nichts automatisch
+                if ($lastCard && $lastCard['kind'] === 'child' && empty($lastCard['refs']) && empty($card['refs']) && $lastCard['ref'] !== $card['ref'] && $lastCard['kg'] === $card['kg']) {
+                    $currentNote = SIBLING_NOTE;
+                }
             } elseif ($card['kind'] === 'group') {
                 $current = 'group:' . $card['ref'];
             } else { // Pause oder unbekannte Karte: folgende Bilder nicht zuordnen
@@ -276,11 +309,15 @@ function import_analyze(int $jobId): void
         } elseif ($current === null) {
             $note = 'vor der ersten Karte';
         } else {
+            $lastCard = null;
             $target = $current;
             if ($target !== '') {
                 $nAssigned++;
                 $note = $currentNote ?: null;
             }
+        }
+        if ($card['kind'] !== null) {
+            $lastCard = $card;
         }
         q('UPDATE import_files SET seq = ?, card_kind = ?, card_ref = ?, target = ?, note = ? WHERE id = ?',
             [$seq, $card['kind'], $card['ref'] ?? null, $target, $note, $f['id']]);
@@ -307,38 +344,42 @@ function import_publish(int $jobId): int
     $files = rows("SELECT * FROM import_files WHERE job_id = ? AND target LIKE '%:%' AND photo_id IS NULL ORDER BY seq", [$jobId]);
     $n = 0;
     foreach ($files as $f) {
-        [$type, $tid] = explode(':', $f['target']);
-        $tid = (int)$tid;
-        if ($type === 'child') {
-            $ref = row('SELECT kg_id FROM children WHERE id = ?', [$tid]);
-            $childId = $tid;
-            $groupId = null;
-        } else {
-            $ref = row('SELECT kg_id FROM groups_ WHERE id = ?', [$tid]);
-            $childId = null;
-            $groupId = $tid;
-        }
-        if (!$ref) {
-            continue;
-        }
-        $kgId = (int)$ref['kg_id'];
         $orig = basename($f['rel_path']);
-        $dup = val('SELECT id FROM photos WHERE kg_id = ? AND orig_name = ? AND IFNULL(child_id, 0) = CAST(? AS INTEGER) AND IFNULL(group_id, 0) = CAST(? AS INTEGER)',
-            [$kgId, $orig, $childId ?? 0, $groupId ?? 0]);
-        if ($dup) {
-            q('UPDATE import_files SET photo_id = ? WHERE id = ?', [$dup, $f['id']]);
-            continue;
+        $firstId = null;
+        foreach (target_parts((string)$f['target']) as [$type, $tid]) { // Geschwister: dasselbe Foto in jede Galerie
+            if ($type === 'child') {
+                $ref = row('SELECT kg_id FROM children WHERE id = ?', [$tid]);
+                $childId = $tid;
+                $groupId = null;
+            } else {
+                $ref = row('SELECT kg_id FROM groups_ WHERE id = ?', [$tid]);
+                $childId = null;
+                $groupId = $tid;
+            }
+            if (!$ref) {
+                continue;
+            }
+            $kgId = (int)$ref['kg_id'];
+            $dup = val('SELECT id FROM photos WHERE kg_id = ? AND orig_name = ? AND IFNULL(child_id, 0) = CAST(? AS INTEGER) AND IFNULL(group_id, 0) = CAST(? AS INTEGER)',
+                [$kgId, $orig, $childId ?? 0, $groupId ?? 0]);
+            if ($dup) {
+                $firstId = $firstId ?? (int)$dup;
+                continue;
+            }
+            $file = $kgId . '/' . bin2hex(random_bytes(10)) . '.jpg';
+            if (!make_preview(SYNC_IMPORT . '/' . $f['rel_path'], MEDIA_DIR . '/photos/' . $file)) {
+                q('UPDATE import_files SET note = ? WHERE id = ?', ['Konnte nicht gelesen werden', $f['id']]);
+                continue 2;
+            }
+            $info = @getimagesize(MEDIA_DIR . '/photos/' . $file) ?: [null, null];
+            q('INSERT INTO photos (kg_id, child_id, group_id, orig_name, file, width, height, sort, taken_at, import_job) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                [$kgId, $childId, $groupId, $orig, $file, $info[0], $info[1], (int)$f['seq'], $f['taken_at'], $jobId]);
+            $firstId = $firstId ?? (int)db()->lastInsertId();
+            $n++;
         }
-        $file = $kgId . '/' . bin2hex(random_bytes(10)) . '.jpg';
-        if (!make_preview(SYNC_IMPORT . '/' . $f['rel_path'], MEDIA_DIR . '/photos/' . $file)) {
-            q('UPDATE import_files SET note = ? WHERE id = ?', ['Konnte nicht gelesen werden', $f['id']]);
-            continue;
+        if ($firstId) {
+            q('UPDATE import_files SET photo_id = ? WHERE id = ?', [$firstId, $f['id']]);
         }
-        $info = @getimagesize(MEDIA_DIR . '/photos/' . $file) ?: [null, null];
-        q('INSERT INTO photos (kg_id, child_id, group_id, orig_name, file, width, height, sort, taken_at, import_job) VALUES (?,?,?,?,?,?,?,?,?,?)',
-            [$kgId, $childId, $groupId, $orig, $file, $info[0], $info[1], (int)$f['seq'], $f['taken_at'], $jobId]);
-        q('UPDATE import_files SET photo_id = ? WHERE id = ?', [(int)db()->lastInsertId(), $f['id']]);
-        $n++;
         if ($n % 25 === 0) {
             q('UPDATE import_jobs SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [$jobId]);
             set_setting('worker_heartbeat', (string)time());
@@ -353,7 +394,7 @@ function import_publish(int $jobId): int
 function import_job_customers(int $jobId): array
 {
     return rows("SELECT DISTINCT k.id, k.name FROM import_files f
-        LEFT JOIN children c ON f.target = 'child:' || c.id
+        LEFT JOIN children c ON f.target = 'child:' || c.id OR f.target LIKE 'child:' || c.id || '+%'
         LEFT JOIN groups_ g ON f.target = 'group:' || g.id
         JOIN kindergartens k ON k.id = COALESCE(c.kg_id, g.kg_id)
         WHERE f.job_id = ? ORDER BY k.name", [$jobId]);

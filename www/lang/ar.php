@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'لن يتم تصوير طفلك بشكل فردي. لا تحتاج إلى طلب أي شيء.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'هل يمكن أن يظهر طفلك في الصورة الجماعية؟',
     'folgt' => 'لاحقاً',
+    'Gruppenfoto als Datei' => 'صورة جماعية كملف',
+    'Bitte bestätige die AGB.' => 'يُرجى تأكيد الشروط.',
     '@mail' => [
         'online' => ['صور {kind} متاحة الآن على الإنترنت', 'مرحبًا {eltern}،
 

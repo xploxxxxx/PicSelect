@@ -359,6 +359,8 @@ return [
     'Dein Kind wird nicht einzeln fotografiert. Bestellen musst du nichts.' => 'Çocuğun tek başına fotoğraflanmayacak. Sipariş vermen gerekmiyor.',
     'Darf dein Kind beim Gruppenfoto dabei sein?' => 'Çocuğun grup fotoğrafında yer alabilir mi?',
     'folgt' => 'daha sonra',
+    'Gruppenfoto als Datei' => 'Grup fotoğrafı dosya olarak',
+    'Bitte bestätige die AGB.' => 'Lütfen şartları kabul edin.',
     '@mail' => [
         'online' => ['{kind} adlı çocuğun fotoğrafları çevrimiçi', 'Merhaba {eltern},
 

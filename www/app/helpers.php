@@ -179,10 +179,34 @@ function gallery_open(array $kg): bool
     if ($off > 0 && !empty($kg['order_deadline']) && time() > strtotime($kg['order_deadline'] . ' 23:59:59') + $off * 86400) {
         return false; // DSGVO: Galerie geht automatisch offline (Download-Bereich bleibt erreichbar)
     }
-    if (!empty($kg['gallery_until'])) {
-        return time() <= strtotime($kg['gallery_until'] . ' 23:59:59');
+    return true; // ohne Bestellschluss bleibt die Galerie online, bis du sie offline nimmst
+}
+
+/**
+ * Ziel eines Imports zerlegen: „child:12“, „group:3“ oder für Geschwister „child:12+15“.
+ * Gibt [['child', 12], ['child', 15]] zurück, bei ungültigem Ziel [].
+ */
+function target_parts(string $target): array
+{
+    if (!preg_match('/^(child|group):(\d+(?:\+\d+)*)$/', $target, $m) || ($m[1] === 'group' && str_contains($m[2], '+'))) {
+        return [];
     }
-    return true;
+    return array_map(fn($id) => [$m[1], (int)$id], array_values(array_unique(explode('+', $m[2]))));
+}
+
+/** Wann die Galerie automatisch offline geht, als Satz für den Admin. */
+function gallery_offline_info(array $kg): string
+{
+    $off = (int)setting('gallery_offline_days', '14');
+    if (empty($kg['order_deadline'])) {
+        return 'Kein Bestellschluss eingetragen: Galerie bleibt online, bis du sie offline nimmst';
+    }
+    if ($off <= 0) {
+        return 'Keine Frist eingestellt: Galerie bleibt online, bis du sie offline nimmst';
+    }
+    $day = date('d.m.Y', strtotime($kg['order_deadline'] . " +$off days"));
+    $past = time() > strtotime($kg['order_deadline'] . ' 23:59:59') + $off * 86400;
+    return 'Galerie ' . ($past ? 'ist offline seit' : 'geht offline am') . ' ' . $day . ' (' . $off . ' Tage nach Bestellschluss)';
 }
 
 function photo_path(array $p): string
@@ -311,13 +335,14 @@ function fmt_pkg_items(?string $s): string
     return $out === '' ? '' : bidi_ltr($out);
 }
 
-/** Aktive Pakete einer Gruppe; ohne Gruppe die Vorlagen. */
-function packages_for(?int $groupId): array
+/** Aktive Pakete einer Gruppe; ohne Gruppe die Vorlagen. $forReg: nur Pakete für die Anmeldung (ohne Mindestzahl Lieblingsfotos). */
+function packages_for(?int $groupId, bool $forReg = false): array
 {
+    $reg = $forReg ? ' AND IFNULL(min_favs, 0) = 0' : '';
     if ($groupId) {
-        return rows('SELECT * FROM packages WHERE active = 1 AND group_id = ? ORDER BY sort, price_cents, id', [$groupId]);
+        return rows('SELECT * FROM packages WHERE active = 1 AND group_id = ?' . $reg . ' ORDER BY sort, price_cents, id', [$groupId]);
     }
-    return rows('SELECT * FROM packages WHERE active = 1 AND group_id IS NULL ORDER BY sort, price_cents, id');
+    return rows('SELECT * FROM packages WHERE active = 1 AND group_id IS NULL' . $reg . ' ORDER BY sort, price_cents, id');
 }
 
 
@@ -933,7 +958,7 @@ Datenschutzerklärung
 - technisch notwendige Daten beim Besuch der Galerie (Sitzung, gewählte Sprache, IP-Adresse zum Schutz vor Missbrauch)
 
 3. Wofür und auf welcher Grundlage
-- Fotografieren und Bereitstellen der Fotos in der Online-Galerie: Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), getrennt für Einzelfotos und Gruppenfoto.
+- Fotografieren und Bereitstellen der Fotos in der Online-Galerie: Ihre Einwilligung bei der Anmeldung (Art. 6 Abs. 1 lit. a DSGVO). Wählen Sie keine Bestellung, fragen wir das Gruppenfoto eigens ab.
 - Abwicklung Ihrer Bestellung, Lieferung und Download-Links: Vertrag (Art. 6 Abs. 1 lit. b DSGVO).
 - Aufbewahrung von Bestell- und Rechnungsdaten: gesetzliche Pflicht (Art. 6 Abs. 1 lit. c DSGVO, § 132 BAO).
 Die Fotos werden nicht für Werbung verwendet und nicht an Dritte weitergegeben.

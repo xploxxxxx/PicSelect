@@ -415,6 +415,13 @@ SQL);
         $pdo->exec('PRAGMA user_version = 10');
         $pdo->commit();
     }
+    if ($v < 11) {
+        // 2.2.4: Pakete erst ab einer Mindestzahl Lieblingsfotos
+        $pdo->beginTransaction();
+        $pdo->exec('ALTER TABLE packages ADD COLUMN min_favs INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('PRAGMA user_version = 11');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

@@ -435,6 +435,22 @@ SQL);
         $pdo->exec('PRAGMA user_version = 12');
         $pdo->commit();
     }
+    if ($v < 13) {
+        // 2.4: Übersetzungen für Texte aus dem Admin (Pakete, Produkte …), erstellt über die Claude-Schnittstelle
+        $pdo->beginTransaction();
+        $pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS translations (
+  src TEXT NOT NULL,
+  lang TEXT NOT NULL,
+  text TEXT NOT NULL DEFAULT '',
+  checked INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (src, lang)
+);
+SQL);
+        $pdo->exec('PRAGMA user_version = 13');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

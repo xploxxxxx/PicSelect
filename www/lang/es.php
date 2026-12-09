@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Gracias, lo hemos anotado: tu hijo no será fotografiado.',
     'Bestellen musst du nichts.' => 'No tienes que pedir nada.',
     'Schritt {x} von {y}' => 'Paso {x} de {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Después, las fotos solo volverán a verse en este dispositivo con el código de la tarjeta. Tu cesta y tus fotos favoritas quedan guardadas.',
+    'Was bedeutet Abmelden?' => '¿Qué significa cerrar sesión?',
     '@mail' => [
         'online' => ['Las fotos de {kind} ya están en línea', 'Hola, {eltern}:
 

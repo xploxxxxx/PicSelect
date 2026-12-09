@@ -146,3 +146,40 @@ html:has(body.eltern){background:#f5f5f7;scroll-padding:72px 0 110px}
 [dir=rtl] .eltern input[type=checkbox],[dir=rtl] .eltern input[type=radio]{margin:0 0 0 6px}
 .eltern .terms{border-radius:12px}
 @media (max-width:560px){.eltern .row>*{flex:1 1 100%}}
+
+/* Übersicht am Handy: jede Position als Zeile mit Bild links, Name daneben, Preis und Menge rechts – keine enge Tabelle */
+@media (max-width:640px){
+  .eltern .sumtab,.eltern .sumtab tbody{display:block;width:100%}
+  .eltern .sumtab tr{display:grid;grid-template-columns:56px minmax(0,1fr) auto;grid-template-areas:"bild text preis" "bild datei menge";
+    column-gap:12px;row-gap:4px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  .eltern .sumtab td,.eltern .sumtab th{display:block;padding:0;border:0}
+  .eltern .sumtab .sth{grid-area:bild;width:auto}
+  .eltern .sumtab .sth img{width:56px!important;height:70px!important;border-radius:8px!important}
+  .eltern .sumtab .sfile{display:block;grid-area:datei;width:auto;font-size:.78rem;word-break:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:start}
+  .eltern .sumtab .sfile+td{grid-area:text;font-size:.98rem;line-height:1.3;align-self:end}
+  .eltern .sumtab .sn{grid-area:preis;align-self:end;font-weight:600}
+  .eltern .sumtab .sq{grid-area:menge;align-self:start;width:auto;text-align:end;color:var(--muted);font-size:.82rem}
+  /* Abschnitts-Überschriften, einfache Zeilen und Gesamtsumme über die ganze Breite */
+  .eltern .sumtab .ssec,.eltern .sumtab .stotal{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"titel preis"}
+  .eltern .sumtab .ssec{background:var(--bg);margin-top:14px;padding:10px 12px;border-radius:10px;border:0}
+  .eltern .sumtab .ssec th{grid-area:titel;background:none;padding:0;font-size:.78rem;letter-spacing:.06em;align-self:center}
+  .eltern .sumtab .ssec .sn{grid-area:preis;font-size:.95rem;letter-spacing:0;text-transform:none;color:var(--ink);align-self:center}
+  .eltern .sumtab tr:has(.snone){grid-template-columns:1fr;grid-template-areas:none;padding:10px 12px}
+  .eltern .sumtab .stotal{border:0;padding-top:16px}
+  .eltern .sumtab .stotal td:first-child{grid-area:titel}
+  .eltern .sumtab .stotal .sn{grid-area:preis;font-size:1.15rem;align-self:center}
+  .eltern .sumtab .sfile+td[colspan]{grid-column:2 / 4}
+}
+
+/* Erklärung zum Abmelden: ⓘ zum Antippen, Sprechblase darüber */
+.tip{display:inline-block;position:relative;margin-inline-start:4px}
+.tip summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+  color:var(--muted);font-size:.9rem;line-height:1}
+.tip summary::-webkit-details-marker{display:none}
+.tip[open] summary{color:var(--ink)}
+.tip>span{position:absolute;bottom:calc(100% + 8px);right:-6px;width:min(260px,80vw);padding:10px 12px;border-radius:12px;
+  background:var(--ink);color:#fff;font-size:.8rem;line-height:1.4;text-align:start;box-shadow:0 8px 24px rgba(0,0,0,.2);z-index:5}
+.tip>span::after{content:"";position:absolute;top:100%;right:11px;border:6px solid transparent;border-top-color:var(--ink)}
+[dir=rtl] .tip>span{right:auto;left:-6px}[dir=rtl] .tip>span::after{right:auto;left:11px}
+@media (prefers-reduced-motion:no-preference){.tip[open]>span{animation:tipin 160ms cubic-bezier(.23,1,.32,1)}}
+@keyframes tipin{from{opacity:0;transform:translateY(4px)}}

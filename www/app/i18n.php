@@ -81,7 +81,7 @@ function lang_table(string $l): array
 function t(string $de, array $vars = []): string
 {
     $tab = lang_table(lang());
-    $s = isset($tab[$de]) && is_string($tab[$de]) && $tab[$de] !== '' ? $tab[$de] : $de;
+    $s = isset($tab[$de]) && is_string($tab[$de]) && $tab[$de] !== '' ? $tab[$de] : (function_exists('tr_table') ? (tr_table(lang())[$de] ?? $de) : $de);
     if ($vars) {
         $r = [];
         foreach ($vars as $k => $v) {
@@ -96,7 +96,7 @@ function t(string $de, array $vars = []): string
 function th(string $de, array $vars = []): string
 {
     $tab = lang_table(lang());
-    $s = h(isset($tab[$de]) && is_string($tab[$de]) && $tab[$de] !== '' ? $tab[$de] : $de);
+    $s = h(isset($tab[$de]) && is_string($tab[$de]) && $tab[$de] !== '' ? $tab[$de] : (function_exists('tr_table') ? (tr_table(lang())[$de] ?? $de) : $de));
     if ($vars) {
         $r = [];
         foreach ($vars as $k => $v) {

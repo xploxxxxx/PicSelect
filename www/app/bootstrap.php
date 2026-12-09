@@ -104,3 +104,4 @@ require APP_DIR . '/mail.php';
 require APP_DIR . '/automation.php';
 require APP_DIR . '/receipt.php';
 require APP_DIR . '/ordermail.php';
+require APP_DIR . '/translate.php';

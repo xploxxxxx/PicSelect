@@ -180,7 +180,9 @@ Anmeldung, Galerie, Warenkorb, Bestellung und Download-Seite gibt es in 29 Sprac
 - Die Sprache richtet sich zuerst nach dem Handy der Eltern und lässt sich oben rechts (🌐) jederzeit umstellen. Die Wahl wird beim Kind gespeichert.
 - Mails an Eltern (Anmeldebestätigung, Fotos online, Erinnerung, Bestellbestätigung, Download-Link) gehen in dieser Sprache raus. Deine eigenen Mailtexte unter Automatik gelten für deutschsprachige Eltern, die anderen Sprachen bekommen die mitgelieferte Übersetzung.
 - In der Anmeldeliste und beim Kind siehst du die Sprache der Eltern, in deinen Benachrichtigungen steht sie dabei.
-- AGB, Einwilligung, Datenschutz und eigene Paketnamen bleiben so, wie du sie eingibst (deutsch). In anderen Sprachen steht ein Hinweis, dass die deutsche Fassung verbindlich ist. Die Standardnamen der Pakete und Produkte werden übersetzt, solange du sie nicht änderst.
+- AGB und Datenschutzerklärung bleiben deutsch; in anderen Sprachen steht ein Hinweis, dass die deutsche Fassung verbindlich ist.
+- **Eigene Texte automatisch übersetzen:** Unter Einstellungen → „Übersetzungen (Claude-Schnittstelle)“ den API-Schlüssel aus der Claude Console eintragen (console.anthropic.com → API Keys) und „Speichern und testen“. Danach übersetzt der Hintergrunddienst neue Paketnamen und -beschreibungen, Produkte, die Einwilligung, den Fußzeilen-Hinweis und den Zahlungshinweis innerhalb von etwa einer Minute in alle Sprachen. Bei Max-, Ultra- und Team-Abos ist monatliches API-Guthaben dabei (auf claude.ai unter Einstellungen → Abrechnung freischalten). Übertragen werden nur diese Texte, keine Namen von Kindern oder Eltern.
+- Unter Einstellungen → „Übersetzungen ansehen und prüfen“ siehst du jeden Text mit allen Sprachen. Was du dort änderst, gilt als geprüft und wird beim Neu-Übersetzen nicht überschrieben. Ohne Schlüssel oder bei einem Fehler sehen Eltern den deutschen Text.
 - Die Übersetzungen liegen in `www/lang/<sprache>.php` und lassen sich dort direkt korrigieren. Sie sind maschinell erstellt: bitte von Muttersprachlern gegenlesen lassen, vor allem Tschetschenisch, Somali, Paschtu und Kurdisch.
 
 ## 8. Sicherung
@@ -214,7 +216,7 @@ Eine neue Version heißt immer nach ihrer Nummer, zum Beispiel **Version 2.2.3**
 
 Ablauf, am Beispiel Version 2.2.3:
 
-1. Am Mac **„1 Neue Version zum Ausprobieren hochladen“** starten. Das Fenster zeigt „Neu in Version 2.3.0“.
+1. Am Mac **„1 Neue Version zum Ausprobieren hochladen“** starten. Das Fenster zeigt „Neu in Version 2.4.0“.
 2. Im Admin unter **System** steht „Version 2.2.3 ausprobieren“ mit der Liste der Änderungen. Klicken. Vorher wird die Datenbank extra gesichert (`vor-umstieg-….sqlite.gz` im Sicherungsordner). Solange Version 2.2.3 zum Ausprobieren läuft, steht im Menü neben System „2.2.3“. Eltern sehen in dieser Zeit Version 2.2.3.
 3. **Gefällt sie dir:** am Mac **„2 Ausprobierte Version freigeben“**, danach im Admin **„Version 2.2.3 als Hauptversion übernehmen“**. Die Daten bleiben, wie sie sind.
 4. **Gefällt sie dir nicht:** im Admin unter System eine der beiden Möglichkeiten:

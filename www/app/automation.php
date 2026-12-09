@@ -843,6 +843,9 @@ function worker_tick(bool $force = false): void
     if ($due('purge', 21600)) {
         purge_unordered();
     }
+    if (tr_key() !== '' && $due('translate', setting('tr_last_error') !== '' ? 1800 : 60)) { // neue Pakete/Produkte übersetzen
+        tr_run(5);
+    }
     if ($due('cleanup', 86400)) {
         q("DELETE FROM admin_log WHERE ts < datetime('now', ?)", ['-' . max(30, (int)setting('admin_log_days', '365')) . ' days']);
         q("DELETE FROM worker_log WHERE ts < datetime('now', '-30 days')");

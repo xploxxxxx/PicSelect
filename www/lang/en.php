@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Thank you, we have noted it: your child will not be photographed.',
     'Bestellen musst du nichts.' => 'You don\'t need to order anything.',
     'Schritt {x} von {y}' => 'Step {x} of {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'After that, the photos are only visible on this device again with the code from the card. Your basket and favourite photos remain saved.',
+    'Was bedeutet Abmelden?' => 'What does log out mean?',
     '@mail' => [
         'online' => ['The photos of {kind} are online', 'Hello {eltern},
 

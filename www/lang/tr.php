@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Teşekkürler, not ettik: Çocuğunuzun fotoğrafı çekilmeyecek.',
     'Bestellen musst du nichts.' => 'Sipariş vermenize gerek yok.',
     'Schritt {x} von {y}' => 'Adım {x} / {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Bundan sonra fotoğraflar bu cihazda ancak karttaki kodla tekrar görünür. Sepetin ve favori fotoğrafların kayıtlı kalır.',
+    'Was bedeutet Abmelden?' => 'Çıkış yapmak ne demek?',
     '@mail' => [
         'online' => ['{kind} adlı çocuğun fotoğrafları çevrimiçi', 'Merhaba {eltern},
 

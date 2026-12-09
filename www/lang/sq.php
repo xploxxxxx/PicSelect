@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Faleminderit, e shënuam: fëmija yt nuk do të fotografohet.',
     'Bestellen musst du nichts.' => 'Nuk ke nevojë të porosisësh asgjë.',
     'Schritt {x} von {y}' => 'Hapi {x} nga {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Pas kësaj, fotot në këtë pajisje shihen përsëri vetëm me kodin nga karta. Shporta dhe fotot e preferuara mbeten të ruajtura.',
+    'Was bedeutet Abmelden?' => 'Çfarë do të thotë dalja?',
     '@mail' => [
         'online' => ['Fotot e {kind} janë online', 'Përshëndetje {eltern},
 

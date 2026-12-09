@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Mahadsanid, waan qornay: ilmahaaga lama sawiri doono.',
     'Bestellen musst du nichts.' => 'Uma baahnid inaad wax dalbato.',
     'Schritt {x} von {y}' => 'Tallaabada {x} ee {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Kadib, sawirrada qalabkan waxaa dib loo arki karaa oo keliya koodka kaarka. Dambiishaada iyo sawirrada aad jeceshahay way kaydsan yihiin.',
+    'Was bedeutet Abmelden?' => 'Maxay ka dhigan tahay ka bixitaanku?',
     '@mail' => [
         'online' => ['Sawirrada {kind} waa online', 'Salaan {eltern},
 

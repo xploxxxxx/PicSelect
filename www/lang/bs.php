@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Hvala, zabilježili smo: tvoje dijete neće biti fotografisano.',
     'Bestellen musst du nichts.' => 'Ne moraš ništa naručiti.',
     'Schritt {x} von {y}' => 'Korak {x} od {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Nakon toga su fotografije na ovom uređaju ponovo vidljive tek uz kod s kartice. Tvoja korpa i omiljene fotografije ostaju sačuvane.',
+    'Was bedeutet Abmelden?' => 'Šta znači odjava?',
     '@mail' => [
         'online' => ['Fotografije djeteta {kind} su online', 'Dobar dan, {eltern},
 

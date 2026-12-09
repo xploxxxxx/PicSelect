@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Баркалла, оха дӏаяздина: хьан берана сурт дийр дац.',
     'Bestellen musst du nichts.' => 'Хьуна цхьа а хӀума заказ дан ца оьшу.',
     'Schritt {x} von {y}' => '{y} гӀулчех {x}-гӀа',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'ТӀаккха и суьрташ хӀокху гӀирсехь карточкин кодаца бен гур дац. Хьан корзина а, хьоме суьрташ а Ӏалашдина дуьсу.',
+    'Was bedeutet Abmelden?' => 'Арадалар бохучу хьокъехь?',
     '@mail' => [
         'online' => ['{kind} суьрташ онлайн ду', 'Маршалла, {eltern},
 

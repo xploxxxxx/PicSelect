@@ -200,3 +200,13 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Vorlagen & Produkte: kein Feld „Standard-Aufpreis“ mehr; bei allen Paketen steht der bisherige Betrag beim Überhang
 - [ ] Produkt „16x Fotosticker“: Häkchen „auch fürs Gruppenfoto“ ist aus; beim Gruppenfoto weder in den Extras noch bei „Gruppenfoto als“
 - [ ] Gruppenfotos bleiben als Abzug bestellbar
+
+## Neu in 2.4.0
+
+- [ ] Admin → Einstellungen ganz unten: „PHP 8.5.x“
+- [ ] Einstellungen → Übersetzungen: API-Schlüssel eintragen, „Speichern und testen“ → Beispiel „Foto 13×18“ in Englisch, Türkisch, Arabisch
+- [ ] Neues Paket anlegen, eine Minute warten → unter „Übersetzungen ansehen“ 28 / 28; Galerie auf Türkisch zeigt den übersetzten Namen
+- [ ] Eine Übersetzung von Hand ändern → „geprüft“; „Neu übersetzen“ lässt sie stehen
+- [ ] Übersicht und Danke-Seite am Handy: Liste mit Bild, Name, Dateiname, Preis und Menge
+- [ ] Bestellmail am Handy gut lesbar
+- [ ] Fußzeile: ⓘ neben „Abmelden“ zeigt die Erklärung

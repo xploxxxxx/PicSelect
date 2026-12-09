@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'شكرًا، سجّلنا ذلك: لن يتم تصوير طفلك.',
     'Bestellen musst du nichts.' => 'لا تحتاج إلى طلب أي شيء.',
     'Schritt {x} von {y}' => 'الخطوة {x} من {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'بعد ذلك لن تظهر الصور على هذا الجهاز إلا بإدخال الرمز الموجود على البطاقة. تبقى سلتك وصورك المفضلة محفوظة.',
+    'Was bedeutet Abmelden?' => 'ماذا يعني تسجيل الخروج؟',
     '@mail' => [
         'online' => ['صور {kind} متاحة الآن على الإنترنت', 'مرحبًا {eltern}،
 

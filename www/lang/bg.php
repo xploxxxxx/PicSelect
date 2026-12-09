@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Благодарим, отбелязахме: детето ти няма да бъде снимано.',
     'Bestellen musst du nichts.' => 'Не е нужно да поръчваш нищо.',
     'Schritt {x} von {y}' => 'Стъпка {x} от {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'След това снимките на това устройство ще се виждат отново само с кода от картата. Количката и любимите ти снимки остават запазени.',
+    'Was bedeutet Abmelden?' => 'Какво означава изход?',
     '@mail' => [
         'online' => ['Снимките на {kind} са онлайн', 'Здравейте, {eltern},
 

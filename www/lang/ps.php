@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'مننه، موږ ثبت کړه: ستاسو د ماشوم عکس به نه اخیستل کېږي.',
     'Bestellen musst du nichts.' => 'تاسو اړتیا نه لرئ چې څه فرمایش ورکړئ.',
     'Schritt {x} von {y}' => '{x} ګام له {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'له دې وروسته انځورونه په دې وسیله کې یوازې د کارت له کوډ سره بیا لیدل کېږي. ستاسو ټوکرۍ او خوښ انځورونه خوندي پاتې کېږي.',
+    'Was bedeutet Abmelden?' => 'وتل څه معنی لري؟',
     '@mail' => [
         'online' => ['د {kind} عکسونه آنلاین شول', 'سلام {eltern}،
 

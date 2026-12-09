@@ -77,6 +77,7 @@ if ($post) {
 
 // ---- Protokoll: jede Änderung und jeder Export im Admin (DSGVO) ----
 const LOG_NAMES = [
+    'tr_key_save' => 'API-Schlüssel für Übersetzungen geändert', 'tr_run' => 'Übersetzungen gestartet', 'tr_save' => 'Übersetzung geändert',
     'kg_new' => 'Kunde angelegt', 'kg_save' => 'Kunde geändert', 'kg_delete' => 'Kunde gelöscht', 'group_add' => 'Gruppe angelegt', 'group_rename' => 'Gruppe umbenannt',
     'group_delete' => 'Gruppe gelöscht', 'children_add' => 'Kinder angelegt', 'child_save' => 'Kind geändert', 'child_group' => 'Kind in andere Gruppe verschoben',
     'child_package' => 'Paket eines Kindes geändert', 'child_merge' => 'Karte einem Kind zugeordnet', 'child_delete' => 'Kind gelöscht', 'child_purge' => 'Kind vollständig gelöscht',
@@ -92,7 +93,7 @@ $logSkip = ['order_status', 'order_mail', 'settings_save']; // protokollieren se
 if (isset(LOG_NAMES[$a]) && !in_array($a, $logSkip, true) && ($post || in_array($a, ['export_lab', 'export_edit', 'pdf', 'child_info'], true))) {
     $det = [];
     foreach (array_merge($_GET, $post ? $_POST : []) as $k => $v) {
-        if (in_array($k, ['a', 'csrf', 'password', 'password2', 'old', 'new', 'new2', 'pdftoken'], true) || is_array($v)) {
+        if (in_array($k, ['a', 'csrf', 'password', 'password2', 'old', 'new', 'new2', 'pdftoken', 'api_key'], true) || is_array($v)) {
             continue;
         }
         $det[] = $k . '=' . mb_substr((string)$v, 0, 60);
@@ -906,6 +907,75 @@ case 'package_setting':
 case 'settings':
     view_settings();
     break;
+
+// ---- Übersetzungen (Claude-Schnittstelle) -----------------------------------
+case 'translations':
+    $s = isset($_GET['s']) ? base64_decode((string)$_GET['s'], true) : null;
+    view_translations($s === false ? null : $s);
+    break;
+
+case 'tr_key_save':
+    if (isset($_POST['clear'])) {
+        set_setting('anthropic_api_key', '');
+        flash('API-Schlüssel gelöscht. Bestehende Übersetzungen bleiben.');
+        redirect('admin.php?a=settings#uebersetzung');
+    }
+    $k = trim((string)($_POST['api_key'] ?? ''));
+    if ($k !== '') {
+        set_setting('anthropic_api_key', $k);
+    }
+    if (isset(TR_MODELS[$_POST['model'] ?? ''])) {
+        set_setting('anthropic_model', $_POST['model']);
+    }
+    set_setting('tr_last_error', '');
+    if (isset($_POST['test']) || $k !== '') {
+        try {
+            $r = tr_translate_one('Foto 13×18');
+            flash('Verbindung klappt. Beispiel: „Foto 13×18“ → ' . ($r['en'] ?? '?') . ' · ' . ($r['tr'] ?? '?') . ' · ' . ($r['ar'] ?? '?') . ' (' . count($r) . ' Sprachen).');
+        } catch (Throwable $e) {
+            set_setting('tr_last_error', date('d.m.Y H:i') . ': ' . $e->getMessage());
+            flash('Test fehlgeschlagen: ' . $e->getMessage(), 'err');
+        }
+    } else {
+        flash('Gespeichert.');
+    }
+    redirect('admin.php?a=settings#uebersetzung');
+
+case 'tr_run':
+    @set_time_limit(600);
+    [$n, $err] = tr_run(30);
+    flash($err ? "$n Texte übersetzt, dann Fehler: $err" : ($n ? "$n Texte in alle Sprachen übersetzt." : 'Alles ist schon übersetzt.'), $err ? 'err' : 'ok');
+    redirect('admin.php?a=translations');
+
+case 'tr_save':
+    $src = (string)($_POST['src'] ?? '');
+    $back = 'admin.php?a=translations&s=' . rawurlencode(base64_encode($src));
+    if ($src === '') {
+        redirect('admin.php?a=translations');
+    }
+    if (isset($_POST['retranslate'])) {
+        try {
+            $n = tr_store($src, tr_translate_one($src));
+            flash("Neu übersetzt ($n Sprachen, geprüfte blieben).");
+        } catch (Throwable $e) {
+            flash('Fehler: ' . $e->getMessage(), 'err');
+        }
+        redirect($back);
+    }
+    foreach ((array)($_POST['t'] ?? []) as $lang => $text) {
+        if (!lang_valid((string)$lang) || $lang === 'de') {
+            continue;
+        }
+        $text = trim((string)$text);
+        if ($text === '') {
+            q('DELETE FROM translations WHERE src = ? AND lang = ?', [$src, $lang]);
+            continue;
+        }
+        q('INSERT INTO translations (src, lang, text, checked, updated_at) VALUES (?, ?, ?, 1, CURRENT_TIMESTAMP)
+            ON CONFLICT(src, lang) DO UPDATE SET text = excluded.text, checked = 1, updated_at = CURRENT_TIMESTAMP', [$src, $lang, $text]);
+    }
+    flash('Gespeichert und als geprüft markiert.');
+    redirect($back);
 
 case 'settings_save':
     $oldWm = setting('watermark_text');

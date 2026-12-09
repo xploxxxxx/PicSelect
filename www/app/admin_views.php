@@ -1363,11 +1363,83 @@ function view_products(): void
     admin_foot();
 }
 
+function view_translations(?string $editSrc = null): void
+{
+    admin_head('Übersetzungen', 'settings');
+    $src = tr_sources();
+    $st = tr_status();
+    $need = count(LANGS) - 1;
+    $missing = count(array_filter(array_keys($src), fn($s) => ($st[$s]['n'] ?? 0) < $need));
+    ?>
+    <nav class="crumbs"><a href="admin.php?a=settings">Einstellungen</a><span aria-hidden="true">›</span><b>Übersetzungen</b></nav>
+    <h1>Übersetzungen</h1>
+    <p class="muted">Texte aus dem Admin, die Eltern sehen. Die festen Texte des Elternbereichs sind schon übersetzt und stehen hier nicht.
+      <?= tr_key() === '' ? '<b>Noch kein API-Schlüssel eingetragen</b> – <a href="admin.php?a=settings#uebersetzung">Einstellungen</a>.' : 'Neue Texte übersetzt der Hintergrunddienst innerhalb von etwa einer Minute.' ?></p>
+    <?php if (setting('tr_last_error') !== ''): ?><div class="flash flash-err">Letzter Fehler: <?= h(setting('tr_last_error')) ?></div><?php endif; ?>
+    <?php if ($editSrc !== null):
+        $rowsT = [];
+        foreach (rows('SELECT * FROM translations WHERE src = ?', [$editSrc]) as $r) {
+            $rowsT[$r['lang']] = $r;
+        } ?>
+    <div class="card">
+      <div class="step"><?= h($src[$editSrc] ?? 'nicht mehr verwendet') ?></div>
+      <h2 style="margin-top:4px"><?= h($editSrc) ?></h2>
+      <form method="post" action="admin.php?a=tr_save">
+        <?= csrf_field() ?><input type="hidden" name="src" value="<?= h($editSrc) ?>">
+        <div class="tablewrap"><table>
+          <?php foreach (LANGS as $code => [$native, $de, $dir]): if ($code === 'de') continue; $r = $rowsT[$code] ?? null; ?>
+          <tr><td class="nowrap small" style="width:170px"><b><?= h($de) ?></b><br><span class="muted"><?= h($native) ?></span></td>
+            <td><input type="text" name="t[<?= $code ?>]" value="<?= h($r['text'] ?? '') ?>" dir="<?= $dir ?>" lang="<?= $code ?>" placeholder="– fehlt, Eltern sehen Deutsch –"></td>
+            <td class="nowrap small"><?= $r ? ((int)$r['checked'] ? '<span class="badge bezahlt">geprüft</span>' : '<span class="badge">automatisch</span>') : '' ?></td></tr>
+          <?php endforeach; ?>
+        </table></div>
+        <div class="actions">
+          <button class="btn">Speichern (alle als geprüft markieren)</button>
+          <?php if (tr_key() !== ''): ?><button class="btn ghost" name="retranslate" value="1" onclick="return confirm('Neu übersetzen? Als geprüft markierte Sprachen bleiben.')">Neu übersetzen</button><?php endif; ?>
+          <a class="btn ghost" href="admin.php?a=translations">Zurück</a>
+        </div>
+      </form>
+    </div>
+    <?php else: ?>
+    <div class="card">
+      <div class="row" style="align-items:center"><div><b><?= count($src) ?></b> Texte · <b><?= $missing ?></b> noch nicht vollständig übersetzt</div>
+        <?php if (tr_key() !== '' && $missing): ?><div class="shrink"><form method="post" action="admin.php?a=tr_run"><?= csrf_field() ?><button class="btn">Jetzt übersetzen</button></form></div><?php endif; ?></div>
+      <div class="tablewrap"><table>
+        <tr><th>Text</th><th>Wo</th><th>Sprachen</th><th></th></tr>
+        <?php foreach ($src as $s => $where): $n = $st[$s]['n'] ?? 0; $ok = $st[$s]['ok'] ?? 0; ?>
+        <tr><td><?= h(mb_strimwidth($s, 0, 90, '…')) ?></td><td class="small muted"><?= h($where) ?></td>
+          <td class="nowrap"><span class="badge <?= $n >= $need ? 'bezahlt' : ($n ? 'offen' : '') ?>"><?= $n ?> / <?= $need ?></span><?= $ok ? ' <span class="small muted">' . $ok . ' geprüft</span>' : '' ?></td>
+          <td class="right"><a class="btn small ghost" href="admin.php?a=translations&s=<?= h(rawurlencode(base64_encode($s))) ?>">Ansehen</a></td></tr>
+        <?php endforeach; ?>
+        <?php if (!$src): ?><tr><td colspan="4" class="muted">Keine eigenen Texte – alle Pakete und Produkte sind fest übersetzt.</td></tr><?php endif; ?>
+      </table></div>
+    </div>
+    <?php endif;
+    admin_foot();
+}
+
 function view_settings(): void
 {
     admin_head('Einstellungen', 'settings');
+    $key = tr_key();
     ?>
     <h1>Einstellungen</h1>
+    <div class="card" id="uebersetzung">
+      <h2 style="margin-top:0">Übersetzungen (Claude-Schnittstelle)</h2>
+      <p class="small muted" style="margin-top:0">Pakete, Produkte, Einwilligung und Zahlungshinweis, die du hier anlegst, werden im Hintergrund in alle <?= count(LANGS) - 1 ?> Sprachen übersetzt.
+        Dafür brauchst du einen API-Schlüssel aus der <b>Claude Console</b> (console.anthropic.com → API Keys). Bei Max-, Ultra- und Team-Abos ist monatliches API-Guthaben dabei (auf claude.ai unter Einstellungen → Abrechnung freischalten).
+        Übertragen werden nur diese Texte, keine Namen von Kindern oder Eltern. Ohne Schlüssel sehen Eltern diese Texte auf Deutsch.</p>
+      <form method="post" action="admin.php?a=tr_key_save" class="row" autocomplete="off">
+        <?= csrf_field() ?>
+        <div style="flex:3"><label>API-Schlüssel</label><input type="password" name="api_key" value="" placeholder="<?= $key !== '' ? h('gespeichert: ' . substr($key, 0, 10) . '…' . substr($key, -4) . ' – leer lassen, um ihn zu behalten') : 'sk-ant-…' ?>" autocomplete="new-password"></div>
+        <div style="flex:2"><label>Modell</label><select name="model"><?php foreach (TR_MODELS as $m => $l): ?><option value="<?= h($m) ?>" <?= setting('anthropic_model', 'claude-sonnet-5-5') === $m ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
+        <div class="shrink"><button class="btn">Speichern</button></div>
+        <?php if ($key !== ''): ?><div class="shrink"><button class="btn ghost" name="test" value="1">Speichern und testen</button></div>
+        <div class="shrink"><button class="btn ghost danger" name="clear" value="1" onclick="return confirm('API-Schlüssel löschen? Bestehende Übersetzungen bleiben.')">Schlüssel löschen</button></div><?php endif; ?>
+      </form>
+      <p class="small" style="margin-bottom:0">Status: <?= $key === '' ? '<span class="badge">kein Schlüssel</span>' : (setting('tr_last_error') !== '' ? '<span class="badge storniert">Fehler</span> ' . h(setting('tr_last_error')) : '<span class="badge bezahlt">bereit</span>') ?>
+        · <a href="admin.php?a=translations">Übersetzungen ansehen und prüfen →</a></p>
+    </div>
     <div class="grid2">
     <div class="card">
       <form method="post" action="admin.php?a=settings_save" enctype="multipart/form-data">

@@ -2,6 +2,12 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.4.0
+- PHP 8.5 (aktuell 8.5.13) auf Debian 13
+- Eigene Pakete, Produkte, Einwilligung und Zahlungshinweis werden über die Claude-Schnittstelle automatisch in alle Sprachen übersetzt (API-Schlüssel unter Einstellungen), prüfen und ändern unter „Übersetzungen“
+- Übersicht und Danke-Seite am Handy als Liste statt enger Tabelle; Bestellmail ebenso schmal
+- „Abmelden“ mit Erklärung (ⓘ)
+
 ## 2.3.0
 - Neues Design im ganzen Elternbereich: ruhigere Flächen, größere Überschriften, Schritt-Leiste „Schritt 2 von 5“, Warenkorb als Symbol, schwebende Leiste unten, Plätze beim Paket füllen zum Wischen
 - „Abmelden“ steht jetzt klein in der Fußzeile

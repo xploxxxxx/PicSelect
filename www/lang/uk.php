@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Дякуємо, ми зазначили: твою дитину не фотографуватимуть.',
     'Bestellen musst du nichts.' => 'Тобі нічого не потрібно замовляти.',
     'Schritt {x} von {y}' => 'Крок {x} з {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Після цього фото на цьому пристрої знову видно лише з кодом із картки. Твій кошик і улюблені фото залишаються збереженими.',
+    'Was bedeutet Abmelden?' => 'Що означає вийти?',
     '@mail' => [
         'online' => ['Фото дитини {kind} вже в мережі', 'Вітаємо, {eltern}!
 

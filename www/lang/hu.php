@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Köszönjük, feljegyeztük: gyermekedről nem készül fotó.',
     'Bestellen musst du nichts.' => 'Semmit sem kell rendelned.',
     'Schritt {x} von {y}' => '{x}. lépés / {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Ezután a fotók ezen az eszközön csak a kártyán lévő kóddal láthatók újra. A kosarad és a kedvenc fotóid megmaradnak.',
+    'Was bedeutet Abmelden?' => 'Mit jelent a kijelentkezés?',
     '@mail' => [
         'online' => ['{kind} fotói fent vannak', 'Kedves {eltern}!
 

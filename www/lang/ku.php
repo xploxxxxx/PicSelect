@@ -365,6 +365,8 @@ return [
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Spas, me nivîsand: wêneyê zarokê te nayê kişandin.',
     'Bestellen musst du nichts.' => 'Ne hewce ye tu tiştekî ferman bikî.',
     'Schritt {x} von {y}' => 'Gav {x} ji {y}',
+    'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Piştî vê, wêne li ser vê cîhazê tenê bi koda li ser kartê dîsa xuya dibin. Seleka te û wêneyên te yên bijare tên parastin.',
+    'Was bedeutet Abmelden?' => 'Derketin tê çi wateyê?',
     '@mail' => [
         'online' => ['Wêneyên {kind} li ser înternetê ne', 'Silav {eltern},
 

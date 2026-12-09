@@ -85,9 +85,15 @@ function summary_from_order(int $oid): ?array
     return $s;
 }
 
-/** Tabelle der Übersicht. $img: fn(int $photoId): string (Bildquelle), $edit: Links zum Ändern (nur vor dem Bestellen). */
-function summary_html(array $s, callable $img, array $edit = []): string
+/**
+ * Tabelle der Übersicht. $img: fn(int $photoId): string (Bildquelle), $edit: Links zum Ändern (nur vor dem Bestellen).
+ * $mail: schmale Fassung mit drei Spalten (Bild · Text mit Dateiname und Menge · Preis), auch am Handy gut lesbar.
+ */
+function summary_html(array $s, callable $img, array $edit = [], bool $mail = false): string
 {
+    if ($mail) {
+        return summary_mail_html($s, $img);
+    }
     $th = fn(?int $pid, string $file) => '<td class="sth">' . ($pid ? '<img src="' . h($img($pid)) . '" alt="" width="56" height="70" style="width:56px;height:70px;object-fit:cover;border-radius:4px;display:block" draggable="false">' : '') . '</td>' .
         '<td class="sfile"><span dir="ltr">' . h($file) . '</span></td>';
     $sec = fn(string $title, string $editKey, string $right = '') => '<tr class="ssec"><th colspan="4">' . h($title) . ($editKey !== '' && isset($edit[$editKey]) ? ' <a href="' . h($edit[$editKey]) . '" class="sedit">' . h(t('ändern')) . '</a>' : '') . '</th><th class="sn">' . $right . '</th></tr>';
@@ -119,6 +125,44 @@ function summary_html(array $s, callable $img, array $edit = []): string
     }
     $h .= '<tr class="stotal"><td colspan="4">' . h(t('Gesamt (inkl. MwSt.):')) . '</td><td class="sn">' . money($s['total']) . '</td></tr>';
     return $h . '</tbody></table>';
+}
+
+/** Übersicht für die Mail: drei Spalten, alles mit festen Stilen im Tag (Mailprogramme ignorieren vieles). */
+function summary_mail_html(array $s, callable $img): string
+{
+    $td = 'padding:8px 6px;border-bottom:1px solid #e5e5ea;vertical-align:middle;';
+    $pic = fn(?int $pid) => '<td style="' . $td . 'width:52px">' . ($pid ? '<img src="' . h($img($pid)) . '" alt="" width="48" height="60" style="width:48px;height:60px;object-fit:cover;border-radius:6px;display:block">' : '') . '</td>';
+    $small = fn(string $t) => '<div style="font-size:12px;color:#6e6e73;margin-top:2px">' . $t . '</div>';
+    $sec = fn(string $title, string $right = '') => '<tr><td colspan="2" style="padding:14px 6px 6px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#6e6e73;border-bottom:1px solid #e5e5ea">' . h($title) . '</td>' .
+        '<td style="padding:14px 6px 6px;text-align:right;font-weight:700;white-space:nowrap;border-bottom:1px solid #e5e5ea">' . $right . '</td></tr>';
+    $plain = fn(string $t) => '<tr><td colspan="3" style="' . $td . 'color:#6e6e73">' . h($t) . '</td></tr>';
+    $h = '<table class="sumtab" role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;border-collapse:collapse;font-size:14px;line-height:1.35">';
+    if ($s['pkg']) {
+        $h .= $sec(t('Paket') . ': ' . $s['pkg']['name'], money($s['pkg']['price']));
+        foreach ($s['pkg']['rows'] as $r) {
+            $h .= '<tr>' . $pic((int)$r['photo']) . '<td colspan="2" style="' . $td . '">' . ($r['group'] ? '<b>' . h(t('Gruppenfoto')) . '</b> · ' : '') . h(implode(', ', $r['what'])) .
+                $small('<span dir="ltr">' . h((string)$r['file']) . '</span>') . '</td></tr>';
+        }
+        if (!empty($s['pkg']['group_pending'])) {
+            $h .= '<tr>' . $pic(null) . '<td colspan="2" style="' . $td . '"><b>' . h(t('Gruppenfoto')) . '</b> · ' . h($s['pkg']['group_pending']) . $small(h(t('folgt'))) . '</td></tr>';
+        }
+    } else {
+        $h .= $sec(t('Paket')) . $plain(t('keines'));
+    }
+    $h .= $sec(t('Datei-Upgrade'), $s['dig'] ? money($s['dig']['price']) : '') . $plain($s['dig'] ? dig_text($s['dig']) : t('nein'));
+    $h .= $sec(t('Einzeln dazu'));
+    if ($s['items']) {
+        foreach ($s['items'] as $i) {
+            $h .= '<tr>' . $pic((int)$i['photo']) . '<td style="' . $td . '">' . h($i['label']) . ($i['note'] !== '' ? ' <span style="font-size:12px;color:#6e6e73">(' . h($i['note']) . ')</span>' : '') .
+                $small('<span dir="ltr">' . h((string)$i['file']) . '</span> · ' . (int)$i['qty'] . '×') . '</td>' .
+                '<td style="' . $td . 'text-align:right;white-space:nowrap;font-weight:600">' . money($i['unit'] * $i['qty']) . '</td></tr>';
+        }
+    } else {
+        $h .= $plain(t('keine'));
+    }
+    $h .= '<tr><td colspan="2" style="padding:14px 6px 4px;font-weight:800;font-size:16px">' . h(t('Gesamt (inkl. MwSt.):')) . '</td>' .
+        '<td style="padding:14px 6px 4px;font-weight:800;font-size:16px;text-align:right;white-space:nowrap">' . money($s['total']) . '</td></tr>';
+    return $h . '</table>';
 }
 
 /** CSS für die Übersicht (Seite und Mail, möglichst einfach gehalten). */
@@ -176,7 +220,7 @@ function order_mail_parts(array $orderIds, bool $forAdmin = false): array
     }
     foreach ($sums as $s) {
         $h .= '<h2 style="font-size:16px;margin:18px 0 4px">' . h(t('Bestellung {nr} für {kind}', ['nr' => $s['order_no'], 'kind' => $s['child']])) . '</h2>' .
-            '<div style="font-size:13px;color:#6b6f76;margin-bottom:6px">' . h($s['place']) . '</div>' . summary_html($s, $img);
+            '<div style="font-size:13px;color:#6b6f76;margin-bottom:6px">' . h($s['place']) . '</div>' . summary_html($s, $img, [], true);
         if ($s['note'] !== '') {
             $h .= '<p style="font-size:13px"><b>' . h(t('Anmerkung')) . ':</b> ' . h($s['note']) . '</p>';
         }

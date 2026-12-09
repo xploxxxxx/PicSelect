@@ -834,7 +834,7 @@ function page_head(string $title, bool $cart = true): void
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · <?= h($studio) ?></title>
 <link rel="stylesheet" href="assets/style.css?v=13">
-<link rel="stylesheet" href="assets/eltern.css?v=1">
+<link rel="stylesheet" href="assets/eltern.css?v=4">
 <meta name="theme-color" content="#f5f5f7">
 </head><body class="eltern">
 <header class="top"><div class="wrap">
@@ -860,7 +860,15 @@ function page_foot(): void
     $c = setting('contact');
     echo '</div></main><footer class="foot"><div class="wrap">' . h(setting('studio_name')) . ($c ? ' · ' . h($c) : '') .
         '<br>' . h(t(setting('privacy_text'))) . '<br><a href="index.php?p=datenschutz">' . h(t('Datenschutz')) . '</a> · <a href="index.php?p=impressum">' . h(t('Impressum')) . '</a>' .
-        ($kids ? ' · <a href="index.php?p=logout">' . h(t('Abmelden')) . '</a>' : '') . '</div></footer>' . shield_script() . '</body></html>';
+        ($kids ? ' · ' . logout_link() : '') . '</div></footer>' . shield_script() . '</body></html>';
+}
+
+/** „Abmelden“ mit kurzer Erklärung: am Computer beim Darüberfahren, am Handy über das ⓘ zum Antippen. */
+function logout_link(): string
+{
+    $tip = t('Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.');
+    return '<a href="index.php?p=logout" title="' . h($tip) . '">' . h(t('Abmelden')) . '</a>' .
+        '<details class="tip"><summary aria-label="' . h(t('Was bedeutet Abmelden?')) . '">ⓘ</summary><span role="note">' . h($tip) . '</span></details>';
 }
 
 /**

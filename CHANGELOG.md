@@ -2,6 +2,9 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.4.3
+- Übersetzungen: feste JSON-Antwortform (structured outputs) statt Werkzeug-Aufruf – funktioniert mit Claude Sonnet 5.5 und Opus 5.5
+
 ## 2.4.2
 - Übersetzungen: Antwort der Claude-Schnittstelle kommt jetzt immer als gültiges JSON (Werkzeug-Aufruf); lange Texte wie die Einwilligung werden in mehreren Durchgängen übersetzt; ein schwieriger Text hält die anderen nicht mehr auf
 

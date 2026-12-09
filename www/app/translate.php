@@ -85,7 +85,7 @@ class TrFatal extends RuntimeException
 
 /**
  * Einen Text über die Claude-Schnittstelle in alle Sprachen übersetzen.
- * Die Antwort kommt als Werkzeug-Aufruf mit festem Schema – damit ist sie immer gültiges JSON.
+ * Die Antwort kommt als JSON nach festem Schema (structured outputs) – damit ist sie immer gültig.
  * Lange Texte (z. B. die Einwilligung) werden in mehreren Durchgängen zu je einigen Sprachen übersetzt.
  * Gibt [Sprache => Übersetzung] zurück oder wirft eine Exception mit verständlicher Meldung.
  */
@@ -108,8 +108,8 @@ function tr_translate_one(string $src): array
     return $res;
 }
 
-/** Eine Anfrage an die Claude-Schnittstelle für einige Sprachen. */
-function tr_request(string $src, array $langs): array
+/** Eine Anfrage an die Claude-Schnittstelle für einige Sprachen. $schema: Antwortform fest vorgeben (sonst nur per Anweisung). */
+function tr_request(string $src, array $langs, bool $schema = true): array
 {
     $key = tr_key();
     $system = 'Du übersetzt Texte für ein Online-Bestellsystem für Kindergarten- und Schulfotos in Österreich. '
@@ -117,23 +117,23 @@ function tr_request(string $src, array $langs): array
         . 'Übersetze natürlich, vollständig und inhaltlich genau, nicht wörtlich. Formate wie 13×18, 10×15, Zahlen, Preise, Eigennamen und Markennamen bleiben unverändert. '
         . 'Paketnamen wie „Premium-Paket“ als natürlichen Produktnamen der Zielsprache. Platzhalter in geschweiften Klammern wie {datum} bleiben genau so stehen. '
         . 'Kurdisch = Kurmandschi in lateinischer Schrift, Dari = afghanisches Persisch, Serbisch in lateinischer Schrift. '
-        . 'Gib das Ergebnis ausschließlich über das Werkzeug „uebersetzungen“ zurück.';
+        . 'Antworte ausschließlich mit einem JSON-Objekt: Schlüssel ist der Sprachcode, Wert die Übersetzung. Keine Erklärungen.';
     $props = [];
     foreach ($langs as $code => $de) {
         $props[$code] = ['type' => 'string', 'description' => 'Übersetzung auf ' . $de];
     }
-    $body = json_encode([
+    $req = [
         'model' => setting('anthropic_model', 'claude-sonnet-5-5') ?: 'claude-sonnet-5-5',
-        'max_tokens' => 8000,
+        'max_tokens' => 16000,
         'system' => $system,
-        'tools' => [[
-            'name' => 'uebersetzungen',
-            'description' => 'Die Übersetzungen des Textes, je Sprachcode eine.',
-            'input_schema' => ['type' => 'object', 'properties' => $props, 'required' => array_keys($langs)],
-        ]],
-        'tool_choice' => ['type' => 'tool', 'name' => 'uebersetzungen'],
         'messages' => [['role' => 'user', 'content' => "Übersetze diesen deutschen Text in: " . implode(', ', array_map(fn($c, $n) => "$n ($c)", array_keys($langs), $langs)) . "\n\n" . $src]],
-    ], JSON_UNESCAPED_UNICODE);
+    ];
+    if ($schema) {
+        $req['output_config'] = ['format' => ['type' => 'json_schema', 'schema' => [
+            'type' => 'object', 'properties' => $props, 'required' => array_keys($langs), 'additionalProperties' => false,
+        ]]];
+    }
+    $body = json_encode($req, JSON_UNESCAPED_UNICODE);
     $ctx = stream_context_create(['http' => [
         'method' => 'POST',
         'header' => "content-type: application/json\r\nx-api-key: $key\r\nanthropic-version: " . TR_API_VERSION . "\r\n",
@@ -162,19 +162,16 @@ function tr_request(string $src, array $langs): array
         if ($status === 429 || $status === 529 || $status >= 500) {
             throw new TrFatal('Die Schnittstelle ist gerade überlastet – es wird später noch einmal versucht.');
         }
+        if ($schema && $status === 400 && stripos($msg, 'output_config') !== false) {
+            return tr_request($src, $langs, false); // Modell kennt die feste Antwortform nicht: nur per Anweisung
+        }
         throw new RuntimeException('Schnittstelle: ' . mb_substr($msg, 0, 200));
     }
-    $out = null;
-    foreach ((array)($j['content'] ?? []) as $c) {
-        if (($c['type'] ?? '') === 'tool_use' && is_array($c['input'] ?? null)) {
-            $out = $c['input'];
-        }
-    }
-    if ($out === null) { // zur Sicherheit: JSON im Text
-        $text = implode('', array_map(fn($c) => (string)($c['text'] ?? ''), (array)($j['content'] ?? [])));
-        if (preg_match('/\{.*\}/s', $text, $m)) {
-            $out = json_decode($m[0], true);
-        }
+    // Antwort steht im Textblock (Denk-Blöcke werden übersprungen)
+    $text = implode('', array_map(fn($c) => ($c['type'] ?? '') === 'text' ? (string)($c['text'] ?? '') : '', (array)($j['content'] ?? [])));
+    $out = json_decode(trim($text), true);
+    if (!is_array($out) && preg_match('/\{.*\}/s', $text, $m)) {
+        $out = json_decode($m[0], true);
     }
     if (!is_array($out)) {
         $why = ($j['stop_reason'] ?? '') === 'max_tokens' ? 'Antwort abgeschnitten (Text zu lang)' : 'Antwort nicht lesbar';

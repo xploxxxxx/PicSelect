@@ -6,13 +6,15 @@ ARG PHP_VERSION=8.5
 FROM php:${PHP_VERSION}-apache-trixie
 
 ARG DEBIAN_FRONTEND=noninteractive
+# Ab PHP 8.5 ist OPcache fest eingebaut und wird nicht mehr extra installiert (nur bei älterem PHP)
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       libvips-tools zbar-tools \
       chromium fonts-dejavu-core fonts-liberation \
       libjpeg62-turbo-dev libpng-dev libfreetype-dev libzip-dev \
  && docker-php-ext-configure gd --with-jpeg --with-freetype \
- && docker-php-ext-install -j"$(nproc)" gd exif zip pcntl opcache \
+ && docker-php-ext-install -j"$(nproc)" gd exif zip pcntl \
+ && (php -m | grep -qi '^zend opcache$' || docker-php-ext-install opcache) \
  && rm -rf /var/lib/apt/lists/*
 
 # Apache: Port aus der Umgebung (Standard 8080), .htaccess erlauben, keine Versionsangaben

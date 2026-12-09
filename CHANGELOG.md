@@ -2,6 +2,9 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.4.1
+- Neubau mit PHP 8.5 repariert (OPcache ist dort fest eingebaut)
+
 ## 2.4.0
 - PHP 8.5 (aktuell 8.5.13) auf Debian 13
 - Eigene Pakete, Produkte, Einwilligung und Zahlungshinweis werden über die Claude-Schnittstelle automatisch in alle Sprachen übersetzt (API-Schlüssel unter Einstellungen), prüfen und ändern unter „Übersetzungen“

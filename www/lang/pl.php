@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Wyślij rezygnację',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Dziękujemy, zanotowaliśmy: twoje dziecko nie będzie fotografowane.',
     'Bestellen musst du nichts.' => 'Nie musisz niczego zamawiać.',
+    'Schritt {x} von {y}' => 'Krok {x} z {y}',
     '@mail' => [
         'online' => ['Zdjęcia ({kind}) są online', 'Dzień dobry, {eltern},
 

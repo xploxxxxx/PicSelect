@@ -1335,15 +1335,6 @@ function view_products(): void
       <?php endif; ?>
     </div>
     <?php endforeach; ?>
-    <div class="card">
-      <form method="post" action="admin.php?a=package_setting" class="row" style="align-items:flex-end">
-        <?= csrf_field() ?><input type="hidden" name="only" value="extra">
-        <div class="shrink" style="width:230px"><label>Standard-Aufpreis je weiteres Foto als Datei €</label><input type="text" name="digital_extra" value="<?= h(number_format((int)setting('digital_extra_cents', '900') / 100, 2, ',', '')) ?>"></div>
-        <div class="small muted" style="flex:3">Gilt für alle Pakete, bei denen beim Datei-Upgrade kein eigener Überhang-Preis eingetragen ist.</div>
-        <div class="shrink"><button class="btn ghost">Speichern</button></div>
-      </form>
-    </div>
-
     <h1 style="margin-top:1.4em">Einzelabzüge und Dateien</h1>
     <p class="muted">Gelten für alle Kunden: beim Überhang, bei „Noch ein Abzug“ und für Nachbestellungen. Beim Überhang angeboten werden die Produkte mit den Laborcodes <span class="mono"><?= h(str_replace('|', ' · ', setting('overflow_codes'))) ?></span> (einstellbar unter Automatik). Der Laborcode erscheint in der Stückliste. Für eine Datei lautet er <span class="mono">digital</span>; für „Abzug + Datei“ beides mit Komma: <span class="mono">13x18, digital</span>.</p>
     <?php foreach (array_merge($products, [null]) as $p): ?>
@@ -1358,6 +1349,7 @@ function view_products(): void
           <div class="shrink" style="width:110px"><label>Preis €</label><input type="text" name="price" value="<?= $p ? number_format($p['price_cents'] / 100, 2, ',', '') : '' ?>"></div>
           <div class="shrink" style="width:80px"><label>Reihenf.</label><input type="number" name="sort" value="<?= (int)($p['sort'] ?? 0) ?>"></div>
           <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="active" <?= !$p || $p['active'] ? 'checked' : '' ?>> aktiv</label></div>
+          <div class="shrink"><label style="font-weight:400" title="Ohne Häkchen gibt es dieses Produkt nicht fürs Gruppenfoto (z. B. Sticker)"><input type="checkbox" name="group_ok" <?= !$p || (int)($p['group_ok'] ?? 1) ? 'checked' : '' ?>> auch fürs Gruppenfoto</label></div>
           <div class="shrink"><button class="btn"><?= $p ? 'Speichern' : 'Anlegen' ?></button></div>
         </div>
       </form>

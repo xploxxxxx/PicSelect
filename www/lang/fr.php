@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Envoyer la désinscription',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Merci, c\'est noté : ton enfant ne sera pas photographié.',
     'Bestellen musst du nichts.' => 'Tu n\'as rien à commander.',
+    'Schritt {x} von {y}' => 'Étape {x} sur {y}',
     '@mail' => [
         'online' => ['Les photos de {kind} sont en ligne', 'Bonjour {eltern},
 

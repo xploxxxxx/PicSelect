@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Dërgo tërheqjen',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Faleminderit, e shënuam: fëmija yt nuk do të fotografohet.',
     'Bestellen musst du nichts.' => 'Nuk ke nevojë të porosisësh asgjë.',
+    'Schritt {x} von {y}' => 'Hapi {x} nga {y}',
     '@mail' => [
         'online' => ['Fotot e {kind} janë online', 'Përshëndetje {eltern},
 

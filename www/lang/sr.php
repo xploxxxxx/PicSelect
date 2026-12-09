@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Pošalji odjavu',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Hvala, zabeležili smo: tvoje dete neće biti fotografisano.',
     'Bestellen musst du nichts.' => 'Ne moraš ništa da naručiš.',
+    'Schritt {x} von {y}' => 'Korak {x} od {y}',
     '@mail' => [
         'online' => ['Fotografije deteta {kind} su online', 'Dobar dan, {eltern},
 

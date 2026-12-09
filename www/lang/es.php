@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Enviar la baja',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Gracias, lo hemos anotado: tu hijo no será fotografiado.',
     'Bestellen musst du nichts.' => 'No tienes que pedir nada.',
+    'Schritt {x} von {y}' => 'Paso {x} de {y}',
     '@mail' => [
         'online' => ['Las fotos de {kind} ya están en línea', 'Hola, {eltern}:
 

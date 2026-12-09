@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'إرسال الانسحاب',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'شكرًا، سجّلنا ذلك: لن يتم تصوير طفلك.',
     'Bestellen musst du nichts.' => 'لا تحتاج إلى طلب أي شيء.',
+    'Schritt {x} von {y}' => 'الخطوة {x} من {y}',
     '@mail' => [
         'online' => ['صور {kind} متاحة الآن على الإنترنت', 'مرحبًا {eltern}،
 

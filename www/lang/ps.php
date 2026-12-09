@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'د نه ګډون خبر ولېږئ',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'مننه، موږ ثبت کړه: ستاسو د ماشوم عکس به نه اخیستل کېږي.',
     'Bestellen musst du nichts.' => 'تاسو اړتیا نه لرئ چې څه فرمایش ورکړئ.',
+    'Schritt {x} von {y}' => '{x} ګام له {y}',
     '@mail' => [
         'online' => ['د {kind} عکسونه آنلاین شول', 'سلام {eltern}،
 

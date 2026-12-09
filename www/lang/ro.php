@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Trimite renunțarea',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Mulțumim, am notat: copilul tău nu va fi fotografiat.',
     'Bestellen musst du nichts.' => 'Nu trebuie să comanzi nimic.',
+    'Schritt {x} von {y}' => 'Pasul {x} din {y}',
     '@mail' => [
         'online' => ['Fotografiile lui {kind} sunt online', 'Bună ziua, {eltern},
 

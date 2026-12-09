@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Отправить отказ',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Спасибо, мы отметили: твоего ребёнка не будут фотографировать.',
     'Bestellen musst du nichts.' => 'Тебе ничего не нужно заказывать.',
+    'Schritt {x} von {y}' => 'Шаг {x} из {y}',
     '@mail' => [
         'online' => ['Фото ребёнка {kind} уже в сети', 'Здравствуйте, {eltern}!
 

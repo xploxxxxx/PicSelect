@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Lemondás küldése',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Köszönjük, feljegyeztük: gyermekedről nem készül fotó.',
     'Bestellen musst du nichts.' => 'Semmit sem kell rendelned.',
+    'Schritt {x} von {y}' => '{x}. lépés / {y}',
     '@mail' => [
         'online' => ['{kind} fotói fent vannak', 'Kedves {eltern}!
 

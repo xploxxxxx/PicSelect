@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'ارسال انصراف',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'سپاس، ثبت کردیم: از فرزندت عکس گرفته نمی‌شود.',
     'Bestellen musst du nichts.' => 'لازم نیست چیزی سفارش بدهی.',
+    'Schritt {x} von {y}' => 'مرحله {x} از {y}',
     '@mail' => [
         'online' => ['عکس‌های {kind} آنلاین شد', 'سلام {eltern}،
 

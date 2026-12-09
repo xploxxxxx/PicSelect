@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Send opt-out',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Thank you, we have noted it: your child will not be photographed.',
     'Bestellen musst du nichts.' => 'You don\'t need to order anything.',
+    'Schritt {x} von {y}' => 'Step {x} of {y}',
     '@mail' => [
         'online' => ['The photos of {kind} are online', 'Hello {eltern},
 

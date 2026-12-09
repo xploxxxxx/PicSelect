@@ -2,6 +2,12 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.3.0
+- Neues Design im ganzen Elternbereich: ruhigere Flächen, größere Überschriften, Schritt-Leiste „Schritt 2 von 5“, Warenkorb als Symbol, schwebende Leiste unten, Plätze beim Paket füllen zum Wischen
+- „Abmelden“ steht jetzt klein in der Fußzeile
+- Überhang-Preis nur noch je Paket; die Einstellung „Standard-Aufpreis“ ist weg (bisheriger Betrag wurde bei allen Paketen eingetragen)
+- Produkte mit Häkchen „auch fürs Gruppenfoto“: Sticker gibt es nicht mehr als Gruppenfoto
+
 ## 2.2.5
 - Zwei QR-Karten auf einem Bild werden jetzt zuverlässig erkannt, auch beim Import im Browser am iPhone
 - Paket: Standard-Aufpreis je weiteres Foto steht als Zahl im Feld

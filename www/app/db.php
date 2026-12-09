@@ -422,6 +422,19 @@ SQL);
         $pdo->exec('PRAGMA user_version = 11');
         $pdo->commit();
     }
+    if ($v < 12) {
+        // 2.3: Überhang-Preis nur noch je Paket (bisheriger Standard wird fest eingetragen);
+        // Produkte bekommen „auch fürs Gruppenfoto“ – Sticker gibt es nicht als Gruppenfoto
+        $pdo->beginTransaction();
+        $pdo->exec(<<<'SQL'
+UPDATE packages SET digital_extra_cents = COALESCE((SELECT CAST(v AS INTEGER) FROM settings WHERE k = 'digital_extra_cents' AND v <> ''), 900)
+  WHERE digital_extra_cents IS NULL;
+ALTER TABLE products ADD COLUMN group_ok INTEGER NOT NULL DEFAULT 1;
+UPDATE products SET group_ok = 0 WHERE lower(name) LIKE '%sticker%' OR lower(lab_code) LIKE '%sticker%';
+SQL);
+        $pdo->exec('PRAGMA user_version = 12');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

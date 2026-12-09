@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Дӏа ца валар дӏахьажа',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Баркалла, оха дӏаяздина: хьан берана сурт дийр дац.',
     'Bestellen musst du nichts.' => 'Хьуна цхьа а хӀума заказ дан ца оьшу.',
+    'Schritt {x} von {y}' => '{y} гӀулчех {x}-гӀа',
     '@mail' => [
         'online' => ['{kind} суьрташ онлайн ду', 'Маршалла, {eltern},
 

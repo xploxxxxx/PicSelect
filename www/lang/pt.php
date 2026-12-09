@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Enviar a desistência',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Obrigado, registámos: o teu filho não será fotografado.',
     'Bestellen musst du nichts.' => 'Não precisas de encomendar nada.',
+    'Schritt {x} von {y}' => 'Passo {x} de {y}',
     '@mail' => [
         'online' => ['As fotos de {kind} estão online', 'Olá {eltern},
 

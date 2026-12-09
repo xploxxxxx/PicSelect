@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Αποστολή ακύρωσης',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Ευχαριστούμε, το σημειώσαμε: το παιδί σου δεν θα φωτογραφηθεί.',
     'Bestellen musst du nichts.' => 'Δεν χρειάζεται να παραγγείλεις τίποτα.',
+    'Schritt {x} von {y}' => 'Βήμα {x} από {y}',
     '@mail' => [
         'online' => ['Οι φωτογραφίες του παιδιού {kind} είναι online', 'Γεια σας {eltern},
 

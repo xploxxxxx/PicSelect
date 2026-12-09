@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Vekişînê bişîne',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Spas, me nivîsand: wêneyê zarokê te nayê kişandin.',
     'Bestellen musst du nichts.' => 'Ne hewce ye tu tiştekî ferman bikî.',
+    'Schritt {x} von {y}' => 'Gav {x} ji {y}',
     '@mail' => [
         'online' => ['Wêneyên {kind} li ser înternetê ne', 'Silav {eltern},
 

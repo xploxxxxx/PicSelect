@@ -839,15 +839,15 @@ case 'products':
 case 'product_save':
     $data = [
         trim($_POST['name'] ?? ''), trim($_POST['description'] ?? ''), trim($_POST['lab_code'] ?? ''),
-        parse_money((string)($_POST['price'] ?? '0')), isset($_POST['active']) ? 1 : 0, (int)($_POST['sort'] ?? 0),
+        parse_money((string)($_POST['price'] ?? '0')), isset($_POST['active']) ? 1 : 0, (int)($_POST['sort'] ?? 0), isset($_POST['group_ok']) ? 1 : 0,
     ];
     if ($data[0] === '') {
         flash('Name fehlt.', 'err');
     } elseif ($id) {
-        q('UPDATE products SET name=?, description=?, lab_code=?, price_cents=?, active=?, sort=? WHERE id=?', array_merge($data, [$id]));
+        q('UPDATE products SET name=?, description=?, lab_code=?, price_cents=?, active=?, sort=?, group_ok=? WHERE id=?', array_merge($data, [$id]));
         flash('Produkt gespeichert.');
     } else {
-        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort) VALUES (?,?,?,?,?,?)', $data);
+        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort, group_ok) VALUES (?,?,?,?,?,?,?)', $data);
         flash('Produkt angelegt.');
     }
     redirect('admin.php?a=products');
@@ -898,11 +898,6 @@ case 'package_delete':
     redirect('admin.php?a=products');
 
 case 'package_setting':
-    if (($_POST['only'] ?? '') === 'extra') {
-        set_setting('digital_extra_cents', (string)max(0, parse_money((string)($_POST['digital_extra'] ?? '9'))));
-        flash('Gespeichert.');
-        redirect('admin.php?a=products');
-    }
     set_setting('require_package', isset($_POST['require_package']) ? '1' : '0');
     flash('Gespeichert.');
     redirect('admin.php?a=products');

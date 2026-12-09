@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Dir ka-noqoshada',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Mahadsanid, waan qornay: ilmahaaga lama sawiri doono.',
     'Bestellen musst du nichts.' => 'Uma baahnid inaad wax dalbato.',
+    'Schritt {x} von {y}' => 'Tallaabada {x} ee {y}',
     '@mail' => [
         'online' => ['Sawirrada {kind} waa online', 'Salaan {eltern},
 

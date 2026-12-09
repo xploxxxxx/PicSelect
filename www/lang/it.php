@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Invia la rinuncia',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Grazie, abbiamo preso nota: tuo figlio non verrà fotografato.',
     'Bestellen musst du nichts.' => 'Non devi ordinare nulla.',
+    'Schritt {x} von {y}' => 'Passo {x} di {y}',
     '@mail' => [
         'online' => ['Le foto di {kind} sono online', 'Buongiorno {eltern},
 

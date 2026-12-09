@@ -191,3 +191,12 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Fragebogen „Keine Bestellung“ + Nein: Knopf „Abmeldung senden“, Danke-Seite „wir haben es vermerkt“, Mail „Abmeldung: …“
 - [ ] Paket füllen und Extras: Weiter-Knopf erst am Seitenende, unten in der Leiste der Pfeil „↓ Weiter“
 - [ ] Extras: Produkt hinzufügen, Menge ändern, Datei-Upgrade – die Seite springt nicht
+
+## Neu in 2.3.0
+
+- [ ] Elternbereich am Handy: Kopfzeile mit Studio, Sprache und Warenkorb-Symbol (Zahl), Schritt-Leiste „Schritt x von 5“, schwebende Leiste unten
+- [ ] Startseite, Fragebogen, Danke-Seite, Download-Bereich, Datenschutz und Impressum im gleichen Stil
+- [ ] „Abmelden“ unten in der Fußzeile
+- [ ] Vorlagen & Produkte: kein Feld „Standard-Aufpreis“ mehr; bei allen Paketen steht der bisherige Betrag beim Überhang
+- [ ] Produkt „16x Fotosticker“: Häkchen „auch fürs Gruppenfoto“ ist aus; beim Gruppenfoto weder in den Extras noch bei „Gruppenfoto als“
+- [ ] Gruppenfotos bleiben als Abzug bestellbar

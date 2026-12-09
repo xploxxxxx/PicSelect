@@ -108,10 +108,11 @@ function single_file_cents(): ?int
     return null;
 }
 
-function digital_extra_cents(array $pkg): int
+/** Überhang-Preis je weiterer Datei mit Datei-Upgrade (je Paket), oder null: dann kostet jede weitere Datei den normalen Preis. */
+function digital_extra_cents(array $pkg): ?int
 {
     $v = $pkg['digital_extra_cents'] ?? null;
-    return $v === null || $v === '' ? (int)setting('digital_extra_cents', '900') : (int)$v;
+    return $v === null || $v === '' ? null : (int)$v;
 }
 
 /** Hat das Paket überhaupt ein Datei-Upgrade? (kein Preis = keines) */
@@ -152,7 +153,7 @@ function digital_quote(array $pkg, array $pkgPhotos, array $extraPhotos, array $
     $ex = array_values(array_diff(array_unique(array_map('intval', $extraPhotos)), $owned, $pk));
     $n = max(1, (int)$pkg['n_photos']);
     $cents = count($pk) >= $n ? $offer : (int)round($offer * count($pk) / $n);
-    $cents += count($ex) * digital_extra_cents($pkg);
+    $cents += count($ex) * (digital_extra_cents($pkg) ?? (single_file_cents() ?? 0));
     $gr = (int)$pkg['digital_group'] ? array_values(array_diff(array_map('intval', $groupPhotos), $owned)) : [];
     $single = single_file_cents();
     if ($single !== null) {
@@ -192,9 +193,12 @@ function package_form_fields(?array $pk, bool $locked = false): string
     while (count($items) < 4) {
         $items[] = ['product' => null, 'qty' => 0];
     }
-    $opt = function (?int $sel) use ($products): string {
+    $opt = function (?int $sel, bool $forGroup = false) use ($products): string {
         $o = '<option value="">—</option>';
         foreach ($products as $p) {
+            if ($forGroup && !(int)($p['group_ok'] ?? 1) && $sel !== (int)$p['id']) {
+                continue; // z. B. Sticker gibt es nicht als Gruppenfoto
+            }
             $o .= '<option value="' . $p['id'] . '"' . ($sel === (int)$p['id'] ? ' selected' : '') . '>' . h($p['name']) . ' · ' . money((int)$p['price_cents']) . ((int)$p['active'] ? '' : ' (nur im Paket)') . '</option>';
         }
         return $o;
@@ -221,13 +225,11 @@ function package_form_fields(?array $pk, bool $locked = false): string
         <div class="row">
           <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="with_group" <?= !$pk || $pk['with_group'] ? 'checked' : '' ?>> mit Gruppenfoto</label></div>
           <div class="shrink" style="width:70px"><label>Stk.</label><input type="number" name="group_qty" min="1" max="20" value="<?= max(1, (int)($pk['group_qty'] ?? 1)) ?>"></div>
-          <div style="flex:3"><label>Gruppenfoto als</label><select name="group_product"><?= $opt(isset($pk['group_product_id']) ? (int)$pk['group_product_id'] : null) ?></select></div>
+          <div style="flex:3"><label>Gruppenfoto als</label><select name="group_product"><?= $opt(isset($pk['group_product_id']) ? (int)$pk['group_product_id'] : null, true) ?></select></div>
         </div>
         <div class="row">
           <div class="shrink" style="width:170px"><label>Datei-Upgrade Paketfotos €</label><input type="text" name="digital_price" value="<?= $pk && (int)$pk['digital_price_cents'] ? $m($pk['digital_price_cents']) : '' ?>" placeholder="leer = keines"></div>
-          <?php $std = $m(setting('digital_extra_cents', '900')); $own = $pk && ($pk['digital_extra_cents'] ?? null) !== null; ?>
-          <div class="shrink" style="width:190px"><label>je weiteres Foto (Überhang) €</label><input type="text" name="digital_extra" value="<?= h($own ? $m($pk['digital_extra_cents']) : $std) ?>">
-            <?php if (!$own): ?><input type="hidden" name="digital_extra_std" value="<?= h($std) ?>"><?php endif; ?><span class="small muted"><?= $own ? 'eigener Preis für dieses Paket' : 'Standard aus den Einstellungen' ?></span></div>
+          <div class="shrink" style="width:190px"><label>je weiteres Foto (Überhang) €</label><input type="text" name="digital_extra" value="<?= $pk ? h($m($pk['digital_extra_cents'] ?? null)) : '' ?>" placeholder="leer = Einzelpreis"></div>
           <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="digital_group" <?= $pk && $pk['digital_group'] ? 'checked' : '' ?>> auch Gruppenfoto als Datei</label></div>
           <div class="shrink" style="width:150px"><label>Erst ab … Lieblingsfotos</label><input type="number" name="min_favs" min="0" max="99" value="<?= (int)($pk['min_favs'] ?? 0) ?: '' ?>" placeholder="immer zeigen"></div>
           <div class="shrink" style="width:80px"><label>Reihenf.</label><input type="number" name="sort" value="<?= (int)($pk['sort'] ?? 0) ?>"></div>
@@ -235,7 +237,7 @@ function package_form_fields(?array $pk, bool $locked = false): string
         </div>
         <p class="small muted" style="margin:4px 0 0">Jedes Stück ist ein Platz, den die Eltern mit einem Lieblingsfoto füllen – das teuerste Produkt zuerst, dasselbe Foto darf mehrfach vorkommen.
           „Erst ab … Lieblingsfotos“: Eltern sehen das Paket erst, wenn sie so viele Lieblingsfotos markiert haben; in der Anmeldung kommt es nicht vor.
-          Datei-Upgrade: Paketfotos zum Upgrade-Preis (weniger verschiedene Fotos = anteilig), jedes weitere bestellte Foto zum Überhang-Preis. Schon gekaufte Dateien werden nicht noch einmal verrechnet, und das Upgrade kostet nie mehr als alle Dateien einzeln.<?= $pk ? '<br><b>Eltern sehen:</b> ' . h(package_contents($pk)) : '' ?></p>
+          Datei-Upgrade: Paketfotos zum Upgrade-Preis (weniger verschiedene Fotos = anteilig), jedes weitere bestellte Foto zum Überhang-Preis (leer = normaler Preis der Datei). Schon gekaufte Dateien werden nicht noch einmal verrechnet, und das Upgrade kostet nie mehr als alle Dateien einzeln.<?= $pk ? '<br><b>Eltern sehen:</b> ' . h(package_contents($pk)) : '' ?></p>
     <?php
     return (string)ob_get_clean();
 }
@@ -251,9 +253,6 @@ function package_form_read(): array
         }
     }
     $extra = trim((string)($_POST['digital_extra'] ?? ''));
-    if ($extra !== '' && isset($_POST['digital_extra_std']) && parse_money($extra) === parse_money((string)$_POST['digital_extra_std'])) {
-        $extra = ''; // Standard bleibt Standard: ändert sich mit der Einstellung
-    }
     $f = [
         'name' => trim((string)($_POST['name'] ?? '')),
         'description' => trim((string)($_POST['description'] ?? '')),
@@ -279,6 +278,8 @@ function package_form_read(): array
         $err = 'Ein Paket braucht Wunschfotos oder das Gruppenfoto.';
     } elseif ($f['with_group'] && !$f['group_product_id']) {
         $err = 'Bitte wählen, als welches Produkt das Gruppenfoto ins Paket kommt.';
+    } elseif ($f['with_group'] && !(int)(products_all()[$f['group_product_id']]['group_ok'] ?? 1)) {
+        $err = 'Dieses Produkt gibt es nicht fürs Gruppenfoto (Häkchen „auch fürs Gruppenfoto“ beim Produkt).';
     }
     $slots = array_sum(array_column($items, 'q'));
     if (!$err && $f['n_photos'] > $slots && $slots > 0) {

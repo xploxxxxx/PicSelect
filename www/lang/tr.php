@@ -364,6 +364,7 @@ return [
     'Abmeldung senden' => 'Katılmama bildirimini gönder',
     'Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.' => 'Teşekkürler, not ettik: Çocuğunuzun fotoğrafı çekilmeyecek.',
     'Bestellen musst du nichts.' => 'Sipariş vermenize gerek yok.',
+    'Schritt {x} von {y}' => 'Adım {x} / {y}',
     '@mail' => [
         'online' => ['{kind} adlı çocuğun fotoğrafları çevrimiçi', 'Merhaba {eltern},
 

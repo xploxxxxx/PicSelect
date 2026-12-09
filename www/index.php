@@ -286,6 +286,7 @@ function basket(array $c): array
     $prods = products_by_id();
     $allowed = $ready ? extra_photo_ids($c, $st) : [];
     $noGroupFile = $ready && !group_file_ok($c, $st) ? group_photos_of($c) : [];
+    $groupIds = $ready ? group_photos_of($c) : [];
     $items = [];
     foreach ($ready ? ($_SESSION['add'][$cid] ?? []) : [] as $pid => $list) {
         $pid = (int)$pid;
@@ -300,6 +301,9 @@ function basket(array $c): array
             }
             if (product_has_file($pr) && in_array($pid, $noGroupFile, true)) {
                 continue; // Gruppenfoto als Datei nur, wenn das Paket es enthält
+            }
+            if (!(int)($pr['group_ok'] ?? 1) && in_array($pid, $groupIds, true)) {
+                continue; // z. B. Sticker gibt es nicht als Gruppenfoto
             }
             $unit = (int)$pr['price_cents'];
             $note = '';
@@ -337,7 +341,7 @@ function basket(array $c): array
         $lines += $i['qty'];
         $hasFiles = $hasFiles || product_has_file($prods[$i['product']]);
     }
-    return compact('st', 'had', 'pkgOk', 'ready', 'dq', 'dig', 'hasFile', 'items', 'total', 'lines', 'hasFiles', 'allowed', 'noGroupFile');
+    return compact('st', 'had', 'pkgOk', 'ready', 'dq', 'dig', 'hasFile', 'items', 'total', 'lines', 'hasFiles', 'allowed', 'noGroupFile', 'groupIds');
 }
 
 function cart_count(): int
@@ -633,7 +637,8 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
         $prod = (int)($_POST['product'] ?? 0);
         $b = basket($c);
         if ($open && in_array($pid, $b['allowed'], true) && isset(products_by_id()[$prod])
-            && !(product_has_file(products_by_id()[$prod]) && in_array($pid, $b['noGroupFile'], true))) {
+            && !(product_has_file(products_by_id()[$prod]) && in_array($pid, $b['noGroupFile'], true))
+            && !(!(int)(products_by_id()[$prod]['group_ok'] ?? 1) && in_array($pid, $b['groupIds'], true))) {
             $cur = (int)($_SESSION['add'][$cid][$pid][$prod] ?? 0);
             $new = isset($_POST['qty']) ? (int)$_POST['qty'] : $cur + (int)($_POST['delta'] ?? 1);
             $new = max(0, min(product_has_file(products_by_id()[$prod]) ? 1 : 20, $new));
@@ -829,14 +834,18 @@ function page_head(string $title, bool $cart = true): void
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · <?= h($studio) ?></title>
 <link rel="stylesheet" href="assets/style.css?v=13">
-</head><body>
+<link rel="stylesheet" href="assets/eltern.css?v=1">
+<meta name="theme-color" content="#f5f5f7">
+</head><body class="eltern">
 <header class="top"><div class="wrap">
   <a class="brand" href="index.php"><?= h($studio) ?></a>
   <nav></nav>
   <?= lang_switcher() ?>
-  <?php if ($kids && $cart): ?>
-    <a href="index.php?p=review" class="btn small"><?= h(t('Warenkorb')) ?> (<span id="cartCount"><?= cart_count() ?></span>)</a>
-    <a href="index.php?p=logout" class="small"><?= h(t('Abmelden')) ?></a>
+  <?php if ($kids && $cart): $n = cart_count(); ?>
+    <a href="index.php?p=review" class="cartbtn" aria-label="<?= h(t('Warenkorb')) ?>" title="<?= h(t('Warenkorb')) ?>">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg>
+      <span id="cartCount" class="cartn<?= $n ? '' : ' zero' ?>"><?= $n ?></span>
+    </a>
   <?php endif; ?>
 </div></header>
 <main><div class="wrap">
@@ -847,9 +856,11 @@ function page_head(string $title, bool $cart = true): void
 
 function page_foot(): void
 {
+    global $kids;
     $c = setting('contact');
     echo '</div></main><footer class="foot"><div class="wrap">' . h(setting('studio_name')) . ($c ? ' · ' . h($c) : '') .
-        '<br>' . h(t(setting('privacy_text'))) . '<br><a href="index.php?p=datenschutz">' . h(t('Datenschutz')) . '</a> · <a href="index.php?p=impressum">' . h(t('Impressum')) . '</a></div></footer>' . shield_script() . '</body></html>';
+        '<br>' . h(t(setting('privacy_text'))) . '<br><a href="index.php?p=datenschutz">' . h(t('Datenschutz')) . '</a> · <a href="index.php?p=impressum">' . h(t('Impressum')) . '</a>' .
+        ($kids ? ' · <a href="index.php?p=logout">' . h(t('Abmelden')) . '</a>' : '') . '</div></footer>' . shield_script() . '</body></html>';
 }
 
 /**
@@ -1223,17 +1234,19 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
     $stepNo = ['gallery' => 1, 'package' => 2, 'fill' => 3, 'extras' => 4, 'review' => 5][$p];
     $reach = ['gallery' => true, 'package' => $ordered === null && (bool)$allowedPk, 'fill' => (bool)$st, 'extras' => ($st && $st['complete']) || $ordered !== null || !$st, 'review' => true];
     $steps = function () use ($stepNo, $reach, $cid, $ordered): string {
+        // Fortschritt als schmale Leiste: ein Abschnitt je Schritt (erreichbare Schritte sind antippbar), darunter „Schritt 2 von 5 · Paket wählen“
         $labels = ['gallery' => t('Lieblingsfotos'), 'package' => t('Paket wählen'), 'fill' => t('Paket füllen'), 'extras' => t('Extras'), 'review' => t('Übersicht')];
-        $h = '<ol class="steps">';
+        $h = '<nav class="stepbar" aria-label="' . h(t('Schritt {x} von {y}', ['x' => $stepNo, 'y' => count($labels)])) . '"><ol>';
         $n = 0;
         foreach ($labels as $k => $l) {
             $n++;
             $done = $n < $stepNo || ($ordered !== null && in_array($k, ['package', 'fill'], true));
-            $inner = '<span>' . ($done && $n !== $stepNo ? '✓' : $n) . '</span>' . h($l);
             $link = $reach[$k] && $n !== $stepNo && !($ordered !== null && in_array($k, ['package', 'fill'], true));
-            $h .= '<li' . ($n === $stepNo ? ' aria-current="step"' : '') . ($done ? ' class="done"' : '') . '>' . ($link ? '<a href="index.php?p=' . $k . '&child=' . $cid . '">' . $inner . '</a>' : $inner) . '</li>';
+            $cls = $n === $stepNo ? 'cur' : ($done ? 'done' : '');
+            $inner = '<span class="sr">' . h($l) . '</span>';
+            $h .= '<li class="' . $cls . '"' . ($n === $stepNo ? ' aria-current="step"' : '') . ' title="' . h($l) . '">' . ($link ? '<a href="index.php?p=' . $k . '&child=' . $cid . '">' . $inner . '</a>' : $inner) . '</li>';
         }
-        return $h . '</ol>';
+        return $h . '</ol><div class="plabel">' . h(t('Schritt {x} von {y}', ['x' => $stepNo, 'y' => count($labels)])) . ' · <b>' . h(array_values($labels)[$stepNo - 1]) . '</b></div></nav>';
     };
 
     page_head(t('Galerie') . ' ' . child_name($c));
@@ -1436,7 +1449,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             echo '<div class="card upsell" id="dateien"><div class="row" style="align-items:center"><div style="flex:3;min-width:0"><div class="step">' . h(t('Datei-Upgrade')) . '</div><b>' .
                 h(($nd === 1 ? t('1 Foto aus deinem Paket als Datei') : t('{n} Fotos aus deinem Paket als Datei', ['n' => $nd])) . ($dq['grp'] ? ' + ' . t('Gruppenfoto als Datei') : '')) . ' · ' . money((int)$dq['cents']) . '</b>' .
                 '<p class="small muted" style="margin:.3em 0 0">' . h(t('Hochauflösend, für den privaten Gebrauch.')) . ($sf && $sf * $nd > (int)$dq['cents'] ? ' ' . h(t('Einzeln würden die Dateien {betrag} kosten.', ['betrag' => money($sf * $nd)])) : '') .
-                ' ' . h(t('Mit dem Upgrade kostet jede weitere Datei nur {preis}.', ['preis' => money(digital_extra_cents($dq['pkg_row']))])) . '</p></div>' .
+                (digital_extra_cents($dq['pkg_row']) !== null ? ' ' . h(t('Mit dem Upgrade kostet jede weitere Datei nur {preis}.', ['preis' => money(digital_extra_cents($dq['pkg_row']))])) : '') . '</p></div>' .
                 '<form method="post" action="index.php?p=dig_set" class="shrink">' . csrf_field() . $hidden . '<input type="hidden" name="back" value="extras"><input type="hidden" name="on" value="' . ($on ? '' : '1') . '">' .
                 '<button class="btn' . ($on ? ' ghost' : '') . '">' . h($on ? '✓ ' . t('Dabei – entfernen') : t('Dazunehmen')) . '</button></form></div></div>';
         }
@@ -1460,11 +1473,14 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         foreach ($b['items'] as $i) {
             $byPhoto[$i['photo']][] = $i;
         }
-        $prodOpts = $prodOptsNoFile = '';
+        $prodOpts = $prodOptsGroup = $prodOptsGroupNoFile = '';
         foreach ($prods as $pr) {
             $o = '<option value="' . $pr['id'] . '">' . h(product_short($pr)) . ' · ' . money((int)$pr['price_cents']) . '</option>';
             $prodOpts .= $o;
-            $prodOptsNoFile .= product_has_file($pr) ? '' : $o; // Gruppenfoto ohne „auch Gruppenfoto als Datei“
+            if ((int)($pr['group_ok'] ?? 1)) { // fürs Gruppenfoto: ohne Sticker usw.
+                $prodOptsGroup .= $o;
+                $prodOptsGroupNoFile .= product_has_file($pr) ? '' : $o; // ohne „auch Gruppenfoto als Datei“ keine Dateien
+            }
         }
         echo '<div class="card"><table class="xtab">';
         $sum = 0;
@@ -1486,7 +1502,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
                     '<b class="nowrap">' . money($i['skip'] ? 0 : $i['unit'] * $i['qty']) . '</b></div>';
             }
             echo '<form method="post" action="index.php?p=add_set" class="xadd">' . csrf_field() . $hidden . '<input type="hidden" name="photo" value="' . $pid . '">' .
-                '<select name="product" aria-label="' . h(t('Produkt')) . '">' . (in_array($pid, $b['noGroupFile'], true) ? $prodOptsNoFile : $prodOpts) . '</select><button class="btn small ghost" name="delta" value="1">+ ' . h(t('Hinzufügen')) . '</button></form></td></tr>';
+                '<select name="product" aria-label="' . h(t('Produkt')) . '">' . (in_array($pid, $b['groupIds'], true) ? (in_array($pid, $b['noGroupFile'], true) ? $prodOptsGroupNoFile : $prodOptsGroup) : $prodOpts) . '</select><button class="btn small ghost" name="delta" value="1">+ ' . h(t('Hinzufügen')) . '</button></form></td></tr>';
         }
         echo '</table></div>';
         bar(($sum || $b['dig'] ? h(t('Extras:')) . ' <b>' . money($sum + ($b['dig'] ? (int)$b['dig']['cents'] : 0)) . '</b>' : h(t('Keine Extras gewählt'))), to_next_link());

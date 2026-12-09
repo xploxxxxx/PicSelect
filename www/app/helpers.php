@@ -245,12 +245,10 @@ function photo_variant(array $p, string $size): ?string
     $nh = max(1, (int)round($hgt * $scale));
     $dst = imagecreatetruecolor($nw, $nh);
     imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $hgt);
-    imagedestroy($img);
     if ($wm) {
         apply_watermark($dst);
     }
     imagejpeg($dst, $cache, 82);
-    imagedestroy($dst);
     return $cache;
 }
 
@@ -271,8 +269,6 @@ function apply_watermark($img): void
         imagesavealpha($tmp, true);
         imagecopyresampled($tmp, $wm, 0, 0, 0, 0, $tw, $th, $lw, $lh);
         imagecopy($img, $tmp, (int)(($w - $tw) / 2), (int)(($hgt - $th) / 2), 0, 0, $tw, $th);
-        imagedestroy($tmp);
-        imagedestroy($wm);
     }
     $text = setting('watermark_text', 'MUSTER');
     if ($text === '') {

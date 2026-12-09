@@ -103,8 +103,6 @@ function make_preview(string $src, string $dst, int $max = 2000, int $quality = 
     $dstImg = imagecreatetruecolor(max(1, (int)round($w * $s)), max(1, (int)round($h * $s)));
     imagecopyresampled($dstImg, $img, 0, 0, 0, 0, imagesx($dstImg), imagesy($dstImg), $w, $h);
     $ok = imagejpeg($dstImg, $dst, $quality);
-    imagedestroy($img);
-    imagedestroy($dstImg);
     return $ok;
 }
 
@@ -173,10 +171,6 @@ function upscale_jpeg(string $src, string $dst, float $factor): bool
     }
     $out = imagescale($img, (int)round($info[0] * $factor), (int)round($info[1] * $factor), IMG_BILINEAR_FIXED);
     $ok = $out && imagejpeg($out, $dst, 92);
-    imagedestroy($img);
-    if ($out) {
-        imagedestroy($out);
-    }
     return $ok;
 }
 

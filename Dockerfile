@@ -1,6 +1,9 @@
 # PicSelect – Galerie, Admin und Hintergrunddienst (ein Image für web und worker)
 # chromium erzeugt die PDFs (Karten, Listen) aus den Druckansichten
-FROM php:8.3-apache
+# PHP 8.5 (aktuell 8.5.13) auf Debian 13 „trixie“. „8.5“ nimmt beim Neubau immer die neueste 8.5.x mit Sicherheitsupdates.
+# Fest auf eine Version: docker compose build --build-arg PHP_VERSION=8.5.13
+ARG PHP_VERSION=8.5
+FROM php:${PHP_VERSION}-apache-trixie
 
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \

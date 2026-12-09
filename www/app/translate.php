@@ -78,15 +78,21 @@ function tr_key(): string
     return trim(setting('anthropic_api_key'));
 }
 
+/** Fehler, bei dem weitere Versuche gerade nichts bringen (Schlüssel, Guthaben, Netz) – dann ganz anhalten. */
+class TrFatal extends RuntimeException
+{
+}
+
 /**
  * Einen Text über die Claude-Schnittstelle in alle Sprachen übersetzen.
+ * Die Antwort kommt als Werkzeug-Aufruf mit festem Schema – damit ist sie immer gültiges JSON.
+ * Lange Texte (z. B. die Einwilligung) werden in mehreren Durchgängen zu je einigen Sprachen übersetzt.
  * Gibt [Sprache => Übersetzung] zurück oder wirft eine Exception mit verständlicher Meldung.
  */
 function tr_translate_one(string $src): array
 {
-    $key = tr_key();
-    if ($key === '') {
-        throw new RuntimeException('Kein API-Schlüssel eingetragen (Einstellungen → Übersetzungen).');
+    if (tr_key() === '') {
+        throw new TrFatal('Kein API-Schlüssel eingetragen (Einstellungen → Übersetzungen).');
     }
     $langs = [];
     foreach (LANGS as $code => [$native, $de]) {
@@ -94,25 +100,45 @@ function tr_translate_one(string $src): array
             $langs[$code] = $de;
         }
     }
-    $system = 'Du übersetzt kurze Texte für ein Online-Bestellsystem für Kindergarten- und Schulfotos in Österreich. '
+    $per = mb_strlen($src) <= 120 ? count($langs) : (mb_strlen($src) <= 400 ? 7 : 4);
+    $res = [];
+    foreach (array_chunk($langs, $per, true) as $chunk) {
+        $res += tr_request($src, $chunk);
+    }
+    return $res;
+}
+
+/** Eine Anfrage an die Claude-Schnittstelle für einige Sprachen. */
+function tr_request(string $src, array $langs): array
+{
+    $key = tr_key();
+    $system = 'Du übersetzt Texte für ein Online-Bestellsystem für Kindergarten- und Schulfotos in Österreich. '
         . 'Die Leser sind Eltern. Sprich sie mit „du“ an bzw. in der vertrauten Form der Zielsprache, wo das üblich ist. '
-        . 'Übersetze natürlich und knapp, nicht wörtlich. Formate wie 13×18, 10×15, Zahlen, Preise, Eigennamen und Markennamen bleiben unverändert. '
+        . 'Übersetze natürlich, vollständig und inhaltlich genau, nicht wörtlich. Formate wie 13×18, 10×15, Zahlen, Preise, Eigennamen und Markennamen bleiben unverändert. '
         . 'Paketnamen wie „Premium-Paket“ als natürlichen Produktnamen der Zielsprache. Platzhalter in geschweiften Klammern wie {datum} bleiben genau so stehen. '
         . 'Kurdisch = Kurmandschi in lateinischer Schrift, Dari = afghanisches Persisch, Serbisch in lateinischer Schrift. '
-        . 'Antworte ausschließlich mit einem JSON-Objekt: Schlüssel ist der Sprachcode, Wert die Übersetzung. Keine Erklärungen.';
-    $user = "Sprachen (Code: Sprache):\n" . implode("\n", array_map(fn($c, $n) => "$c: $n", array_keys($langs), $langs))
-        . "\n\nText auf Deutsch:\n" . $src;
+        . 'Gib das Ergebnis ausschließlich über das Werkzeug „uebersetzungen“ zurück.';
+    $props = [];
+    foreach ($langs as $code => $de) {
+        $props[$code] = ['type' => 'string', 'description' => 'Übersetzung auf ' . $de];
+    }
     $body = json_encode([
         'model' => setting('anthropic_model', 'claude-sonnet-5-5') ?: 'claude-sonnet-5-5',
-        'max_tokens' => 4000,
+        'max_tokens' => 8000,
         'system' => $system,
-        'messages' => [['role' => 'user', 'content' => $user]],
+        'tools' => [[
+            'name' => 'uebersetzungen',
+            'description' => 'Die Übersetzungen des Textes, je Sprachcode eine.',
+            'input_schema' => ['type' => 'object', 'properties' => $props, 'required' => array_keys($langs)],
+        ]],
+        'tool_choice' => ['type' => 'tool', 'name' => 'uebersetzungen'],
+        'messages' => [['role' => 'user', 'content' => "Übersetze diesen deutschen Text in: " . implode(', ', array_map(fn($c, $n) => "$n ($c)", array_keys($langs), $langs)) . "\n\n" . $src]],
     ], JSON_UNESCAPED_UNICODE);
     $ctx = stream_context_create(['http' => [
         'method' => 'POST',
         'header' => "content-type: application/json\r\nx-api-key: $key\r\nanthropic-version: " . TR_API_VERSION . "\r\n",
         'content' => $body,
-        'timeout' => 90,
+        'timeout' => 120,
         'ignore_errors' => true,
     ]]);
     $resp = @file_get_contents(TR_ENDPOINT, false, $ctx);
@@ -122,28 +148,37 @@ function tr_translate_one(string $src): array
         $status = (int)$m[1];
     }
     if ($resp === false) {
-        throw new RuntimeException('Die Claude-Schnittstelle ist nicht erreichbar (Internetverbindung des Servers prüfen).');
+        throw new TrFatal('Die Claude-Schnittstelle ist nicht erreichbar (Internetverbindung des Servers prüfen).');
     }
     $j = json_decode($resp, true);
     if ($status >= 400 || !is_array($j) || isset($j['error'])) {
         $msg = (string)($j['error']['message'] ?? ('HTTP ' . $status));
-        if ($status === 401) {
-            $msg = 'Der API-Schlüssel ist ungültig.';
-        } elseif ($status === 400 && stripos($msg, 'credit') !== false) {
-            $msg = 'Kein Guthaben mehr in der Claude Console (API-Guthaben aufgebraucht).';
-        } elseif ($status === 429) {
-            $msg = 'Zu viele Anfragen – es wird später noch einmal versucht.';
+        if ($status === 401 || $status === 403) {
+            throw new TrFatal('Der API-Schlüssel ist ungültig.');
         }
-        throw new RuntimeException($msg);
+        if (stripos($msg, 'credit') !== false || stripos($msg, 'billing') !== false) {
+            throw new TrFatal('Kein Guthaben mehr in der Claude Console (API-Guthaben aufgebraucht).');
+        }
+        if ($status === 429 || $status === 529 || $status >= 500) {
+            throw new TrFatal('Die Schnittstelle ist gerade überlastet – es wird später noch einmal versucht.');
+        }
+        throw new RuntimeException('Schnittstelle: ' . mb_substr($msg, 0, 200));
     }
-    $text = '';
+    $out = null;
     foreach ((array)($j['content'] ?? []) as $c) {
-        if (($c['type'] ?? '') === 'text') {
-            $text .= $c['text'];
+        if (($c['type'] ?? '') === 'tool_use' && is_array($c['input'] ?? null)) {
+            $out = $c['input'];
         }
     }
-    if (!preg_match('/\{.*\}/s', $text, $m) || !is_array($out = json_decode($m[0], true))) {
-        throw new RuntimeException('Die Antwort der Schnittstelle war nicht lesbar.');
+    if ($out === null) { // zur Sicherheit: JSON im Text
+        $text = implode('', array_map(fn($c) => (string)($c['text'] ?? ''), (array)($j['content'] ?? [])));
+        if (preg_match('/\{.*\}/s', $text, $m)) {
+            $out = json_decode($m[0], true);
+        }
+    }
+    if (!is_array($out)) {
+        $why = ($j['stop_reason'] ?? '') === 'max_tokens' ? 'Antwort abgeschnitten (Text zu lang)' : 'Antwort nicht lesbar';
+        throw new RuntimeException($why . ' – Modell ' . ($j['model'] ?? '?') . ', Ende: ' . ($j['stop_reason'] ?? '?'));
     }
     $res = [];
     foreach ($langs as $code => $_) {
@@ -151,6 +186,9 @@ function tr_translate_one(string $src): array
         if ($v !== '') {
             $res[$code] = $v;
         }
+    }
+    if (!$res) {
+        throw new RuntimeException('Die Antwort enthielt keine Übersetzungen.');
     }
     return $res;
 }
@@ -183,6 +221,7 @@ function tr_run(int $max = 5): array
     $need = count(LANGS) - 1;
     $status = tr_status();
     $done = 0;
+    $err = null;
     foreach (array_keys(tr_sources()) as $src) {
         if (($status[$src]['n'] ?? 0) >= $need) {
             continue;
@@ -193,19 +232,25 @@ function tr_run(int $max = 5): array
         try {
             tr_store($src, tr_translate_one($src));
             $done++;
-        } catch (Throwable $e) {
-            set_setting('tr_last_error', date('d.m.Y H:i') . ': ' . $e->getMessage());
-            if (function_exists('worker_log')) {
-                worker_log('Übersetzung: ' . $e->getMessage(), 'error');
-            }
-            return [$done, $e->getMessage()];
+        } catch (TrFatal $e) {
+            $err = $e->getMessage();
+            break;
+        } catch (Throwable $e) { // nur dieser Text: merken und mit dem nächsten weitermachen
+            $err = '„' . mb_strimwidth($src, 0, 40, '…') . '“: ' . $e->getMessage();
+            $done++; // zählt als Versuch, damit ein schwieriger Text nicht alle anderen aufhält
         }
     }
-    if ($done) {
+    if ($err !== null) {
+        set_setting('tr_last_error', date('d.m.Y H:i') . ': ' . $err);
+        if (function_exists('worker_log')) {
+            worker_log('Übersetzung: ' . $err, 'error');
+        }
+    }
+    if ($done && $err === null) {
         set_setting('tr_last_error', '');
         if (function_exists('worker_log')) {
             worker_log("Übersetzung: $done Texte in alle Sprachen übersetzt");
         }
     }
-    return [$done, null];
+    return [$done, $err];
 }

@@ -216,7 +216,7 @@ Eine neue Version heißt immer nach ihrer Nummer, zum Beispiel **Version 2.2.3**
 
 Ablauf, am Beispiel Version 2.2.3:
 
-1. Am Mac **„1 Neue Version zum Ausprobieren hochladen“** starten. Das Fenster zeigt „Neu in Version 2.4.1“.
+1. Am Mac **„1 Neue Version zum Ausprobieren hochladen“** starten. Das Fenster zeigt „Neu in Version 2.4.2“.
 2. Im Admin unter **System** steht „Version 2.2.3 ausprobieren“ mit der Liste der Änderungen. Klicken. Vorher wird die Datenbank extra gesichert (`vor-umstieg-….sqlite.gz` im Sicherungsordner). Solange Version 2.2.3 zum Ausprobieren läuft, steht im Menü neben System „2.2.3“. Eltern sehen in dieser Zeit Version 2.2.3.
 3. **Gefällt sie dir:** am Mac **„2 Ausprobierte Version freigeben“**, danach im Admin **„Version 2.2.3 als Hauptversion übernehmen“**. Die Daten bleiben, wie sie sind.
 4. **Gefällt sie dir nicht:** im Admin unter System eine der beiden Möglichkeiten:

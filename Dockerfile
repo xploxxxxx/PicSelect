@@ -22,7 +22,7 @@ COPY server/apache-picselect.conf /etc/apache2/conf-enabled/picselect.conf
 COPY server/php.ini "$PHP_INI_DIR/conf.d/zz-picselect.ini"
 
 COPY www/ /var/www/html/
-COPY VERSION /var/www/html/VERSION
+COPY VERSION CHANGELOG.md /var/www/html/
 RUN chown -R root:root /var/www/html && chmod -R a+rX,go-w /var/www/html
 
 HEALTHCHECK --interval=60s --timeout=10s --start-period=20s \

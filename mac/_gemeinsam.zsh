@@ -18,3 +18,8 @@ paket_auspacken() {
   git remote remove origin
   git remote add origin "$URL"
 }
+# „Was ist neu“ einer Version aus CHANGELOG.md zeigen (Datei als $1, Version als $2)
+neu_in() {
+  [[ -f "$1" ]] || return 0
+  awk -v v="$2" '$0 ~ "^## "v"[[:space:]]*$" {on=1; next} /^## / {on=0} on && /^- / {print "   " $0}' "$1"
+}

@@ -20,7 +20,7 @@ function admin_head(string $title, string $nav = ''): void
     <a href="admin.php?a=products" class="<?= $nav === 'products' ? 'on' : '' ?>">Vorlagen &amp; Produkte</a>
     <a href="admin.php?a=calc" class="<?= $nav === 'calc' ? 'on' : '' ?>">Preiskalkulation</a>
     <a href="admin.php?a=settings" class="<?= $nav === 'settings' ? 'on' : '' ?>">Einstellungen</a>
-    <a href="admin.php?a=system" class="<?= $nav === 'system' ? 'on' : '' ?>">System<?= update_channel()['channel'] === 'test' ? ' <span class="badge offen" title="Test-Version läuft">Test</span>' : (update_available() ? ' <span class="badge offen" title="Neue Version verfügbar">neu</span>' : '') ?></a>
+    <a href="admin.php?a=system" class="<?= $nav === 'system' ? 'on' : '' ?>">System<?= update_channel()['channel'] === 'test' ? ' <span class="badge offen" title="Version zum Ausprobieren">' . h(app_version()) . '</span>' : (update_available() ? ' <span class="badge offen" title="Neue Version verfügbar">neu</span>' : '') ?></a>
     <a href="index.php" target="_blank">Eltern-Ansicht ↗</a>
   </nav>
   <a href="admin.php?a=logout" class="small">Abmelden</a>
@@ -2113,7 +2113,7 @@ function view_system(): void
     $newOrders = $since ? (int)val('SELECT COUNT(*) FROM orders WHERE created_at >= ?', [$since]) : 0;
     $newRegs = $since ? (int)val('SELECT COUNT(*) FROM children WHERE registered_at >= ? OR claimed_at >= ?', [$since, $since]) : 0;
     $schemaNow = (int)db()->query('PRAGMA user_version')->fetchColumn();
-    $promoted = $onTest && $latest !== null && $latest === $cur; // Test-Version wurde am Mac zur Hauptversion freigegeben
+    $promoted = $onTest && $latest !== null && $latest === $cur; // ausprobierte Version wurde am Mac zur Hauptversion freigegeben
     $btn = function (string $mode, string $label, string $confirm, bool $primary = true, string $extra = ''): string {
         return '<form method="post" action="admin.php?a=system_update" style="margin:0" onsubmit="return confirm(' . h(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')">' . csrf_field()
             . '<input type="hidden" name="mode" value="' . h($mode) . '"><button class="btn' . ($primary ? '' : ' ghost') . '"' . $extra . '>' . $label . '</button></form>';
@@ -2124,13 +2124,20 @@ function view_system(): void
     <div class="grid2">
       <div class="card">
         <h2 style="margin-top:0">Update</h2>
+        <?php
+        $vPrev = $ch['main_version'] ?: '?';
+        $notes = function (array $n, string $title): string {
+            return $n ? '<div class="small" style="margin:.4em 0 .8em"><b>' . h($title) . '</b><ul style="margin:.3em 0 0;padding-left:1.2em">' . implode('', array_map(fn($l) => '<li>' . h($l) . '</li>', $n)) . '</ul></div>' : '';
+        };
+        ?>
         <?php if ($onTest): ?>
-        <div class="flash flash-warn"><b>Test-Version <?= h($cur) ?> läuft</b><?= $ch['since'] ? ' seit ' . date('d.m.Y H:i', $ch['since']) : '' ?>. Vorher lief die Hauptversion <b class="mono"><?= h($ch['main_version'] ?: '?') ?></b>.</div>
+        <div class="flash flash-warn">Zum Ausprobieren läuft <b>Version <?= h($cur) ?></b><?= $ch['since'] ? ' seit ' . date('d.m.Y H:i', $ch['since']) : '' ?>. Davor lief <b>Version <?= h($vPrev) ?></b> als Hauptversion.</div>
+        <?= $notes(version_notes($cur), 'Neu in Version ' . $cur . ':') ?>
         <?php endif; ?>
         <table>
-          <tr><td>Installiert</td><td><b class="mono"><?= h($cur) ?></b> <span class="badge<?= $onTest ? ' offen' : ' bezahlt' ?>"><?= $onTest ? 'Test-Version' : 'Hauptversion' ?></span></td></tr>
-          <tr><td>Hauptversion auf GitHub</td><td><b class="mono"><?= h($latest ?? 'unbekannt') ?></b> <span class="small muted">(Branch main)</span></td></tr>
-          <tr><td>Test-Version auf GitHub</td><td><b class="mono"><?= h($latestTest ?? 'keine') ?></b> <span class="small muted">(Branch test)</span></td></tr>
+          <tr><td>Installiert</td><td><b class="mono">Version <?= h($cur) ?></b> <span class="badge<?= $onTest ? ' offen' : ' bezahlt' ?>"><?= $onTest ? 'zum Ausprobieren' : 'Hauptversion' ?></span></td></tr>
+          <tr><td>Hauptversion auf GitHub</td><td><b class="mono"><?= $latest ? 'Version ' . h($latest) : 'unbekannt' ?></b></td></tr>
+          <tr><td>Zum Ausprobieren auf GitHub</td><td><b class="mono"><?= $latestTest ? 'Version ' . h($latestTest) : 'keine' ?></b></td></tr>
         </table>
         <p class="small"><a href="admin.php?a=system&check=1">jetzt prüfen</a></p>
         <?php if ($us): ?><p>Letztes Update: <span class="badge <?= ['fertig' => 'bezahlt', 'fehler' => 'storniert'][$us[0]] ?? 'offen' ?>"><?= h(['wartet' => 'wartet auf Start', 'laeuft' => 'läuft', 'fertig' => 'fertig', 'fehler' => 'Fehler'][$us[0]]) ?></span> <span class="small muted"><?= date('d.m.Y H:i', $us[1]) ?></span></p><?php endif; ?>
@@ -2138,33 +2145,37 @@ function view_system(): void
           <div class="flash flash-ok">Das Update läuft. Die Seite ist dabei kurz nicht erreichbar (1–3 Minuten) und lädt sich danach selbst neu.</div>
           <script>setTimeout(function(){ location.reload(); }, 15000);</script>
         <?php elseif (!$onTest): ?>
+          <?php if ($latest && version_compare($latest, $cur, '>')): ?><?= $notes(version_notes($latest, 'main'), 'Neu in Version ' . $latest . ':') ?><?php endif; ?>
           <div class="actions">
-            <?= $btn('main', $latest && version_compare($latest, $cur, '>') ? 'Auf ' . h($latest) . ' aktualisieren' : 'Neu installieren (gleiche Version)', 'Jetzt die Hauptversion von GitHub installieren? Vorher wird die Datenbank gesichert.', (bool)($latest && version_compare($latest, $cur, '>'))) ?>
-            <?php if ($latestTest): ?>
-            <?= $btn('test', 'Test-Version ' . h($latestTest) . ' ausprobieren', "Test-Version $latestTest installieren?\n\nDie Datenbank wird vorher extra gesichert. Gefällt dir die Version nicht, kommst du mit einem Klick zur Hauptversion $cur zurück. Eltern sehen während des Tests die Test-Version.", false) ?>
-            <?php endif; ?>
+            <?= $btn('main', $latest && version_compare($latest, $cur, '>') ? 'Auf Version ' . h($latest) . ' aktualisieren' : 'Version ' . h($cur) . ' neu installieren', 'Jetzt Version ' . ($latest ?? $cur) . ' als Hauptversion installieren? Vorher wird die Datenbank gesichert.', (bool)($latest && version_compare($latest, $cur, '>'))) ?>
           </div>
+          <?php if ($latestTest && $latestTest !== $cur): ?>
+          <h3>Version <?= h($latestTest) ?> ausprobieren</h3>
+          <?= $notes(version_notes($latestTest, 'test'), 'Neu in Version ' . $latestTest . ':') ?>
+          <div class="actions"><?= $btn('test', 'Version ' . h($latestTest) . ' ausprobieren', "Version $latestTest zum Ausprobieren installieren?\n\nDie Datenbank wird vorher extra gesichert. Gefällt dir Version $latestTest nicht, kommst du mit einem Klick zu Version $cur zurück. Eltern sehen in dieser Zeit Version $latestTest.", false) ?></div>
+          <?php endif; ?>
         <?php else: ?>
           <?php if ($promoted): ?>
-          <div class="flash flash-ok">Die Test-Version <b><?= h($cur) ?></b> ist auf GitHub jetzt die Hauptversion. Stell hier auf die Hauptversion um – die Daten bleiben, wie sie sind.</div>
-          <div class="actions"><?= $btn('main', 'Als Hauptversion übernehmen', 'Auf die Hauptversion umstellen? Die Daten bleiben unverändert.') ?></div>
+          <div class="flash flash-ok"><b>Version <?= h($cur) ?></b> ist auf GitHub jetzt die Hauptversion. Stell hier um – die Daten bleiben, wie sie sind.</div>
+          <div class="actions"><?= $btn('main', 'Version ' . h($cur) . ' als Hauptversion übernehmen', 'Version ' . $cur . ' als Hauptversion übernehmen? Die Daten bleiben unverändert.') ?></div>
           <?php else: ?>
-          <h3>Gefällt dir die Test-Version?</h3>
-          <p class="small" style="margin-top:0"><b>Ja:</b> am Mac im Ordner PicSelect-Upload <b>„2 Test als Hauptversion freigeben“</b> starten. Danach erscheint hier „Als Hauptversion übernehmen“.</p>
+          <h3>Gefällt dir Version <?= h($cur) ?>?</h3>
+          <p class="small" style="margin-top:0"><b>Ja:</b> am Mac im Ordner PicSelect-Upload <b>„2 Ausprobierte Version freigeben“</b> starten. Danach erscheint hier „Version <?= h($cur) ?> als Hauptversion übernehmen“.</p>
           <?php if ($latestTest && $latestTest !== $cur): ?>
-          <div class="actions"><?= $btn('test', 'Neuere Test-Version ' . h($latestTest) . ' installieren', "Test-Version $latestTest installieren? Der Stand vor dem ersten Test bleibt für die Rückkehr gemerkt.", false) ?></div>
+          <?= $notes(version_notes($latestTest, 'test'), 'Neu in Version ' . $latestTest . ':') ?>
+          <div class="actions"><?= $btn('test', 'Version ' . h($latestTest) . ' ausprobieren', "Version $latestTest zum Ausprobieren installieren? Der Stand von Version $vPrev bleibt für die Rückkehr gemerkt.", false) ?></div>
           <?php endif; ?>
-          <p class="small"><b>Nein:</b> zurück zur Hauptversion <b class="mono"><?= h($latest ?? $ch['main_version']) ?></b>.</p>
+          <p class="small"><b>Nein:</b> zurück zu <b class="mono">Version <?= h($latest ?? $vPrev) ?></b>.</p>
           <div class="actions">
             <?php if ($ch['backup'] !== ''): ?>
-            <?= $btn('restore', 'Zurück und Datenbank zurücksetzen', "Zurück zur Hauptversion und die Datenbank auf den Stand vor dem Test (" . ($ch['since'] ? date('d.m.Y H:i', $ch['since']) : '?') . ") zurücksetzen?\n\nSeit dem Test: $newOrders Bestellungen, $newRegs Anmeldungen. Diese gehen dabei verloren (der Stand wird aber als Sicherung aufgehoben).", $schemaNow > $ch['schema']) ?>
+            <?= $btn('restore', 'Zurück zu Version ' . h($latest ?? $vPrev) . ', Datenbank zurücksetzen', "Zurück zu Version " . ($latest ?? $vPrev) . " und die Datenbank auf den Stand vom " . ($ch['since'] ? date('d.m.Y H:i', $ch['since']) : '?') . " zurücksetzen?\n\nSeitdem: $newOrders Bestellungen, $newRegs Anmeldungen. Diese gehen dabei verloren (der Stand wird aber als Sicherung aufgehoben).", $schemaNow > $ch['schema']) ?>
             <?php endif; ?>
-            <?= $btn('main', 'Zurück, Daten behalten', "Zurück zur Hauptversion, alle Daten aus der Testzeit bleiben?" . ($schemaNow > $ch['schema'] ? "\n\nAchtung: Die Test-Version hat die Datenbank umgebaut. Die Hauptversion kommt damit meist zurecht, sicherer ist aber „Zurück und Datenbank zurücksetzen“." : ''), $schemaNow <= $ch['schema']) ?>
+            <?= $btn('main', 'Zurück zu Version ' . h($latest ?? $vPrev) . ', Daten behalten', "Zurück zu Version " . ($latest ?? $vPrev) . ", alle Daten seit dem Umstieg bleiben?" . ($schemaNow > $ch['schema'] ? "\n\nAchtung: Version $cur hat die Datenbank umgebaut. Version " . ($latest ?? $vPrev) . " kommt damit meist zurecht, sicherer ist aber „Datenbank zurücksetzen“." : ''), $schemaNow <= $ch['schema']) ?>
           </div>
-          <p class="small muted">Seit Beginn des Tests: <b><?= $newOrders ?></b> Bestellungen und <b><?= $newRegs ?></b> Anmeldungen.<?= $schemaNow > $ch['schema'] ? ' Die Test-Version hat die Datenbank umgebaut (Stand ' . $ch['schema'] . ' → ' . $schemaNow . '), deshalb ist Zurücksetzen empfohlen.' : ' Die Datenbank wurde nicht umgebaut, „Daten behalten“ ist gefahrlos.' ?></p>
+          <p class="small muted">Seit dem Umstieg auf Version <?= h($cur) ?>: <b><?= $newOrders ?></b> Bestellungen und <b><?= $newRegs ?></b> Anmeldungen.<?= $schemaNow > $ch['schema'] ? ' Version ' . h($cur) . ' hat die Datenbank umgebaut (Stand ' . $ch['schema'] . ' → ' . $schemaNow . '), deshalb ist Zurücksetzen empfohlen.' : ' Die Datenbank wurde nicht umgebaut, „Daten behalten“ ist gefahrlos.' ?></p>
           <?php endif; ?>
         <?php endif; ?>
-        <p class="small muted">Ein Update holt das Programm von GitHub, sichert vorher die Datenbank und baut die Container neu. Fotos und Einstellungen bleiben erhalten. Test-Versionen kommen aus dem Branch <span class="mono">test</span>, die Hauptversion aus <span class="mono">main</span>.</p>
+        <p class="small muted">Ein Update holt das Programm von GitHub, sichert vorher die Datenbank und baut die Container neu. Fotos und Einstellungen bleiben erhalten.</p>
       </div>
       <div class="card">
         <h2 style="margin-top:0">Speicher</h2>

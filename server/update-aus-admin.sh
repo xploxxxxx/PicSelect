@@ -3,8 +3,8 @@
 #
 # Die Datei DATA_PATH/update-request sagt, was zu tun ist (eine Zeile):
 #   main            Hauptversion (Branch main) von GitHub installieren
-#   test            Test-Version (Branch test) installieren; vorher wird die Datenbank extra gesichert
-#   main restore    zurück zur Hauptversion und die Datenbank auf den Stand vor dem Test zurücksetzen
+#   test            Version zum Ausprobieren (Branch test) installieren; vorher wird die Datenbank extra gesichert
+#   main restore    zurück zur Hauptversion und die Datenbank auf den Stand vor dem Umstieg zurücksetzen
 #
 # Den Stand merkt sich DATA_PATH/update-channel (channel, since, main_version, backup, schema).
 # Protokoll: DATA_PATH/update.log, Status: DATA_PATH/update-status
@@ -29,10 +29,10 @@ REPO=$(envget KF_UPDATE_REPO); REPO=${REPO:-xploxxxxx/PicSelect}
   echo "Update gestartet: $(date '+%d.%m.%Y %H:%M:%S')"
   echo "Quelle: github.com/$REPO, Branch $BRANCH"
   if [[ $BRANCH == test && "$(chget channel)" != test ]]; then
-    # Erster Wechsel auf eine Test-Version: Hauptversion und Datenbank merken, um zurückzukönnen
+    # Erster Wechsel auf eine Version zum Ausprobieren: Hauptversion und Datenbank merken, um zurückzukönnen
     mkdir -p "$BACKUP"
-    SAVE="$BACKUP/vortest-$(date +%F_%H%M).sqlite"
-    echo "==> Datenbank vor dem Test sichern: $SAVE.gz"
+    SAVE="$BACKUP/vor-umstieg-$(date +%F_%H%M).sqlite"
+    echo "==> Datenbank vor dem Umstieg sichern: $SAVE.gz"
     sqlite3 "$DB" ".backup '$SAVE'" && gzip -f "$SAVE"
     printf 'channel=main\nmain_version=%s\nbackup=%s\nschema=%s\n' "$(cat "$APP_DIR/VERSION" 2>/dev/null || echo ?)" "$SAVE.gz" "$(schema)" > "$CH.neu"
   fi
@@ -48,9 +48,9 @@ elif [[ $rc -eq 0 ]]; then
   BK=$(chget backup)
   if [[ "${ARG:-}" == restore && -n "$BK" && -f "$BK" ]]; then
     {
-      echo "==> Datenbank auf den Stand vor dem Test zurücksetzen"
-      AFTER="$BACKUP/nachtest-$(date +%F_%H%M).sqlite"
-      sqlite3 "$DB" ".backup '$AFTER'" && gzip -f "$AFTER" && echo "   Stand aus der Testzeit aufgehoben: $AFTER.gz"
+      echo "==> Datenbank auf den Stand vor dem Umstieg zurücksetzen"
+      AFTER="$BACKUP/nach-umstieg-$(date +%F_%H%M).sqlite"
+      sqlite3 "$DB" ".backup '$AFTER'" && gzip -f "$AFTER" && echo "   Stand seit dem Umstieg aufgehoben: $AFTER.gz"
       cd "$APP_DIR" && docker compose stop web worker
       gunzip -c "$BK" > "$DB.neu" && rm -f "$DB-wal" "$DB-shm" && mv -f "$DB.neu" "$DB" && chown 33:33 "$DB"
       docker compose start web worker

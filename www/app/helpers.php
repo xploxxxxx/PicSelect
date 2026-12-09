@@ -787,7 +787,7 @@ function app_version(): string
     return '0';
 }
 
-/** Neueste Version auf GitHub je Branch (main = Hauptversion, test = Test-Version), höchstens alle 6 Stunden abgefragt. */
+/** Neueste Version auf GitHub je Branch (main = Hauptversion, test = Version zum Ausprobieren), höchstens alle 6 Stunden abgefragt. */
 function latest_version(bool $refresh = false, string $branch = 'main'): ?string
 {
     global $CONFIG;
@@ -816,7 +816,38 @@ function update_available(): bool
     return $l !== '' && version_compare($l, app_version(), '>');
 }
 
-/** Welche Version läuft: Hauptversion oder Test-Version, mit dem Stand vor dem Test (schreibt der Update-Dienst). */
+/** „Was ist neu“ einer Version aus CHANGELOG.md: lokal (installierte Version) oder von GitHub (Branch main/test), zwischengespeichert. */
+function version_notes(string $version, ?string $branch = null): array
+{
+    global $CONFIG;
+    $text = '';
+    if ($branch === null) {
+        foreach ([dirname(APP_DIR) . '/CHANGELOG.md', dirname(APP_DIR, 2) . '/CHANGELOG.md'] as $f) {
+            if (is_file($f)) {
+                $text = (string)file_get_contents($f);
+                break;
+            }
+        }
+    } else {
+        $repo = (string)($CONFIG['update_repo'] ?? '');
+        $key = 'changelog_' . $branch;
+        $cached = json_decode(setting($key, ''), true);
+        if (!is_array($cached) || ($cached['v'] ?? '') !== $version) {
+            $ctx = stream_context_create(['http' => ['timeout' => 4, 'header' => "User-Agent: PicSelect\r\n"]]);
+            $t = preg_match('#^[\w.-]+/[\w.-]+$#', $repo) && in_array($branch, ['main', 'test'], true)
+                ? @file_get_contents('https://raw.githubusercontent.com/' . $repo . '/' . $branch . '/CHANGELOG.md?t=' . time(), false, $ctx) : false;
+            $cached = ['v' => $version, 't' => $t === false ? '' : mb_substr($t, 0, 20000)];
+            set_setting($key, json_encode($cached, JSON_UNESCAPED_UNICODE));
+        }
+        $text = (string)$cached['t'];
+    }
+    if (!preg_match('/^##\s+' . preg_quote($version, '/') . '\s*$(.*?)(?=^##\s|\z)/ms', $text, $m)) {
+        return [];
+    }
+    return array_values(array_filter(array_map(fn($l) => trim(preg_replace('/^\s*[-*]\s*/', '', $l)), preg_split('/\R/', $m[1])), fn($l) => $l !== ''));
+}
+
+/** Welche Version läuft: Hauptversion oder eine Version zum Ausprobieren, mit dem Stand davor (schreibt der Update-Dienst). */
 function update_channel(): array
 {
     $f = DATA_DIR . '/update-channel';

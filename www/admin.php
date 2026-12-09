@@ -1046,7 +1046,10 @@ case 'system_update': // Update anstoßen: der Host (picselect-update.path) sieh
         flash('Update konnte nicht angestoßen werden (Datenordner nicht beschreibbar).', 'err');
     } else {
         @unlink(DATA_DIR . '/update-status');
-        flash(['main' => 'Update auf die Hauptversion angestoßen.', 'test' => 'Installation der Test-Version angestoßen.', 'restore' => 'Rückkehr zur Hauptversion angestoßen, die Datenbank wird auf den Stand vor dem Test zurückgesetzt.'][$mode] . ' Es startet in wenigen Sekunden.');
+        $vMain = latest_version() ?? app_version();
+        $vTest = latest_version(false, 'test') ?? '?';
+        flash(['main' => 'Installation von Version ' . $vMain . ' angestoßen.', 'test' => 'Installation von Version ' . $vTest . ' zum Ausprobieren angestoßen.',
+            'restore' => 'Rückkehr zu Version ' . $vMain . ' angestoßen, die Datenbank wird auf den Stand vor dem Umstieg zurückgesetzt.'][$mode] . ' Es startet in wenigen Sekunden.');
     }
     redirect('admin.php?a=system');
 

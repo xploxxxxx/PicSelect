@@ -1,6 +1,6 @@
 #!/bin/zsh
 # PicSelect – Paket ohne Testphase direkt als Hauptversion hochladen (Branch main)
-# Für Notfälle und für das erste Hochladen. Sonst lieber „1 Als Test hochladen“.
+# Für Notfälle und für das erste Hochladen. Sonst lieber „1 Neue Version zum Ausprobieren hochladen“.
 set -e
 cd "${0:A:h}"
 source ./_gemeinsam.zsh
@@ -16,6 +16,8 @@ fi
 paket_auspacken
 V=$(cat VERSION)
 echo "==> Version $V als Hauptversion hochladen"
+echo "   Neu in Version $V:"
+neu_in CHANGELOG.md "$V"
 if ! git push -q -u origin main; then
   echo
   echo "GitHub hat einen anderen Stand als dieses Paket (z. B. weil vorher von Hand hochgeladen wurde)."
@@ -24,5 +26,5 @@ if ! git push -q -u origin main; then
   else echo "Abgebrochen, auf GitHub wurde nichts geändert."; warte; exit 1; fi
 fi
 echo
-echo "Fertig: $V ist die Hauptversion. Im Admin unter System → „Auf $V aktualisieren“."
+echo "Fertig: $V ist die Hauptversion. Im Admin unter System → „Auf Version $V aktualisieren“."
 warte

@@ -146,11 +146,11 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 
 - [ ] Beim Kind im Admin: Paketwahl zeigt alle Pakete der Gruppe, das gewählte ist vorgewählt, Ändern funktioniert
 - [ ] Denselben Ordner zweimal importieren → beim zweiten Mal keine doppelten Fotos
-- [ ] Admin → System zeigt Hauptversion und Test-Version auf GitHub
-- [ ] „1 Als Test hochladen“ → im Admin „Test-Version ausprobieren“ → im Menü steht „Test“
-- [ ] „Zurück, Daten behalten“ → Hauptversion läuft wieder, Daten unverändert
-- [ ] Noch einmal testen, dann „Zurück und Datenbank zurücksetzen“ → Stand von vor dem Test, `nachtest-….sqlite.gz` liegt im Sicherungsordner
-- [ ] Noch einmal testen, dann „2 Test als Hauptversion freigeben“ → im Admin „Als Hauptversion übernehmen“
+- [ ] Admin → System zeigt Hauptversion und Version zum Ausprobieren auf GitHub
+- [ ] „1 Neue Version zum Ausprobieren hochladen“ → im Admin „Version … ausprobieren“ → im Menü steht die Versionsnummer
+- [ ] „Zurück zu Version …, Daten behalten“ → vorige Version läuft wieder, Daten unverändert
+- [ ] Noch einmal ausprobieren, dann „Zurück zu Version …, Datenbank zurücksetzen“ → Stand von vor dem Umstieg, `nach-umstieg-….sqlite.gz` liegt im Sicherungsordner
+- [ ] Noch einmal ausprobieren, dann „2 Ausprobierte Version freigeben“ → im Admin „Version … als Hauptversion übernehmen“
 - [ ] Protokoll des Updates ohne Farbcodes wie „[1;32m“
 
 ## Neu in 2.2.2
@@ -166,3 +166,7 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Rechtsklick auf Fotos in Extras und Übersicht ist gesperrt
 - [ ] Admin am Handy: keine seitliche Verschiebung bei Bestellungen und System
 
+## Neu in 2.2.3
+
+- [ ] Admin → System: überall Versionsnummern statt „Test-Version“, bei jeder Version die Liste „Neu in Version …“
+- [ ] Mac-Skripte „1 Neue Version zum Ausprobieren hochladen“ und „2 Ausprobierte Version freigeben“ zeigen Versionsnummer und Änderungen

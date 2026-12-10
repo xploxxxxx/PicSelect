@@ -12,6 +12,7 @@ if (!$kg) {
     exit;
 }
 $self = 'index.php?p=anmeldung&k=' . urlencode($regCode);
+price_set(kg_set_id($kg));
 $isOpen = registration_open($kg);
 $groups = rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$kg['id']]);
 // Pakete je Gruppe (ohne Gruppen: die Vorlagen)

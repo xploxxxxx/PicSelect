@@ -210,3 +210,14 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Übersicht und Danke-Seite am Handy: Liste mit Bild, Name, Dateiname, Preis und Menge
 - [ ] Bestellmail am Handy gut lesbar
 - [ ] Fußzeile: ⓘ neben „Abmelden“ zeigt die Erklärung
+
+## Neu in 2.5.0
+
+- [ ] Vorlagen & Produkte: Reiter „Standard“ mit allen bisherigen Vorlagen und Preisen
+- [ ] „Ganzes Set duplizieren“ → Name „Schule“, Häkchen bei Schule → Set Kindergarten hat Schule nicht mehr
+- [ ] Im Set Schule einen Produktpreis ändern → im Set Standard bleibt der alte Preis
+- [ ] Paket am Griff ⋮⋮ verschieben, Seite neu laden → Reihenfolge bleibt; dasselbe mit ↑ ↓ und bei den Produkten
+- [ ] Paket und Produkt duplizieren → „(Kopie)“, inaktiv
+- [ ] Neuer Auftrag mit Art Schule → Set Schule vorgeschlagen, Gruppen bekommen die Schul-Pakete
+- [ ] Eltern der Schule sehen die Schul-Preise in den Extras, Eltern im Kindergarten die bisherigen
+- [ ] Kunde → Gruppen & Pakete: Pakete verschieben und duplizieren

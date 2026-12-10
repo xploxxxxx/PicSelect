@@ -77,6 +77,7 @@ if ($post) {
 
 // ---- Protokoll: jede Änderung und jeder Export im Admin (DSGVO) ----
 const LOG_NAMES = [
+    'set_new' => 'Vorlagen-Set angelegt', 'set_save' => 'Vorlagen-Set geändert', 'set_dup' => 'Vorlagen-Set dupliziert', 'set_delete' => 'Vorlagen-Set gelöscht', 'package_dup' => 'Paket dupliziert', 'product_dup' => 'Produkt dupliziert',
     'tr_key_save' => 'API-Schlüssel für Übersetzungen geändert', 'tr_run' => 'Übersetzungen gestartet', 'tr_save' => 'Übersetzung geändert',
     'kg_new' => 'Kunde angelegt', 'kg_save' => 'Kunde geändert', 'kg_delete' => 'Kunde gelöscht', 'group_add' => 'Gruppe angelegt', 'group_rename' => 'Gruppe umbenannt',
     'group_delete' => 'Gruppe gelöscht', 'children_add' => 'Kinder angelegt', 'child_save' => 'Kind geändert', 'child_group' => 'Kind in andere Gruppe verschoben',
@@ -161,8 +162,10 @@ case 'kg_new':
         $sd = ($_POST['shoot_date'] ?? '') ?: null;
         $sdt = ($_POST['shoot_date_to'] ?? '') ?: null;
         db()->beginTransaction();
-        q('INSERT INTO kindergartens (name, kind, shoot_date, shoot_date_to, order_deadline) VALUES (?, ?, ?, ?, ?)',
-            [$name, $kind, $sd, $sdt && $sd && $sdt > $sd ? $sdt : null, ($_POST['order_deadline'] ?? '') ?: null]);
+        $setId = (int)($_POST['set_id'] ?? 0);
+        $setId = $setId && val('SELECT 1 FROM template_sets WHERE id = ?', [$setId]) ? $setId : set_for_kind($kind);
+        q('INSERT INTO kindergartens (name, kind, shoot_date, shoot_date_to, order_deadline, set_id) VALUES (?, ?, ?, ?, ?, ?)',
+            [$name, $kind, $sd, $sdt && $sd && $sdt > $sd ? $sdt : null, ($_POST['order_deadline'] ?? '') ?: null, $setId]);
         $nid = (int)db()->lastInsertId();
         // Assistent: Gruppen mit Kinderzahl („Igel: 22“), auf Wunsch gleich Karten ohne Paket
         $made = [];
@@ -203,6 +206,9 @@ case 'kg':
 case 'kg_save':
     $old = kg_or_404($id);
     $sdt = ($_POST['shoot_date_to'] ?? '') ?: null;
+    if (($sid = (int)($_POST['set_id'] ?? 0)) && val('SELECT 1 FROM template_sets WHERE id = ?', [$sid])) {
+        q('UPDATE kindergartens SET set_id = ? WHERE id = ?', [$sid, $id]);
+    }
     q('UPDATE kindergartens SET name = ?, kind = ?, shoot_date = ?, shoot_date_to = ?, order_deadline = ?, active = ?, notes = ? WHERE id = ?', [
         trim($_POST['name'] ?? '') ?: 'Ohne Namen',
         in_array($_POST['kind'] ?? '', CUSTOMER_KINDS, true) ? $_POST['kind'] : 'Kindergarten',
@@ -837,25 +843,122 @@ case 'products':
     view_products();
     break;
 
-case 'product_save':
-    $data = [
-        trim($_POST['name'] ?? ''), trim($_POST['description'] ?? ''), trim($_POST['lab_code'] ?? ''),
-        parse_money((string)($_POST['price'] ?? '0')), isset($_POST['active']) ? 1 : 0, (int)($_POST['sort'] ?? 0), isset($_POST['group_ok']) ? 1 : 0,
-    ];
-    if ($data[0] === '') {
+case 'product_save': // Name, Laborcode, Häkchen gelten für alle Sets; der Preis nur für das Set, in dem du gerade bist
+    $set = (int)($_GET['set'] ?? 0) ?: default_set_id();
+    $name = trim($_POST['name'] ?? '');
+    $price = parse_money((string)($_POST['price'] ?? '0'));
+    if ($name === '') {
         flash('Name fehlt.', 'err');
     } elseif ($id) {
-        q('UPDATE products SET name=?, description=?, lab_code=?, price_cents=?, active=?, sort=?, group_ok=? WHERE id=?', array_merge($data, [$id]));
+        q('UPDATE products SET name=?, description=?, lab_code=?, active=?, group_ok=? WHERE id=?',
+            [$name, trim($_POST['description'] ?? ''), trim($_POST['lab_code'] ?? ''), isset($_POST['active']) ? 1 : 0, isset($_POST['group_ok']) ? 1 : 0, $id]);
+        q('INSERT INTO product_prices (product_id, set_id, price_cents) VALUES (?, ?, ?) ON CONFLICT(product_id, set_id) DO UPDATE SET price_cents = excluded.price_cents', [$id, $set, $price]);
         flash('Produkt gespeichert.');
     } else {
-        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort, group_ok) VALUES (?,?,?,?,?,?,?)', $data);
+        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort, group_ok) VALUES (?,?,?,?,?,?,?)',
+            [$name, trim($_POST['description'] ?? ''), trim($_POST['lab_code'] ?? ''), $price, isset($_POST['active']) ? 1 : 0, 1 + (int)val('SELECT MAX(sort) FROM products'), isset($_POST['group_ok']) ? 1 : 0]);
         flash('Produkt angelegt.');
     }
-    redirect('admin.php?a=products');
+    redirect('admin.php?a=products&set=' . $set);
 
 case 'product_delete':
     q('DELETE FROM products WHERE id = ?', [$id]);
+    q('DELETE FROM product_prices WHERE product_id = ?', [$id]);
     flash('Produkt gelöscht (bestehende Bestellungen bleiben unverändert).');
+    redirect('admin.php?a=products&set=' . (int)($_GET['set'] ?? 0));
+
+case 'product_dup': // Kopie direkt darunter, zuerst inaktiv, mit den Preisen aller Sets
+    $p = row('SELECT * FROM products WHERE id = ?', [$id]);
+    if ($p) {
+        q('UPDATE products SET sort = sort + 1 WHERE sort > ?', [(int)$p['sort']]);
+        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort, group_ok) VALUES (?,?,?,?,0,?,?)',
+            [$p['name'] . ' (Kopie)', $p['description'], $p['lab_code'], $p['price_cents'], (int)$p['sort'] + 1, $p['group_ok'] ?? 1]);
+        $nid = (int)db()->lastInsertId();
+        q('INSERT INTO product_prices (product_id, set_id, price_cents) SELECT ?, set_id, price_cents FROM product_prices WHERE product_id = ?', [$nid, $id]);
+        flash('Kopie angelegt (inaktiv). Anpassen und auf „aktiv“ setzen.');
+    }
+    redirect('admin.php?a=products&set=' . (int)($_GET['set'] ?? 0));
+
+// ---- Vorlagen-Sets -----------------------------------------------------------
+case 'set_new':
+    q('INSERT INTO template_sets (name, kinds, sort) VALUES (?, ?, ?)', ['Neues Set', '', 1 + (int)val('SELECT MAX(sort) FROM template_sets')]);
+    $nid = (int)db()->lastInsertId();
+    q('INSERT INTO product_prices (product_id, set_id, price_cents) SELECT product_id, ?, price_cents FROM product_prices WHERE set_id = ?', [$nid, default_set_id()]);
+    flash('Neues Set angelegt – mit den Preisen von „' . val('SELECT name FROM template_sets WHERE id = ?', [default_set_id()]) . '“ und noch ohne Paket-Vorlagen. Namen vergeben und Arten wählen.');
+    redirect('admin.php?a=products&set=' . $nid);
+
+case 'set_save':
+    $set = (int)($_GET['set'] ?? 0);
+    $kinds = array_values(array_intersect(CUSTOMER_KINDS, (array)($_POST['kinds'] ?? [])));
+    q('UPDATE template_sets SET name = ?, kinds = ? WHERE id = ?', [trim((string)($_POST['name'] ?? '')) ?: 'Set', implode(',', $kinds), $set]);
+    foreach (template_sets() as $other) { // eine Art gehört immer nur zu einem Set
+        if ((int)$other['id'] !== $set) {
+            $ok = array_values(array_diff(array_filter(array_map('trim', explode(',', (string)$other['kinds']))), $kinds));
+            q('UPDATE template_sets SET kinds = ? WHERE id = ?', [implode(',', $ok), $other['id']]);
+        }
+    }
+    flash('Set gespeichert.');
+    redirect('admin.php?a=products&set=' . $set);
+
+case 'set_dup':
+    $src = row('SELECT * FROM template_sets WHERE id = ?', [(int)($_GET['set'] ?? 0)]);
+    if ($src) {
+        q('INSERT INTO template_sets (name, kinds, sort) VALUES (?, ?, ?)', [$src['name'] . ' (Kopie)', '', 1 + (int)val('SELECT MAX(sort) FROM template_sets')]);
+        $nid = (int)db()->lastInsertId();
+        q('INSERT INTO product_prices (product_id, set_id, price_cents) SELECT product_id, ?, price_cents FROM product_prices WHERE set_id = ?', [$nid, $src['id']]);
+        $cols = array_merge(PKG_COLUMNS, ['portrait_items', 'group_items']);
+        foreach (rows('SELECT * FROM packages WHERE group_id IS NULL AND IFNULL(set_id, CAST(? AS INTEGER)) = CAST(? AS INTEGER) ORDER BY sort, id', [default_set_id(), $src['id']]) as $t) {
+            q('INSERT INTO packages (' . implode(',', $cols) . ', set_id) VALUES (' . implode(',', array_fill(0, count($cols) + 1, '?')) . ')',
+                array_merge(array_map(fn($c) => $t[$c] ?? null, $cols), [$nid]));
+        }
+        flash('Set „' . $src['name'] . '“ dupliziert, mit allen Paket-Vorlagen und Preisen.');
+        redirect('admin.php?a=products&set=' . $nid);
+    }
+    redirect('admin.php?a=products');
+
+case 'set_delete':
+    $set = (int)($_GET['set'] ?? 0);
+    if ((int)val('SELECT COUNT(*) FROM template_sets') > 1 && !val('SELECT 1 FROM kindergartens WHERE set_id = ?', [$set])) {
+        q('DELETE FROM packages WHERE group_id IS NULL AND set_id = ?', [$set]);
+        q('DELETE FROM product_prices WHERE set_id = ?', [$set]);
+        q('DELETE FROM template_sets WHERE id = ?', [$set]);
+        flash('Set gelöscht.');
+    } else {
+        flash('Dieses Set wird noch von Kunden verwendet oder ist das letzte.', 'err');
+    }
+    redirect('admin.php?a=products');
+
+case 'reorder': // Reihenfolge nach dem Verschieben speichern
+    $ids = array_values(array_filter(array_map('intval', (array)($_POST['ids'] ?? []))));
+    $table = ['packages' => 'packages', 'products' => 'products', 'sets' => 'template_sets'][$_POST['type'] ?? ''] ?? null;
+    if (!$table || !$ids) {
+        json_out(['error' => 'Ungültig'], 400);
+    }
+    db()->beginTransaction();
+    foreach ($ids as $i => $rid) {
+        q("UPDATE $table SET sort = ? WHERE id = ?", [$i + 1, $rid]);
+    }
+    db()->commit();
+    json_out(['ok' => true]);
+
+case 'package_dup': // Kopie direkt darunter, zuerst inaktiv
+    $pk = row('SELECT * FROM packages WHERE id = ?', [$id]);
+    if ($pk) {
+        $scope = $pk['group_id'] ? ['group_id = ?', [$pk['group_id']]] : ['group_id IS NULL AND IFNULL(set_id, ' . default_set_id() . ') = CAST(? AS INTEGER)', [$pk['set_id'] ?? default_set_id()]];
+        q('UPDATE packages SET sort = sort + 1 WHERE ' . $scope[0] . ' AND sort > ?', array_merge($scope[1], [(int)$pk['sort']]));
+        $cols = array_merge(PKG_COLUMNS, ['portrait_items', 'group_items', 'group_id', 'set_id']);
+        $vals = array_map(fn($c) => $pk[$c] ?? null, $cols);
+        $vals[array_search('name', $cols, true)] = $pk['name'] . ' (Kopie)';
+        $vals[array_search('active', $cols, true)] = 0;
+        $vals[array_search('sort', $cols, true)] = (int)$pk['sort'] + 1;
+        q('INSERT INTO packages (' . implode(',', $cols) . ') VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')', $vals);
+        $nid = (int)db()->lastInsertId();
+        flash('Kopie angelegt (inaktiv). Anpassen und auf „aktiv“ setzen.');
+        if ($pk['group_id']) {
+            redirect('admin.php?a=package&id=' . $nid);
+        }
+        redirect('admin.php?a=products&set=' . (int)($pk['set_id'] ?? default_set_id()) . '&open=' . $nid . '#pk' . $nid);
+    }
     redirect('admin.php?a=products');
 
 // ---- Pakete ------------------------------------------------------------------
@@ -872,7 +975,10 @@ case 'package_save':
         q('UPDATE packages SET ' . implode(', ', array_map(fn($c) => $c . ' = ?', PKG_COLUMNS)) . ' WHERE id = ?', array_merge(array_values($f), [$id]));
         flash('Paket gespeichert.');
     } else {
-        q('INSERT INTO packages (' . implode(',', PKG_COLUMNS) . ', portrait_items, group_items) VALUES (' . implode(',', array_fill(0, count(PKG_COLUMNS), '?')) . ", '', '')", array_values($f));
+        $f['sort'] = 1 + (int)val('SELECT MAX(sort) FROM packages WHERE group_id IS NULL');
+        q('INSERT INTO packages (' . implode(',', PKG_COLUMNS) . ', portrait_items, group_items, set_id) VALUES (' . implode(',', array_fill(0, count(PKG_COLUMNS), '?')) . ", '', '', ?)",
+            array_merge(array_values($f), [(int)($_POST['set_id'] ?? 0) ?: default_set_id()]));
+        $old = ['group_id' => null, 'set_id' => (int)($_POST['set_id'] ?? 0) ?: default_set_id()];
         flash('Vorlage angelegt.');
     }
     if ($old && $old['group_id']) {
@@ -882,7 +988,7 @@ case 'package_save':
         }
         kg_tab((int)$g['kg_id'], 'groups', '#g' . $g['id']);
     }
-    redirect('admin.php?a=products');
+    redirect('admin.php?a=products&set=' . (int)($old['set_id'] ?? 0) . ($id ? '&open=' . $id . '#pk' . $id : ''));
 
 case 'package_delete':
     $pk = row('SELECT * FROM packages WHERE id = ?', [$id]);
@@ -896,7 +1002,7 @@ case 'package_delete':
         $g = row('SELECT * FROM groups_ WHERE id = ?', [$pk['group_id']]);
         kg_tab((int)$g['kg_id'], 'groups', '#g' . $g['id']);
     }
-    redirect('admin.php?a=products');
+    redirect('admin.php?a=products&set=' . (int)($pk['set_id'] ?? 0));
 
 case 'package_setting':
     set_setting('require_package', isset($_POST['require_package']) ? '1' : '0');

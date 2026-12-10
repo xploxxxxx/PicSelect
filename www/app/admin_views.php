@@ -122,8 +122,10 @@ function view_dashboard(): void
         <div class="step">1 · Kunde und Termine</div>
         <div class="row">
           <div style="flex:2"><label for="nk">Name</label><input type="text" id="nk" name="name" required placeholder="z. B. Kindergarten Riedberg 2027"></div>
-          <div><label for="nkk">Art</label><select id="nkk" name="kind"><?php foreach (CUSTOMER_KINDS as $kk): ?><option><?= h($kk) ?></option><?php endforeach; ?></select></div>
+          <div><label for="nkk">Art</label><select id="nkk" name="kind"><?php foreach (CUSTOMER_KINDS as $kk): ?><option data-set="<?= set_for_kind($kk) ?>"><?= h($kk) ?></option><?php endforeach; ?></select></div>
+          <div><label for="nkset">Vorlagen-Set</label><select id="nkset" name="set_id"><?php foreach (template_sets() as $ts): ?><option value="<?= $ts['id'] ?>" <?= (int)$ts['id'] === set_for_kind(CUSTOMER_KINDS[0]) ? 'selected' : '' ?>><?= h($ts['name']) ?></option><?php endforeach; ?></select></div>
         </div>
+        <script>(function(){const k=document.getElementById('nkk'),s=document.getElementById('nkset');k.addEventListener('change',()=>{s.value=k.selectedOptions[0].dataset.set;});})();</script>
         <div class="row">
           <div><label for="nks">Fototag von</label><input type="date" id="nks" name="shoot_date"></div>
           <div><label for="nkt">bis (optional)</label><input type="date" id="nkt" name="shoot_date_to"></div>
@@ -133,7 +135,7 @@ function view_dashboard(): void
         <label for="nkg">Je Zeile eine Gruppe mit der Anzahl der Kinder laut Kindergarten</label>
         <textarea id="nkg" name="groups" style="min-height:96px" placeholder="Igelgruppe: 22&#10;Bärengruppe: 19&#10;Mäusegruppe: 24"></textarea>
         <label style="font-weight:400"><input type="checkbox" name="make_cards"> Gleich QR-Karten erzeugen: je Kind eine Karte ohne Paket, dazu <input type="number" name="reserve" value="2" min="0" max="20" style="width:60px;display:inline-block"> Reserve je Gruppe</label>
-        <p class="small muted">Die Pakete kommen aus der <a href="admin.php?a=products">Vorlage</a>. Das Paket einer Karte steht fest, sobald sich die Eltern eintragen (Fragebogen oder Karte) oder du es beim Kind zuweist.</p>
+        <p class="small muted">Die Pakete und Preise kommen aus dem gewählten <a href="admin.php?a=products">Vorlagen-Set</a>. Das Paket einer Karte steht fest, sobald sich die Eltern eintragen (Fragebogen oder Karte) oder du es beim Kind zuweist.</p>
         <div class="actions"><button class="btn">Auftrag anlegen →</button></div>
       </form>
     </div>
@@ -247,6 +249,7 @@ function view_kg(array $kg, string $tab): void
             <div class="row">
               <div style="flex:2"><label>Name</label><input type="text" name="name" value="<?= h($kg['name']) ?>"></div>
               <div><label>Art</label><select name="kind"><?php foreach (CUSTOMER_KINDS as $kk): ?><option <?= $kk === $kg['kind'] ? 'selected' : '' ?>><?= h($kk) ?></option><?php endforeach; ?></select></div>
+              <div><label title="Preise der Produkte und Vorlagen für neue Gruppen">Vorlagen-Set</label><select name="set_id"><?php foreach (template_sets() as $ts): ?><option value="<?= $ts['id'] ?>" <?= (int)$ts['id'] === kg_set_id($kg) ? 'selected' : '' ?>><?= h($ts['name']) ?></option><?php endforeach; ?></select></div>
             </div>
             <div class="row">
               <div><label>Fototag von</label><input type="date" name="shoot_date" value="<?= h($kg['shoot_date']) ?>"></div>
@@ -331,23 +334,28 @@ function view_kg(array $kg, string $tab): void
           </div>
           <?php if ($pks): ?>
           <div class="tablewrap"><table>
-            <tr><th>Paket</th><th class="right">Wunschfotos</th><th>Inhalt</th><th class="right">Preis</th><th class="right">Datei-Upgrade</th><th class="right">Karten</th><th></th></tr>
+            <thead><tr><th>Paket</th><th class="right">Wunschfotos</th><th>Inhalt</th><th class="right">Preis</th><th class="right">Datei-Upgrade</th><th class="right">Karten</th><th></th></tr></thead>
+            <tbody data-sort="packages">
             <?php foreach ($pks as $pk): ?>
-            <tr<?= (int)$pk['active'] ? '' : ' class="muted"' ?>>
-              <td><b><?= h($pk['name']) ?></b><?= (int)$pk['active'] ? '' : ' <span class="badge">inaktiv</span>' ?></td>
+            <tr data-id="<?= $pk['id'] ?>" class="sortitem<?= (int)$pk['active'] ? '' : ' muted' ?>">
+              <td class="nowrap"><span class="dragh" title="Ziehen zum Verschieben" aria-hidden="true">⋮⋮</span> <b><?= h($pk['name']) ?></b><?= (int)$pk['active'] ? '' : ' <span class="badge">inaktiv</span>' ?></td>
               <td class="right"><?= (int)$pk['n_photos'] ?></td>
               <td class="small"><?= h(package_contents($pk)) ?></td>
               <td class="right nowrap"><?= money((int)$pk['price_cents']) ?></td>
               <td class="right nowrap"><?= digital_offer($pk) !== null ? money((int)$pk['digital_price_cents']) : '<span class="muted">–</span>' ?></td>
               <td class="right"><?= (int)$pk['n_cards'] ?: '<span class="muted">0</span>' ?></td>
-              <td class="right"><a class="btn small ghost" href="admin.php?a=package&id=<?= $pk['id'] ?>">Bearbeiten</a></td>
+              <td class="right nowrap"><span class="sortbtns"><button type="button" class="btn small ghost mv" data-dir="-1" aria-label="nach oben">↑</button><button type="button" class="btn small ghost mv" data-dir="1" aria-label="nach unten">↓</button></span>
+                <a class="btn small ghost" href="admin.php?a=package&id=<?= $pk['id'] ?>">Bearbeiten</a>
+                <form method="post" action="admin.php?a=package_dup&id=<?= $pk['id'] ?>" style="display:inline"><?= csrf_field() ?><button class="btn small ghost">Duplizieren</button></form></td>
             </tr>
             <?php endforeach; ?>
+            </tbody>
           </table></div>
           <?php else: ?><p class="muted">Diese Gruppe hat noch kein Paket.</p><?php endif; ?>
           <form method="post" action="admin.php?a=package_new" style="margin-top:10px"><?= csrf_field() ?><input type="hidden" name="group_id" value="<?= $g['id'] ?>"><button class="btn small ghost">+ Paket hinzufügen</button></form>
         </div>
         <?php endforeach; ?>
+        <?= $groups ? sortable_script() : '' ?>
         <?php if ($groups): ?><p class="small muted">0 Wunschfotos heißt: nur das Gruppenfoto, das Kind wird nicht einzeln fotografiert. Die Zahl der Wunschfotos lässt sich nur ändern, solange es für das Paket keine Karten gibt.</p><?php endif; ?>
         <?php
     } elseif ($tab === 'reg') {
@@ -1307,60 +1315,139 @@ function view_print_orders(array $kg, string $mode): void
 
 function view_products(): void
 {
-    $products = rows('SELECT * FROM products ORDER BY sort, id');
-    admin_head('Produkte', 'products');
+    $sets = template_sets();
+    $setId = (int)($_GET['set'] ?? 0);
+    $cur = null;
+    foreach ($sets as $st) {
+        if ((int)$st['id'] === $setId) {
+            $cur = $st;
+        }
+    }
+    $cur = $cur ?? $sets[0];
+    $setId = (int)$cur['id'];
+    price_set($setId);
+    $products = with_set_prices(rows('SELECT * FROM products ORDER BY sort, id'), $setId);
+    $own = set_prices($setId);
+    $tpls = rows('SELECT * FROM packages WHERE group_id IS NULL AND IFNULL(set_id, CAST(? AS INTEGER)) = CAST(? AS INTEGER) ORDER BY sort, id', [default_set_id(), $setId]);
+    $nKg = (int)val('SELECT COUNT(*) FROM kindergartens WHERE IFNULL(set_id, CAST(? AS INTEGER)) = CAST(? AS INTEGER)', [default_set_id(), $setId]);
+    $kinds = array_map('trim', explode(',', (string)$cur['kinds']));
+    admin_head('Vorlagen & Produkte', 'products');
     ?>
-    <h1>Paket-Vorlagen</h1>
-    <p class="muted"><b>Die Vorlage wird beim Anlegen einer Gruppe kopiert</b>; danach änderst du die Pakete direkt in der Gruppe (Kunde → Gruppen &amp; Pakete). Änderungen hier wirken nur auf neue Gruppen.</p>
-    <p class="muted">Eltern markieren zuerst ihre Lieblingsfotos und wählen dann das Paket. <b>Das Paket aus der Anmeldung ist die Untergrenze:</b> Größere Pakete werden angeboten, kleinere nicht. Nach der Bestellung geht es nur noch nach oben. Nach unten korrigieren kannst nur du, beim jeweiligen Kind. Ein Paket besteht aus Produkten mit Stückzahl. Preise sind Endpreise inkl. MwSt.</p>
+    <h1>Vorlagen &amp; Produkte</h1>
+    <p class="muted">Ein <b>Vorlagen-Set</b> enthält Paket-Vorlagen und eine eigene Preisliste für die Produkte, z. B. „Kindergarten“ und „Schule“. Ein neuer Kunde bekommt das Set seiner Art; seine Gruppen erhalten Kopien der Paket-Vorlagen, die du danach je Gruppe anpassen kannst. Reihenfolge: am Griff ⋮⋮ ziehen oder mit ↑ ↓.</p>
+    <div class="tabs settabs" data-sort="sets">
+      <?php foreach ($sets as $st): ?><a href="admin.php?a=products&set=<?= $st['id'] ?>" class="<?= (int)$st['id'] === $setId ? 'on' : '' ?>" data-id="<?= $st['id'] ?>"><?= h($st['name']) ?></a><?php endforeach; ?>
+      <form method="post" action="admin.php?a=set_new" style="display:inline"><?= csrf_field() ?><button class="btn small ghost" style="margin:6px 0 0 8px">+ Neues Set</button></form>
+    </div>
+
+    <div class="card">
+      <form method="post" action="admin.php?a=set_save&set=<?= $setId ?>" class="row" style="align-items:flex-end">
+        <?= csrf_field() ?>
+        <div style="flex:2;min-width:200px"><label>Name des Sets</label><input type="text" name="name" value="<?= h($cur['name']) ?>" required></div>
+        <div style="flex:4"><label>Standard für neue Kunden der Art</label>
+          <div class="row" style="gap:6px 14px">
+            <?php foreach (CUSTOMER_KINDS as $k): ?><label style="font-weight:400;margin:0;flex:0 0 auto;min-width:0"><input type="checkbox" name="kinds[]" value="<?= h($k) ?>" <?= in_array($k, $kinds, true) ? 'checked' : '' ?>> <?= h($k) ?></label><?php endforeach; ?>
+          </div></div>
+        <div class="shrink"><button class="btn">Speichern</button></div>
+      </form>
+      <div class="actions" style="margin-top:8px">
+        <form method="post" action="admin.php?a=set_dup&set=<?= $setId ?>"><?= csrf_field() ?><button class="btn small ghost">Ganzes Set duplizieren</button></form>
+        <?php if (count($sets) > 1 && !$nKg): ?><form method="post" action="admin.php?a=set_delete&set=<?= $setId ?>" onsubmit="return confirm('Set „<?= h($cur['name']) ?>“ samt Paket-Vorlagen und Preisliste löschen?')"><?= csrf_field() ?><button class="btn small ghost danger">Set löschen</button></form>
+        <?php elseif ($nKg): ?><span class="small muted" style="align-self:center"><?= $nKg ?> Kunden verwenden dieses Set</span><?php endif; ?>
+      </div>
+    </div>
+
+    <h2>Paket-Vorlagen im Set „<?= h($cur['name']) ?>“</h2>
+    <p class="muted small">Eltern markieren zuerst ihre Lieblingsfotos und wählen dann das Paket. <b>Das Paket aus der Anmeldung ist die Untergrenze:</b> Größere Pakete werden angeboten, kleinere nicht. Nach der Bestellung geht es nur noch nach oben. Nach unten korrigieren kannst nur du, beim jeweiligen Kind. Ein Paket besteht aus Produkten mit Stückzahl. Preise sind Endpreise inkl. MwSt. Änderungen hier wirken nur auf neue Gruppen.</p>
+    <div class="sortlist" data-sort="packages">
+    <?php foreach ($tpls as $pk): ?>
+      <details class="card sortitem" data-id="<?= $pk['id'] ?>" id="pk<?= $pk['id'] ?>"<?= (int)($_GET['open'] ?? 0) === (int)$pk['id'] ? ' open' : '' ?>>
+        <summary class="sortrow">
+          <span class="dragh" title="Ziehen zum Verschieben" aria-hidden="true">⋮⋮</span>
+          <span class="sortmain"><b><?= h($pk['name']) ?></b><?= (int)$pk['active'] ? '' : ' <span class="badge">inaktiv</span>' ?> <span class="small muted">· <?= h(package_contents($pk)) ?></span></span>
+          <b class="nowrap"><?= money((int)$pk['price_cents']) ?></b>
+          <span class="sortbtns"><button type="button" class="btn small ghost mv" data-dir="-1" aria-label="nach oben">↑</button><button type="button" class="btn small ghost mv" data-dir="1" aria-label="nach unten">↓</button></span>
+        </summary>
+        <form method="post" action="admin.php?a=package_save&id=<?= $pk['id'] ?>" style="margin-top:12px">
+          <?= csrf_field() ?>
+          <?= package_form_fields($pk) ?>
+          <div class="actions"><button class="btn">Speichern</button></div>
+        </form>
+        <div class="actions">
+          <form method="post" action="admin.php?a=package_dup&id=<?= $pk['id'] ?>"><?= csrf_field() ?><button class="btn small ghost">Duplizieren</button></form>
+          <form method="post" action="admin.php?a=package_delete&id=<?= $pk['id'] ?>" onsubmit="return confirm('Paket löschen?')"><?= csrf_field() ?><button class="btn small ghost danger">Löschen</button></form>
+        </div>
+      </details>
+    <?php endforeach; ?>
+    </div>
+    <details class="card"<?= $tpls ? '' : ' open' ?>>
+      <summary><b>+ Neue Vorlage</b></summary>
+      <form method="post" action="admin.php?a=package_save" style="margin-top:12px">
+        <?= csrf_field() ?><input type="hidden" name="set_id" value="<?= $setId ?>">
+        <?= package_form_fields(null) ?>
+        <div class="actions"><button class="btn">Anlegen</button></div>
+      </form>
+    </details>
+
     <div class="card">
       <form method="post" action="admin.php?a=package_setting" class="row" style="align-items:center">
         <?= csrf_field() ?>
-        <label style="font-weight:400;margin:0;flex:3"><input type="checkbox" name="require_package" <?= setting('require_package', '1') === '1' ? 'checked' : '' ?>> <b>Paket ist bei der ersten Bestellung Pflicht.</b> Einzelabzüge gibt es nur zusätzlich; bei späteren Bestellungen desselben Kindes ist kein Paket mehr nötig.</label>
+        <label style="font-weight:400;margin:0;flex:3"><input type="checkbox" name="require_package" <?= setting('require_package', '1') === '1' ? 'checked' : '' ?>> <b>Paket ist bei der ersten Bestellung Pflicht.</b> Einzelabzüge gibt es nur zusätzlich; bei späteren Bestellungen desselben Kindes ist kein Paket mehr nötig. (Gilt für alle Sets.)</label>
         <div class="shrink"><button class="btn ghost">Speichern</button></div>
       </form>
     </div>
-    <?php foreach (array_merge(rows('SELECT * FROM packages WHERE group_id IS NULL ORDER BY sort, id'), [null]) as $pk): ?>
-    <div class="card">
-      <form method="post" action="admin.php?a=package_save<?= $pk ? '&id=' . $pk['id'] : '' ?>">
+
+    <h2 style="margin-top:1.4em">Produkte und Preise im Set „<?= h($cur['name']) ?>“</h2>
+    <p class="muted small">Name, Laborcode und Häkchen gelten für alle Sets, <b>der Preis nur für dieses Set</b>. Die Produkte gibt es für Extras, „Noch ein Abzug“ und Nachbestellungen. Der Laborcode erscheint in der Stückliste: für eine Datei <span class="mono">digital</span>, für „Abzug + Datei“ beides mit Komma: <span class="mono">13x18, digital</span>.</p>
+    <div class="sortlist" data-sort="products">
+    <?php foreach ($products as $p): ?>
+    <div class="card sortitem prodrow" data-id="<?= $p['id'] ?>">
+      <form method="post" action="admin.php?a=product_save&id=<?= $p['id'] ?>&set=<?= $setId ?>">
         <?= csrf_field() ?>
-        <?php if (!$pk): ?><h3 style="margin-top:0">Neue Vorlage</h3><?php endif; ?>
-        <?= package_form_fields($pk) ?>
-        <div class="actions"><button class="btn"><?= $pk ? 'Speichern' : 'Anlegen' ?></button></div>
-      </form>
-      <?php if ($pk): ?>
-      <form method="post" action="admin.php?a=package_delete&id=<?= $pk['id'] ?>" onsubmit="return confirm('Paket löschen?')" style="margin-top:6px">
-        <?= csrf_field() ?><button class="btn small ghost danger">Löschen</button>
-      </form>
-      <?php endif; ?>
-    </div>
-    <?php endforeach; ?>
-    <h1 style="margin-top:1.4em">Einzelabzüge und Dateien</h1>
-    <p class="muted">Gelten für alle Kunden: beim Überhang, bei „Noch ein Abzug“ und für Nachbestellungen. Beim Überhang angeboten werden die Produkte mit den Laborcodes <span class="mono"><?= h(str_replace('|', ' · ', setting('overflow_codes'))) ?></span> (einstellbar unter Automatik). Der Laborcode erscheint in der Stückliste. Für eine Datei lautet er <span class="mono">digital</span>; für „Abzug + Datei“ beides mit Komma: <span class="mono">13x18, digital</span>.</p>
-    <?php foreach (array_merge($products, [null]) as $p): ?>
-    <div class="card">
-      <form method="post" action="admin.php?a=product_save<?= $p ? '&id=' . $p['id'] : '' ?>">
-        <?= csrf_field() ?>
-        <?php if (!$p): ?><h3 style="margin-top:0">Neues Produkt</h3><?php endif; ?>
         <div class="row">
-          <div style="flex:2"><label>Name</label><input type="text" name="name" value="<?= h($p['name'] ?? '') ?>" placeholder="z. B. Foto 13×18"></div>
-          <div style="flex:2"><label>Beschreibung</label><input type="text" name="description" value="<?= h($p['description'] ?? '') ?>"></div>
-          <div><label>Laborcode</label><input type="text" name="lab_code" value="<?= h($p['lab_code'] ?? '') ?>" placeholder="13x18 oder 13x18, digital"></div>
-          <div class="shrink" style="width:110px"><label>Preis €</label><input type="text" name="price" value="<?= $p ? number_format($p['price_cents'] / 100, 2, ',', '') : '' ?>"></div>
-          <div class="shrink" style="width:80px"><label>Reihenf.</label><input type="number" name="sort" value="<?= (int)($p['sort'] ?? 0) ?>"></div>
-          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="active" <?= !$p || $p['active'] ? 'checked' : '' ?>> aktiv</label></div>
-          <div class="shrink"><label style="font-weight:400" title="Ohne Häkchen gibt es dieses Produkt nicht fürs Gruppenfoto (z. B. Sticker)"><input type="checkbox" name="group_ok" <?= !$p || (int)($p['group_ok'] ?? 1) ? 'checked' : '' ?>> auch fürs Gruppenfoto</label></div>
-          <div class="shrink"><button class="btn"><?= $p ? 'Speichern' : 'Anlegen' ?></button></div>
+          <div class="shrink sortgrip"><span class="dragh" title="Ziehen zum Verschieben" aria-hidden="true">⋮⋮</span></div>
+          <div style="flex:2"><label>Name</label><input type="text" name="name" value="<?= h($p['name']) ?>"></div>
+          <div style="flex:2"><label>Beschreibung</label><input type="text" name="description" value="<?= h($p['description']) ?>"></div>
+          <div><label>Laborcode</label><input type="text" name="lab_code" value="<?= h($p['lab_code']) ?>"></div>
+          <div class="shrink" style="width:120px"><label>Preis € <?= isset($own[(int)$p['id']]) ? '' : '<span class="small muted" title="Kein eigener Preis in diesem Set: Grundpreis">(Grund)</span>' ?></label><input type="text" name="price" value="<?= number_format((int)$p['price_cents'] / 100, 2, ',', '') ?>"></div>
+          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="active" <?= $p['active'] ? 'checked' : '' ?>> aktiv</label></div>
+          <div class="shrink"><label style="font-weight:400" title="Ohne Häkchen gibt es dieses Produkt nicht fürs Gruppenfoto (z. B. Sticker)"><input type="checkbox" name="group_ok" <?= (int)($p['group_ok'] ?? 1) ? 'checked' : '' ?>> auch fürs Gruppenfoto</label></div>
+          <div class="shrink"><button class="btn">Speichern</button></div>
         </div>
       </form>
-      <?php if ($p): ?>
-      <form method="post" action="admin.php?a=product_delete&id=<?= $p['id'] ?>" onsubmit="return confirm('Produkt löschen?')" style="margin-top:6px">
-        <?= csrf_field() ?><button class="btn small ghost danger">Löschen</button>
-      </form>
-      <?php endif; ?>
+      <div class="actions" style="margin-top:6px">
+        <span class="sortbtns"><button type="button" class="btn small ghost mv" data-dir="-1" aria-label="nach oben">↑</button><button type="button" class="btn small ghost mv" data-dir="1" aria-label="nach unten">↓</button></span>
+        <form method="post" action="admin.php?a=product_dup&id=<?= $p['id'] ?>&set=<?= $setId ?>"><?= csrf_field() ?><button class="btn small ghost">Duplizieren</button></form>
+        <form method="post" action="admin.php?a=product_delete&id=<?= $p['id'] ?>&set=<?= $setId ?>" onsubmit="return confirm('Produkt in allen Sets löschen?')"><?= csrf_field() ?><button class="btn small ghost danger">Löschen</button></form>
+      </div>
     </div>
-    <?php endforeach;
+    <?php endforeach; ?>
+    </div>
+    <details class="card">
+      <summary><b>+ Neues Produkt</b></summary>
+      <form method="post" action="admin.php?a=product_save&set=<?= $setId ?>" style="margin-top:12px">
+        <?= csrf_field() ?>
+        <div class="row">
+          <div style="flex:2"><label>Name</label><input type="text" name="name" placeholder="z. B. Foto 13×18"></div>
+          <div style="flex:2"><label>Beschreibung</label><input type="text" name="description"></div>
+          <div><label>Laborcode</label><input type="text" name="lab_code" placeholder="13x18 oder 13x18, digital"></div>
+          <div class="shrink" style="width:120px"><label>Preis €</label><input type="text" name="price"></div>
+          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="active" checked> aktiv</label></div>
+          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="group_ok" checked> auch fürs Gruppenfoto</label></div>
+          <div class="shrink"><button class="btn">Anlegen</button></div>
+        </div>
+        <p class="small muted" style="margin-bottom:0">Der Preis gilt für alle Sets, bis du ihn in einem Set änderst.</p>
+      </form>
+    </details>
+    <?= sortable_script() ?>
+    <?php
     admin_foot();
+}
+
+/** Verschieben per Griff (Maus und Finger) oder mit ↑ ↓; speichert die neue Reihenfolge sofort. */
+function sortable_script(): string
+{
+    return '<script>window.PS_CSRF=' . json_encode(csrf_token()) . ';</script><script src="assets/sortable.js?v=2"></script>';
 }
 
 function view_translations(?string $editSrc = null): void
@@ -1825,6 +1912,7 @@ function view_package(array $pk): void
         <?= package_form_fields($pk, $nCards > 0) ?>
         <div class="actions"><button class="btn">Speichern</button><?php if ($g): ?><a class="btn ghost" href="admin.php?a=kg&tab=groups&id=<?= $g['kid'] ?>#g<?= $g['id'] ?>">Zurück</a><?php endif; ?></div>
       </form>
+      <form method="post" action="admin.php?a=package_dup&id=<?= $pk['id'] ?>" style="margin-top:10px"><?= csrf_field() ?><button class="btn small ghost">Duplizieren</button></form>
       <?php if (!$nCards): ?>
       <form method="post" action="admin.php?a=package_delete&id=<?= $pk['id'] ?>" onsubmit="return confirm('Paket löschen?')" style="margin-top:10px">
         <?= csrf_field() ?><button class="btn small ghost danger">Paket löschen</button>

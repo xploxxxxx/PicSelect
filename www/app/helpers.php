@@ -338,7 +338,7 @@ function packages_for(?int $groupId, bool $forReg = false): array
     if ($groupId) {
         return rows('SELECT * FROM packages WHERE active = 1 AND group_id = ?' . $reg . ' ORDER BY sort, price_cents, id', [$groupId]);
     }
-    return rows('SELECT * FROM packages WHERE active = 1 AND group_id IS NULL' . $reg . ' ORDER BY sort, price_cents, id');
+    return rows('SELECT * FROM packages WHERE active = 1 AND group_id IS NULL AND IFNULL(set_id, CAST(? AS INTEGER)) = CAST(? AS INTEGER)' . $reg . ' ORDER BY sort, price_cents, id', [default_set_id(), price_set()]);
 }
 
 

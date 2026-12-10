@@ -149,16 +149,18 @@ function group_only(array $c, ?array $st): bool
     return !portraits_of($c);
 }
 
+/** Aktive Produkte mit den Preisen des aktuellen Vorlagen-Sets (siehe price_set()). */
 function products_by_id(): array
 {
-    static $all = null;
-    if ($all === null) {
-        $all = [];
-        foreach (rows('SELECT * FROM products WHERE active = 1 ORDER BY sort, id') as $pr) {
-            $all[(int)$pr['id']] = $pr;
+    static $all = [];
+    $s = price_set();
+    if (!isset($all[$s])) {
+        $all[$s] = [];
+        foreach (with_set_prices(rows('SELECT * FROM products WHERE active = 1 ORDER BY sort, id'), $s) as $pr) {
+            $all[$s][(int)$pr['id']] = $pr;
         }
     }
-    return $all;
+    return $all[$s];
 }
 
 /** Produkt ohne Datei-Anteil („Foto 13×18 + Datei“ → „Foto 13×18“), oder null wenn es nur die Datei ist. */
@@ -270,6 +272,7 @@ function dig_quote(array $c, ?array $st): ?array
  */
 function basket(array $c): array
 {
+    price_set(kg_set_id((int)$c['kg_id'])); // Preise aus dem Vorlagen-Set dieses Kunden
     $cid = (int)$c['id'];
     $st = pkg_state($c);
     $had = child_ordered_package($cid);
@@ -536,6 +539,7 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
         redirect('index.php');
     }
     $kg = kg_of($c);
+    price_set(kg_set_id($kg));
     $open = ordering_open($kg);
 
     if ($p === 'fav') { // Lieblingsfoto an/aus
@@ -1167,6 +1171,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
     }
     $c = $kids[$cid];
     $kg = kg_of($c);
+    price_set(kg_set_id($kg));
     if (!gallery_open($kg) && !admin_preview()) {
         page_head(t('Galerie'));
         echo '<div class="card"><p>' . h(t('Diese Galerie ist nicht online.')) . '</p></div>';

@@ -2,6 +2,11 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.5.0
+- Vorlagen-Sets (z. B. Kindergarten, Schule): je Set eigene Paket-Vorlagen und eigene Produktpreise; neue Kunden bekommen das Set ihrer Art
+- Pakete und Produkte per Ziehen (oder ↑ ↓) sortieren, Reihenfolge wird sofort gespeichert
+- Duplizieren von Paketen, Produkten und ganzen Sets
+
 ## 2.4.3
 - Übersetzungen: feste JSON-Antwortform (structured outputs) statt Werkzeug-Aufruf – funktioniert mit Claude Sonnet 5.5 und Opus 5.5
 

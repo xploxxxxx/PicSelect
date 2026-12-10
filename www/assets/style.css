@@ -360,3 +360,18 @@ body.shield .xtab img,body.shield .sumtab img,body.shield .pkgthumbs img,body.sh
 .consentline[hidden]{display:none}
 .nextend{display:flex;justify-content:flex-end;margin:22px 0 0}
 .cartbar .tonext[hidden]{display:none}
+/* Verschieben (Vorlagen & Produkte, Pakete einer Gruppe) */
+.sortlist{display:flex;flex-direction:column}
+.sortrow{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none}
+.sortrow::-webkit-details-marker{display:none}
+.sortmain{flex:1;min-width:0}
+.dragh{cursor:grab;color:var(--muted);font-size:1.1rem;letter-spacing:-2px;padding:6px 4px;touch-action:none;user-select:none;-webkit-user-select:none}
+.dragging{opacity:.85;box-shadow:0 10px 30px rgba(0,0,0,.18);position:relative;z-index:5}
+.dragging .dragh{cursor:grabbing}
+.sortbtns{display:inline-flex;gap:4px}
+.sortbtns .btn{padding:3px 9px}
+.sortgrip{align-self:center}
+.sortsaved{color:var(--ok);height:0;overflow:visible;opacity:0;transition:opacity .2s;position:relative;top:-6px}
+.sortsaved.on{opacity:1}
+.settabs{display:flex;flex-wrap:wrap;align-items:center}
+tr.sortitem td:first-child .dragh{display:inline-block}

@@ -8,17 +8,88 @@ declare(strict_types=1);
 // Datei-Upgrade: Preis für die Paketfotos als Datei; für jedes weitere bestellte Foto (Überhang) kommt ein Aufpreis dazu.
 // Dateien werden nie doppelt verrechnet: was ein Kind schon als Datei hat, zählt nicht mehr.
 
-/** Alle Produkte nach ID (auch inaktive – ein Paket darf ein Produkt enthalten, das es einzeln nicht gibt). */
-function products_all(): array
+// ---- Vorlagen-Sets: eigene Paket-Vorlagen und eigene Produktpreise (z. B. Kindergarten, Schule) ----
+
+function template_sets(): array
 {
-    static $all = null;
-    if ($all === null) {
-        $all = [];
-        foreach (rows('SELECT * FROM products ORDER BY sort, id') as $pr) {
-            $all[(int)$pr['id']] = $pr;
+    return rows('SELECT * FROM template_sets ORDER BY sort, id');
+}
+
+function default_set_id(): int
+{
+    static $d = null;
+    return $d ??= (int)(val('SELECT id FROM template_sets ORDER BY sort, id LIMIT 1') ?: 1);
+}
+
+/** Set für eine Art von Kunden (Kindergarten, Schule …): das erste Set, das diese Art als Standard hat. */
+function set_for_kind(string $kind): int
+{
+    foreach (template_sets() as $s) {
+        if (in_array($kind, array_map('trim', explode(',', (string)$s['kinds'])), true)) {
+            return (int)$s['id'];
         }
     }
-    return $all;
+    return default_set_id();
+}
+
+/** Set eines Kunden (Kindergarten-Zeile oder ID). */
+function kg_set_id($kg): int
+{
+    if (!is_array($kg)) {
+        $kg = row('SELECT set_id FROM kindergartens WHERE id = ?', [(int)$kg]) ?? [];
+    }
+    $s = (int)($kg['set_id'] ?? 0);
+    return $s ?: default_set_id();
+}
+
+/** Welche Preisliste gerade gilt (für Galerie und Warenkorb: die des Kunden). Mit Wert: umstellen. */
+function price_set(?int $set = null): int
+{
+    static $cur = null;
+    if ($set !== null) {
+        $cur = $set;
+    }
+    return $cur ?? default_set_id();
+}
+
+/** Preise eines Sets: Produkt-ID => Cent (fehlt ein Eintrag, gilt der Grundpreis des Produkts). */
+function set_prices(int $set): array
+{
+    static $c = [];
+    if (!isset($c[$set])) {
+        $c[$set] = [];
+        foreach (rows('SELECT product_id, price_cents FROM product_prices WHERE set_id = ?', [$set]) as $r) {
+            $c[$set][(int)$r['product_id']] = (int)$r['price_cents'];
+        }
+    }
+    return $c[$set];
+}
+
+/** Produktzeilen mit dem Preis des Sets; der Grundpreis bleibt als base_price_cents erhalten. */
+function with_set_prices(array $products, ?int $set = null): array
+{
+    $pr = set_prices($set ?? price_set());
+    foreach ($products as $k => $p) {
+        $products[$k]['base_price_cents'] = $p['price_cents'];
+        if (isset($pr[(int)$p['id']])) {
+            $products[$k]['price_cents'] = $pr[(int)$p['id']];
+        }
+    }
+    return $products;
+}
+
+/** Alle Produkte nach ID (auch inaktive – ein Paket darf ein Produkt enthalten, das es einzeln nicht gibt), mit den Preisen des aktuellen Sets. */
+function products_all(): array
+{
+    static $all = [];
+    $s = price_set();
+    if (!isset($all[$s])) {
+        $all[$s] = [];
+        foreach (with_set_prices(rows('SELECT * FROM products ORDER BY sort, id'), $s) as $pr) {
+            $all[$s][(int)$pr['id']] = $pr;
+        }
+    }
+    return $all[$s];
 }
 
 /** Laborcodes eines Produkts, z. B. "13x18, digital" → ['13x18', 'digital']. Mengen im Code werden nicht ausgewertet. */
@@ -188,7 +259,9 @@ function product_for_code(string $code): int
 /** Formularfelder für ein Paket (Vorlage oder Paket einer Gruppe). */
 function package_form_fields(?array $pk, bool $locked = false): string
 {
-    $products = rows('SELECT * FROM products ORDER BY active DESC, sort, id');
+    // Preise im Auswahlfeld: aus dem Set des Pakets (Vorlage) bzw. des Kunden (Paket einer Gruppe)
+    $set = $pk && !empty($pk['group_id']) ? kg_set_id((int)val('SELECT kg_id FROM groups_ WHERE id = ?', [$pk['group_id']])) : ((int)($pk['set_id'] ?? 0) ?: price_set());
+    $products = with_set_prices(rows('SELECT * FROM products ORDER BY active DESC, sort, id'), $set);
     $items = $pk ? pkg_items($pk) : [];
     while (count($items) < 4) {
         $items[] = ['product' => null, 'qty' => 0];
@@ -232,7 +305,7 @@ function package_form_fields(?array $pk, bool $locked = false): string
           <div class="shrink" style="width:190px"><label>je weiteres Foto (Überhang) €</label><input type="text" name="digital_extra" value="<?= $pk ? h($m($pk['digital_extra_cents'] ?? null)) : '' ?>" placeholder="leer = Einzelpreis"></div>
           <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="digital_group" <?= $pk && $pk['digital_group'] ? 'checked' : '' ?>> auch Gruppenfoto als Datei</label></div>
           <div class="shrink" style="width:150px"><label>Erst ab … Lieblingsfotos</label><input type="number" name="min_favs" min="0" max="99" value="<?= (int)($pk['min_favs'] ?? 0) ?: '' ?>" placeholder="immer zeigen"></div>
-          <div class="shrink" style="width:80px"><label>Reihenf.</label><input type="number" name="sort" value="<?= (int)($pk['sort'] ?? 0) ?>"></div>
+          <input type="hidden" name="sort" value="<?= (int)($pk['sort'] ?? 999) ?>">
           <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="active" <?= !$pk || $pk['active'] ? 'checked' : '' ?>> aktiv</label></div>
         </div>
         <p class="small muted" style="margin:4px 0 0">Jedes Stück ist ein Platz, den die Eltern mit einem Lieblingsfoto füllen – das teuerste Produkt zuerst, dasselbe Foto darf mehrfach vorkommen.
@@ -294,9 +367,11 @@ const PKG_COLUMNS = ['name', 'description', 'price_cents', 'n_photos', 'items', 
 /** Pakete einer Gruppe aus einer Vorlage (null = Paket-Vorlagen) oder einer anderen Gruppe kopieren. */
 function copy_packages(int $toGroup, ?int $fromGroup = null): int
 {
+    // ohne Quell-Gruppe: die Vorlagen aus dem Set des Kunden
+    $set = kg_set_id((int)val('SELECT kg_id FROM groups_ WHERE id = ?', [$toGroup]));
     $src = $fromGroup
         ? rows('SELECT * FROM packages WHERE group_id = ? ORDER BY sort, id', [$fromGroup])
-        : rows('SELECT * FROM packages WHERE group_id IS NULL ORDER BY sort, id');
+        : rows('SELECT * FROM packages WHERE group_id IS NULL AND IFNULL(set_id, CAST(? AS INTEGER)) = CAST(? AS INTEGER) ORDER BY sort, id', [default_set_id(), $set]);
     $cols = array_merge(PKG_COLUMNS, ['portrait_items', 'group_items']);
     foreach ($src as $t) {
         q('INSERT INTO packages (' . implode(',', $cols) . ', group_id) VALUES (' . implode(',', array_fill(0, count($cols) + 1, '?')) . ')',

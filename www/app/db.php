@@ -451,6 +451,32 @@ SQL);
         $pdo->exec('PRAGMA user_version = 13');
         $pdo->commit();
     }
+    if ($v < 14) {
+        // 2.5: Vorlagen-Sets (z. B. Kindergarten, Schule) mit eigenen Paket-Vorlagen und eigenen Produktpreisen
+        $pdo->beginTransaction();
+        $pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS template_sets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  kinds TEXT NOT NULL DEFAULT '',
+  sort INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO template_sets (id, name, kinds, sort) VALUES (1, 'Standard', 'Kindergarten,Schule,Krabbelstube,Verein,Sonstiges', 0);
+CREATE TABLE IF NOT EXISTS product_prices (
+  product_id INTEGER NOT NULL,
+  set_id INTEGER NOT NULL,
+  price_cents INTEGER NOT NULL,
+  PRIMARY KEY (product_id, set_id)
+);
+INSERT INTO product_prices (product_id, set_id, price_cents) SELECT id, 1, price_cents FROM products;
+ALTER TABLE packages ADD COLUMN set_id INTEGER;
+UPDATE packages SET set_id = 1 WHERE group_id IS NULL;
+ALTER TABLE kindergartens ADD COLUMN set_id INTEGER;
+UPDATE kindergartens SET set_id = 1;
+SQL);
+        $pdo->exec('PRAGMA user_version = 14');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

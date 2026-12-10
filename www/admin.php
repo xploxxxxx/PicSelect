@@ -30,7 +30,7 @@ if (!$hasAdmin) {
 }
 
 // ---- PDF: Chromium auf diesem Server holt die Druckansicht mit einem einmaligen Schlüssel ----
-const PDF_ROUTES = ['cards', 'print_shoot', 'print_compare', 'reg_poster', 'print_orders', 'print_parts', 'logo', 'child_info'];
+const PDF_ROUTES = ['cards', 'print_shoot', 'print_compare', 'reg_poster', 'print_orders', 'print_parts', 'logo', 'child_info', 'positions'];
 if (!is_admin() && isset($_GET['pdftoken']) && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
     $tf = DATA_DIR . '/pdf-tokens/' . preg_replace('/[^a-f0-9]/', '', (string)$_GET['pdftoken']);
     if (is_file($tf) && filemtime($tf) > time() - 120) {
@@ -596,7 +596,7 @@ case 'final_upload': // fertig bearbeitete Datei im Browser hochladen (statt Aus
         $plan = crop_plan(positions($id));
         $productFolders = array_map(fn($p) => mb_strtolower(folder_name($p['name'])), rows('SELECT name FROM products'));
         foreach (array_reverse($dirs) as $d) {
-            if (mb_strtolower($d) === mb_strtolower(FILE_FOLDER)) {
+            if (is_file_folder($d)) {
                 break;
             }
             $isPlan = (bool)array_filter(array_keys($plan), fn($k) => mb_strtolower($k) === mb_strtolower($d));
@@ -879,7 +879,7 @@ case 'pdf': // Druckansicht als PDF (headless Chromium im Container)
         flash('PDF konnte nicht erstellt werden – bitte die Druckansicht verwenden.', 'err');
         redirect($printUrl);
     }
-    $names = ['cards' => 'QR-Karten', 'print_shoot' => 'Shooting-Liste', 'print_compare' => 'Abgleichsliste', 'reg_poster' => 'Elternzettel', 'print_orders' => 'Bestellungen', 'print_parts' => 'Fotoliste', 'child_info' => 'Auskunft'];
+    $names = ['cards' => 'QR-Karten', 'print_shoot' => 'Shooting-Liste', 'print_compare' => 'Abgleichsliste', 'reg_poster' => 'Elternzettel', 'print_orders' => 'Bestellungen', 'print_parts' => 'Fotoliste', 'child_info' => 'Auskunft', 'positions' => 'Bestellpositionen'];
     $kgName = $id ? (string)val('SELECT name FROM kindergartens WHERE id = ?', [$id]) : '';
     $fn = $names[$of] . ($kgName !== '' ? ' ' . preg_replace('/[^\p{L}\p{N} _-]+/u', '', $kgName) : '') . '.pdf';
     header('Content-Type: application/pdf');

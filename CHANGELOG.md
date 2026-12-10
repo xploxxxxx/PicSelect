@@ -2,6 +2,11 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.6.2
+- Bestellpositionen: PDF funktioniert wieder
+- CSV der Ansicht „Je Foto“: je Produkt eine Überschrift, darunter die Fotos dieses Produkts, dann das nächste Produkt (Reihenfolge wie Vorlagen & Produkte)
+- Ordner „Datei“ heißt jetzt „Datei-Download“ (fertig bearbeitet für den Datei-Download, ohne Zuschnitt); ein vorhandener Ordner „Datei“ wird weiter erkannt
+
 ## 2.6.1
 - Bestellpositionen: „CSV dieser Ansicht“ – die CSV hat genau die gewählte Ansicht und die gesetzten Filter; je Produkt als Blöcke mit Summen, je Foto eine Zeile pro Foto, je Kind ein Block pro Kind
 - Produkte erscheinen überall in der Reihenfolge von Vorlagen & Produkte (Zuschnittliste, CSV, zuschnitt.csv, Stückliste), „Datei“ zuletzt

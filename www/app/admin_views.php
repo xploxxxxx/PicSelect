@@ -768,7 +768,7 @@ function view_kg(array $kg, string $tab): void
               <td><?= $kg['closed_at'] ? '<span class="badge bezahlt">erreicht</span>' : (ordering_open($kg) ? '<span class="badge">läuft</span>' : '<span class="badge offen">vorbei</span>') ?></td><td class="right"><?= $kg['closed_at'] ? $runBtn('reopen', 'Zurücksetzen') : '' ?></td></tr>
             <tr><td>2</td><td><b>Bearbeitungsliste</b> in Austausch/Bearbeitung/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted"><?= $fs['ordered'] ?> bestellte Fotos · am Mac „PicSelect Bearbeitung holen“ starten</span></td>
               <td><?= $kg['edit_exported_at'] ? '<span class="badge bezahlt">' . h(date('d.m. H:i', strtotime($kg['edit_exported_at'] . ' UTC'))) . '</span>' : '<span class="badge">offen</span>' ?></td><td class="right"><?= $runBtn('edit', $kg['edit_exported_at'] ? 'Neu schreiben' : 'Jetzt schreiben', !$kg['edit_exported_at']) ?></td></tr>
-            <tr><td>3</td><td><b>Fertig bearbeitet</b> (ungeschnitten) in Austausch/Fertig/<span class="mono small"><?= h(kg_folder($kg)) ?></span>/Datei/<br><span class="small muted">JPG, Dateiname wie beim Import, auch direkt im Kundenordner möglich<?= $fs['missing'] && count($fs['missing']) <= 8 ? ' · fehlt: ' . h(implode(', ', $fs['missing'])) : '' ?></span></td>
+            <tr><td>3</td><td><b>Fertig bearbeitet für den Datei-Download</b> (ohne Zuschnitt) in Austausch/Fertig/<span class="mono small"><?= h(kg_folder($kg)) ?></span>/<?= h(FILE_FOLDER) ?>/<br><span class="small muted">JPG, Dateiname wie beim Import, auch direkt im Kundenordner möglich<?= $fs['missing'] && count($fs['missing']) <= 8 ? ' · fehlt: ' . h(implode(', ', $fs['missing'])) : '' ?></span></td>
               <td><span class="badge <?= $fs['ordered'] && !$fs['missing'] ? 'bezahlt' : ($fs['done'] ? 'offen' : '') ?>"><?= $fs['done'] ?> von <?= $fs['ordered'] ?></span></td><td class="right"><?= $runBtn('finals', 'Jetzt prüfen') ?> <a class="btn small" href="#fertigupload" onclick="document.getElementById('fertigupload').open=true">Im Browser hochladen</a></td></tr>
             <?php $cc = crop_check($id); $cNeed = array_sum(array_column($cc['folders'], 'need')); $cHave = array_sum(array_column($cc['folders'], 'have'));
               $batches = rows('SELECT * FROM lab_batches WHERE kg_id = ? ORDER BY id', [$id]); ?>
@@ -796,7 +796,7 @@ function view_kg(array $kg, string $tab): void
         </div>
         <details class="card" id="fertigupload">
           <summary><b>Fertige Dateien im Browser hochladen</b> <span class="small muted">(statt Austausch/Fertig über Syncthing)</span></summary>
-          <p>Wähle am besten den ganzen Kundenordner aus Capture One. Dateien direkt darin oder im Ordner <b>Datei</b> sind die fertigen, ungeschnittenen Fotos: Sie ersetzen die Vorschau in der Galerie und gehen als Download an die Eltern. Dateien in einem Ordner mit dem <b>Produktnamen</b> (z. B. <span class="mono">Foto 13×18 SW/1234_SW.jpg</span>) sind deine Zuschnitte für das Labor. Zugeordnet wird über den Dateinamen (gleicher Name wie beim Import), hochgeladen in voller Größe.</p>
+          <p>Wähle am besten den ganzen Kundenordner aus Capture One. Dateien direkt darin oder im Ordner <b>Datei-Download</b> sind die fertigen Fotos ohne Zuschnitt: Sie ersetzen die Vorschau in der Galerie und gehen als Download an die Eltern. Dateien in einem Ordner mit dem <b>Produktnamen</b> (z. B. <span class="mono">Foto 13×18 SW/1234_SW.jpg</span>) sind deine Zuschnitte für das Labor. Zugeordnet wird über den Dateinamen (gleicher Name wie beim Import), hochgeladen in voller Größe.</p>
           <div class="row">
             <div><label>Ordner</label><input type="file" id="finDir" webkitdirectory directory multiple accept="image/jpeg"></div>
             <div><label>oder einzelne Dateien</label><input type="file" id="finFiles" multiple accept="image/jpeg"></div>
@@ -2775,7 +2775,7 @@ function positions_csv(array $kg, array $f): never
         foreach (positions_by_product($rows) as $folder => $x) {
             $p0 = $x['p'];
             $isFile = $folder === FILE_FOLDER;
-            echo $line([$folder, $isFile ? 'ungeschnitten (Downloads der Eltern)' : 'Labor-Format ' . $p0['format'] . ($p0['ratio'] !== '' ? ', Seitenverhältnis ' . $p0['ratio'] : '') . ($p0['suffix'] !== '' ? ', Zusatz ' . $p0['suffix'] : ''), '', '', '']);
+            echo $line([$folder, $isFile ? 'fertig bearbeitet für den Datei-Download (ohne Zuschnitt)' : 'Labor-Format ' . $p0['format'] . ($p0['ratio'] !== '' ? ', Seitenverhältnis ' . $p0['ratio'] : '') . ($p0['suffix'] !== '' ? ', Zusatz ' . $p0['suffix'] : ''), '', '', '']);
             echo $line(['Dateiname beim Export', 'Stück', 'Gruppe', 'Kind', 'da']);
             foreach ($x['photos'] as $y) {
                 $p = $y['p'];
@@ -2785,12 +2785,16 @@ function positions_csv(array $kg, array $f): never
             $total += $isFile ? 0 : $x['n'];
         }
         echo $line(['Abzüge gesamt', $total, '', '', '']);
-    } elseif ($view === 'foto') {
-        echo $line(['Datei', 'Gruppe', 'Kind', 'Wird zu', 'Bestellungen', 'bearbeitet']);
-        foreach (positions_by_photo($rows) as $x) {
-            $p = $x['p'];
-            echo $line([$p['file'], $p['group'], $p['is_group'] ? 'Gruppenfoto' : implode(', ', array_keys($x['kids'])),
-                implode(', ', array_map(fn($u, $n) => $n . '× ' . $u, array_keys($x['uses']), $x['uses'])), implode(' ', array_keys($x['orders'])), $p['edited'] ? 'ja' : 'nein']);
+    } elseif ($view === 'foto') { // je Produkt eine Überschrift, darunter die Fotos dieses Produkts, dann das nächste Produkt
+        foreach (positions_by_product($rows) as $folder => $x) {
+            echo $line([$folder, '', '', '', '', '']);
+            echo $line(['Datei', 'Stück', 'Gruppe', 'Kind', 'Bestellungen', 'bearbeitet']);
+            foreach ($x['photos'] as $y) {
+                $p = $y['p'];
+                $orders = array_values(array_unique(array_map(fn($r) => $r['order_no'], array_filter($rows, fn($r) => $r['folder'] === $folder && ($r['photo_id'] ?: $r['file']) === ($p['photo_id'] ?: $p['file'])))));
+                echo $line([$p['file'], $y['n'], $p['group'], implode(', ', array_keys($y['kids'])), implode(' ', $orders), $p['edited'] ? 'ja' : 'nein']);
+            }
+            echo $line(['Summe ' . $folder, $x['n'], count($x['photos']) === 1 ? '1 Foto' : count($x['photos']) . ' Fotos', '', '', '']) . "\n";
         }
     } elseif ($view === 'kind') {
         foreach (positions_by_child($rows) as $x) {
@@ -2872,7 +2876,7 @@ function view_positions(array $kg, array $f): void
     <?php elseif ($view === 'foto'):
         $by = positions_by_photo($rows);
         $edited = count(array_filter($by, fn($x) => $x['p']['edited'])); ?>
-      <div class="card noprint"><p style="margin:0"><b><?= count($by) ?> Fotos</b> zu bearbeiten – jedes nur einmal, egal wie oft und in welchen Produkten bestellt. <?= $edited ?> davon liegen schon fertig vor (Ordner „Datei“ bzw. Kundenordner).
+      <div class="card noprint"><p style="margin:0"><b><?= count($by) ?> Fotos</b> zu bearbeiten – jedes nur einmal, egal wie oft und in welchen Produkten bestellt. <?= $edited ?> davon liegen schon fertig vor (Ordner „Datei-Download“ bzw. Kundenordner).
         <a href="admin.php?a=export_edit&id=<?= $id ?>">Bearbeitungsliste (CSV)</a> für „PicSelect Bearbeitung holen“.</p>
         <details style="margin-top:8px"><summary class="small">Dateinamen zum Kopieren (z. B. für die Suche in Capture One)</summary>
         <textarea readonly style="min-height:110px;font-family:ui-monospace,Menlo,monospace;font-size:.85rem" onclick="this.select()"><?= h(implode("\n", array_unique(array_map(fn($x) => $x['p']['file'], $by)))) ?></textarea></details></div>
@@ -2890,7 +2894,7 @@ function view_positions(array $kg, array $f): void
       <p class="muted noprint">Zuschnittliste: Je Produkt die Fotos, die du in Capture One zuschneidest und in den Ordner mit dem Produktnamen exportierst – jede Datei nur einmal, die Stückzahl kommt aus den Bestellungen.</p>
       <?php foreach ($by as $folder => $x): $p0 = $x['p']; $isFile = $folder === FILE_FOLDER; $done = count(array_filter($x['photos'], fn($y) => $y['p']['done'])); ?>
       <div class="card" style="break-inside:avoid">
-        <h2 style="margin-top:0">📁 <?= h($folder) ?><?= $sw($p0) ?> <span class="muted small" style="font-weight:400">· <?= count($x['photos']) === 1 ? '1 Datei' : count($x['photos']) . ' Dateien' ?> · <?= $isFile ? 'ungeschnitten, für die Eltern-Downloads' : (int)$x['n'] . ' Abzüge' ?></span></h2>
+        <h2 style="margin-top:0">📁 <?= h($folder) ?><?= $sw($p0) ?> <span class="muted small" style="font-weight:400">· <?= count($x['photos']) === 1 ? '1 Datei' : count($x['photos']) . ' Dateien' ?> · <?= $isFile ? 'ohne Zuschnitt, für den Datei-Download und die Galerie' : (int)$x['n'] . ' Abzüge' ?></span></h2>
         <p class="small muted"><?= $isFile ? 'Export ohne Zuschnitt, Dateiname unverändert.' : 'Labor-Format ' . h($p0['format']) . ($p0['ratio'] !== '' ? ' · Seitenverhältnis ' . h($p0['ratio']) : ' · kein Seitenverhältnis hinterlegt') .
             ($p0['suffix'] !== '' ? ' · Dateiname mit <b class="mono">' . h($p0['suffix']) . '</b> (Capture One: <span class="mono">[Image Name]' . h($p0['suffix']) . '</span>)' : '') ?> · <?= $done ?> von <?= count($x['photos']) ?> da</p>
         <div class="tablewrap"><table class="small">

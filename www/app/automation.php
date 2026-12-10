@@ -588,20 +588,20 @@ function export_edit(array $kg): array
     file_put_contents($dir . '/dateinamen.txt', implode("\n", array_values(array_unique(array_column($list, 'file')))) . "\n");
     file_put_contents($dir . '/LIESMICH.txt', "Bestellte Fotos: " . count($list) . " (Stand " . date('d.m.Y H:i') . ")\n\n" .
         "1. Am Mac „PicSelect Bearbeitung holen“ starten: holt die Originale (RAW) dieser Fotos in einen lokalen Ordner.\n" .
-        "2. Bearbeiten und als JPG mit unverändertem Dateinamen exportieren nach:\n   Austausch/Fertig/" . kg_folder($kg) . "/Datei/\n" .
+        "2. Bearbeiten und als JPG mit unverändertem Dateinamen exportieren nach:\n   Austausch/Fertig/" . kg_folder($kg) . "/" . FILE_FOLDER . "/\n" .
         "   (ungeschnitten – für die Galerie und die Downloads der Eltern)\n" .
         "3. Je Produkt zuschneiden und exportieren nach:\n   Austausch/Fertig/" . kg_folder($kg) . "/<Produktname>/   (siehe zuschnitt.csv)\n" .
         "   SW-Produkte mit Zusatz im Dateinamen, z. B. 1234_SW.jpg.\n" .
         "4. Der Server prüft alles, ersetzt die Vorschauen, verschickt die Download-Links und erstellt auf Knopfdruck den Labor-Ordner.\n\n" .
         "bearbeitung.csv = alle ausgewählten Fotos (jedes einmal), stueckliste.csv = welches Foto in welchem Produkt wie oft,\n" .
         "zuschnitt.csv = welche Fotos je Produkt zuzuschneiden sind.\n");
-    // Zielordner gleich anlegen: „Datei“ (ungeschnitten) und je bestelltem Produkt ein Ordner für die Zuschnitte
+    // Zielordner gleich anlegen: „Datei-Download“ (ohne Zuschnitt) und je bestelltem Produkt ein Ordner für die Zuschnitte
     @mkdir($fertig . '/' . FILE_FOLDER, 0775, true);
     foreach (array_keys(crop_plan($pos)) as $folder) {
         @mkdir($fertig . '/' . $folder, 0775, true);
     }
     file_put_contents($fertig . '/LIESMICH.txt', "Fertige Fotos von „{$kg['name']}“ (JPG, Dateiname wie beim Import):\n\n" .
-        "Datei/            ungeschnitten – ersetzt die Vorschau in der Galerie, Download für die Eltern\n" .
+        FILE_FOLDER . "/   fertig bearbeitet für den Datei-Download (ohne Zuschnitt) – ersetzt auch die Vorschau in der Galerie\n" .
         "<Produktname>/    deine Zuschnitte für dieses Produkt (z. B. „Foto 13×18 SW/1234_SW.jpg“)\n\n" .
         "Welche Fotos in welches Produkt gehören: Austausch/Bearbeitung/" . kg_folder($kg) . "/zuschnitt.csv\n");
     q('UPDATE kindergartens SET edit_exported_at = CURRENT_TIMESTAMP WHERE id = ?', [$kg['id']]);
@@ -691,8 +691,8 @@ function finals_scan(?int $onlyKg = null): array
             }
             $rel = substr($path, $len);
             $sub = str_contains($rel, '/') ? strstr($rel, '/', true) : '';
-            // Unterordner = Produkt (zugeschnittene Abzüge), „Datei“ bzw. direkt im Kundenordner = fertige Datei
-            if ($sub !== '' && mb_strtolower($sub) !== mb_strtolower(FILE_FOLDER)) {
+            // Unterordner = Produkt (zugeschnittene Abzüge), „Datei-Download“ (bzw. „Datei“) oder direkt im Kundenordner = fertige Datei
+            if ($sub !== '' && !is_file_folder($sub)) {
                 $plan ??= crop_plan(positions($kgId));
                 $productFolders ??= array_map(fn($p) => mb_strtolower(folder_name($p['name'])), rows('SELECT name FROM products'));
                 $isPlan = (bool)array_filter(array_keys($plan), fn($f) => mb_strtolower($f) === mb_strtolower($sub));

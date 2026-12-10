@@ -3,9 +3,16 @@ declare(strict_types=1);
 // 2.6: Zuschnitt je Produkt, Bestellpositionen, Labor-Ordner
 //
 // Jedes Druckprodukt hat einen Ordner (= Produktname), in den du die zugeschnittenen Dateien aus Capture One
-// exportierst. Dateien (digital) kommen ungeschnitten in den Ordner „Datei“ (oder wie bisher direkt in den Kundenordner).
+// exportierst. Dateien (digital) kommen ungeschnitten in den Ordner „Datei-Download“ (oder wie bisher direkt in den Kundenordner).
 
-const FILE_FOLDER = 'Datei';
+const FILE_FOLDER = 'Datei-Download';
+const FILE_FOLDER_OLD = 'Datei'; // bis 2.6.1, wird weiter erkannt
+
+function is_file_folder(string $d): bool
+{
+    $d = mb_strtolower($d);
+    return $d === mb_strtolower(FILE_FOLDER) || $d === mb_strtolower(FILE_FOLDER_OLD);
+}
 
 /** Ordnername aus dem Produktnamen: „/“ wird zu „x“ (Abzug 13/18 → Abzug 13x18), andere unzulässige Zeichen zu „-“. */
 function folder_name(string $name): string

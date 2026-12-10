@@ -7,7 +7,7 @@
 #   3. kopiert jedes bestellte Foto genau einmal nach  ~/Pictures/PicSelect Bearbeitung/<Kunde>/<Gruppe>/<Kind>/
 #      (gesucht wird nach dem Dateinamen ohne Endung, also passt die RAW zum JPG-Export).
 # Danach bearbeiten und als JPG mit unverändertem Dateinamen exportieren:
-#   ungeschnitten nach  Austausch/Fertig/<Kunde>/Datei/
+#   ohne Zuschnitt (für den Datei-Download) nach  Austausch/Fertig/<Kunde>/Datei-Download/
 #   je Produkt zugeschnitten nach  Austausch/Fertig/<Kunde>/<Produktname>/  (siehe zuschnitt.csv; SW mit _SW im Namen)
 # Die Originale werden kopiert, nicht verschoben. Der Austausch-Ordner wird nicht verändert.
 
@@ -98,7 +98,7 @@ FERTIG="$AUSTAUSCH/Fertig/$KUNDE"
 mkdir -p "$FERTIG"
 msg="$photos bestellte Fotos eingesammelt ($copied Dateien kopiert)."
 [[ $missing -gt 0 ]] && msg="$msg $missing nicht gefunden – siehe fehlende-dateien.txt."
-msg="$msg\n\nNach dem Bearbeiten als JPG mit unverändertem Dateinamen exportieren:\n• ungeschnitten nach Austausch/Fertig/$KUNDE/Datei\n• je Produkt zugeschnitten in den Ordner mit dem Produktnamen (Liste: zuschnitt.csv)"
+msg="$msg\n\nNach dem Bearbeiten als JPG mit unverändertem Dateinamen exportieren:\n• ohne Zuschnitt (Datei-Download) nach Austausch/Fertig/$KUNDE/Datei-Download\n• je Produkt zugeschnitten in den Ordner mit dem Produktnamen (Liste: zuschnitt.csv)"
 echo "${msg//\\n/$NL}"
 dialog "$msg"
 open "$DST"

@@ -366,6 +366,8 @@ return [
     'Bestellen musst du nichts.' => 'Ne hewce ye tu tiştekî ferman bikî.',
     'Schritt {x} von {y}' => 'Gav {x} ji {y}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Piştî vê, wêne li ser vê cîhazê tenê bi koda li ser kartê dîsa xuya dibin. Seleka te û wêneyên te yên bijare tên parastin.',
+    'SW' => 'Reş û spî',
+    'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Pêşdîtina reş û spî – amadekirina reş û spî li stûdyoyê tê kirin.',
     'Was bedeutet Abmelden?' => 'Derketin tê çi wateyê?',
     '@mail' => [
         'online' => ['Wêneyên {kind} li ser înternetê ne', 'Silav {eltern},

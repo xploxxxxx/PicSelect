@@ -366,6 +366,8 @@ return [
     'Bestellen musst du nichts.' => 'Tu n\'as rien à commander.',
     'Schritt {x} von {y}' => 'Étape {x} sur {y}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Ensuite, les photos ne seront de nouveau visibles sur cet appareil qu\'avec le code de la carte. Ton panier et tes photos préférées restent enregistrés.',
+    'SW' => 'N&B',
+    'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Aperçu N&B – le rendu noir et blanc est réalisé au studio.',
     'Was bedeutet Abmelden?' => 'Que signifie se déconnecter ?',
     '@mail' => [
         'online' => ['Les photos de {kind} sont en ligne', 'Bonjour {eltern},

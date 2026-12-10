@@ -366,6 +366,8 @@ return [
     'Bestellen musst du nichts.' => 'Nemusíš nič objednávať.',
     'Schritt {x} von {y}' => 'Krok {x} z {y}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Potom budú fotky na tomto zariadení opäť viditeľné až s kódom z karty. Tvoj košík a obľúbené fotky zostanú uložené.',
+    'SW' => 'ČB',
+    'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'ČB náhľad – čiernobiele spracovanie sa robí v štúdiu.',
     'Was bedeutet Abmelden?' => 'Čo znamená odhlásenie?',
     '@mail' => [
         'online' => ['Fotografie dieťaťa {kind} sú online', 'Dobrý deň, {eltern},

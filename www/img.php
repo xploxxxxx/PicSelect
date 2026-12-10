@@ -57,7 +57,7 @@ if (!$allowed) {
     exit;
 }
 
-$file = photo_variant($p, $s);
+$file = !empty($_GET['bw']) ? photo_variant_bw($p, $s) : photo_variant($p, $s);
 if (!$file) {
     http_response_code(500);
     exit;

@@ -221,3 +221,15 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] Neuer Auftrag mit Art Schule → Set Schule vorgeschlagen, Gruppen bekommen die Schul-Pakete
 - [ ] Eltern der Schule sehen die Schul-Preise in den Extras, Eltern im Kindergarten die bisherigen
 - [ ] Kunde → Gruppen & Pakete: Pakete verschieben und duplizieren
+
+## Neu in 2.6.0
+
+- [ ] Vorlagen & Produkte: SW-Produkt anlegen (z. B. „Foto 13×18 SW“, Laborcode 13x18, Dateizusatz `_SW`, „Vorschau in Schwarz-Weiß“); bei jedem Produkt steht der Export-Ordner
+- [ ] Eltern-Ansicht: SW-Produkt im Paket bzw. in den Extras → Fotos schwarz-weiß, Etikett „SW“, auch in Übersicht, Danke-Seite und Mail
+- [ ] Bestellungen → Bestellpositionen: Filter und Ansichten je Foto / je Produkt / je Kind, CSV
+- [ ] Bearbeitungsliste neu schreiben: in Austausch/Fertig/<Kunde>/ gibt es die Ordner „Datei“ und je Produkt
+- [ ] Capture One: ungeschnitten nach „Datei“, je Produkt zuschneiden und in den Produkt-Ordner (SW mit `[Image Name]_SW`)
+- [ ] „Jetzt prüfen“: Zuschnitte vollständig, Seitenverhältnis ok, kein Hinweis
+- [ ] „Labor-Ordner erstellen“: Austausch/Labor/<Kunde>/Labor/13x18/… eine Datei je Abzug, labor.csv stimmt mit der Stückliste überein
+- [ ] Ordner in die Saal-Software ziehen, Anzahl vergleichen
+- [ ] Kuvert-Zettel: ein A5-Zettel pro Kind, Druck auf A5 (C5-Kuvert)

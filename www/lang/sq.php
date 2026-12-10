@@ -366,6 +366,8 @@ return [
     'Bestellen musst du nichts.' => 'Nuk ke nevojë të porosisësh asgjë.',
     'Schritt {x} von {y}' => 'Hapi {x} nga {y}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Pas kësaj, fotot në këtë pajisje shihen përsëri vetëm me kodin nga karta. Shporta dhe fotot e preferuara mbeten të ruajtura.',
+    'SW' => 'BZ',
+    'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Pamje paraprake BZ – përpunimi bardh e zi bëhet në studio.',
     'Was bedeutet Abmelden?' => 'Çfarë do të thotë dalja?',
     '@mail' => [
         'online' => ['Fotot e {kind} janë online', 'Përshëndetje {eltern},

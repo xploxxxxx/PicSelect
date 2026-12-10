@@ -477,6 +477,51 @@ SQL);
         $pdo->exec('PRAGMA user_version = 14');
         $pdo->commit();
     }
+    if ($v < 15) {
+        // 2.6: Zuschnitt je Produkt (Ordner = Produktname, Dateizusatz wie _SW, Seitenverhältnis, SW-Vorschau),
+        // Bestellpositionen mit festem Stand (Paket, Set, Ordner), zugeschnittene Dateien und Labor-Ordner
+        $pdo->beginTransaction();
+        $pdo->exec(<<<'SQL'
+ALTER TABLE products ADD COLUMN file_suffix TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN ratio TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN preview_bw INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE order_items ADD COLUMN package_name TEXT;
+ALTER TABLE order_items ADD COLUMN set_name TEXT;
+ALTER TABLE order_items ADD COLUMN crop_folder TEXT;
+ALTER TABLE order_items ADD COLUMN file_suffix TEXT;
+ALTER TABLE order_items ADD COLUMN preview_bw INTEGER;
+ALTER TABLE order_items ADD COLUMN ratio TEXT;
+CREATE TABLE IF NOT EXISTS crop_files (
+  kg_id INTEGER NOT NULL,
+  photo_id INTEGER NOT NULL,
+  folder TEXT NOT NULL,
+  file TEXT NOT NULL,
+  src_name TEXT NOT NULL DEFAULT '',
+  src_mtime INTEGER NOT NULL DEFAULT 0,
+  width INTEGER, height INTEGER,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (kg_id, photo_id, folder)
+);
+CREATE TABLE IF NOT EXISTS lab_batches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kg_id INTEGER NOT NULL,
+  no INTEGER NOT NULL,
+  dir TEXT NOT NULL,
+  files INTEGER NOT NULL DEFAULT 0,
+  prints INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS lab_batch_items (
+  batch_id INTEGER NOT NULL,
+  k TEXT NOT NULL,
+  qty INTEGER NOT NULL,
+  PRIMARY KEY (batch_id, k)
+);
+INSERT OR REPLACE INTO settings (k, v) VALUES ('snap_backfill', '1');
+SQL);
+        $pdo->exec('PRAGMA user_version = 15');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

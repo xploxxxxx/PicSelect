@@ -366,6 +366,8 @@ return [
     'Bestellen musst du nichts.' => 'Sipariş vermenize gerek yok.',
     'Schritt {x} von {y}' => 'Adım {x} / {y}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Bundan sonra fotoğraflar bu cihazda ancak karttaki kodla tekrar görünür. Sepetin ve favori fotoğrafların kayıtlı kalır.',
+    'SW' => 'S/B',
+    'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'S/B önizleme – siyah-beyaz işleme stüdyoda yapılır.',
     'Was bedeutet Abmelden?' => 'Çıkış yapmak ne demek?',
     '@mail' => [
         'online' => ['{kind} adlı çocuğun fotoğrafları çevrimiçi', 'Merhaba {eltern},

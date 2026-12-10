@@ -6,7 +6,9 @@
 #   2. fragt nach dem Ordner mit deinen Aufnahmen (Capture-One-Session, RAW und/oder JPG),
 #   3. kopiert jedes bestellte Foto genau einmal nach  ~/Pictures/PicSelect Bearbeitung/<Kunde>/<Gruppe>/<Kind>/
 #      (gesucht wird nach dem Dateinamen ohne Endung, also passt die RAW zum JPG-Export).
-# Danach bearbeiten und als JPG mit unverändertem Dateinamen nach  Austausch/Fertig/<Kunde>/  exportieren.
+# Danach bearbeiten und als JPG mit unverändertem Dateinamen exportieren:
+#   ungeschnitten nach  Austausch/Fertig/<Kunde>/Datei/
+#   je Produkt zugeschnitten nach  Austausch/Fertig/<Kunde>/<Produktname>/  (siehe zuschnitt.csv; SW mit _SW im Namen)
 # Die Originale werden kopiert, nicht verschoben. Der Austausch-Ordner wird nicht verändert.
 
 set -u
@@ -96,8 +98,9 @@ FERTIG="$AUSTAUSCH/Fertig/$KUNDE"
 mkdir -p "$FERTIG"
 msg="$photos bestellte Fotos eingesammelt ($copied Dateien kopiert)."
 [[ $missing -gt 0 ]] && msg="$msg $missing nicht gefunden – siehe fehlende-dateien.txt."
-msg="$msg\n\nNach dem Bearbeiten als JPG mit unverändertem Dateinamen exportieren nach:\nAustausch/Fertig/$KUNDE"
+msg="$msg\n\nNach dem Bearbeiten als JPG mit unverändertem Dateinamen exportieren:\n• ungeschnitten nach Austausch/Fertig/$KUNDE/Datei\n• je Produkt zugeschnitten in den Ordner mit dem Produktnamen (Liste: zuschnitt.csv)"
 echo "${msg//\\n/$NL}"
 dialog "$msg"
 open "$DST"
 open "$FERTIG"
+[[ -f "$AUSTAUSCH/Bearbeitung/$KUNDE/zuschnitt.csv" ]] && open "$AUSTAUSCH/Bearbeitung/$KUNDE/zuschnitt.csv"

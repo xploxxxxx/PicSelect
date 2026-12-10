@@ -219,6 +219,26 @@ function photo_path(array $p): string
  * $size: 't' = Vorschau 480px, 'm' = Großansicht 2000px, beide mit Wasserzeichen.
  *        'a' = Admin-Vorschau 480px ohne Wasserzeichen.
  */
+/** Schwarz-Weiß-Vorschau (für Produkte mit „Vorschau in Schwarz-Weiß“) – einfache Graustufen, die Ausarbeitung macht das Studio. */
+function photo_variant_bw(array $p, string $size): ?string
+{
+    $src = photo_variant($p, $size);
+    if (!$src) {
+        return null;
+    }
+    $dst = substr($src, 0, -4) . '_bw.jpg';
+    if (is_file($dst) && filemtime($dst) >= filemtime($src)) {
+        return $dst;
+    }
+    $img = @imagecreatefromjpeg($src);
+    if (!$img) {
+        return null;
+    }
+    imagefilter($img, IMG_FILTER_GRAYSCALE);
+    imagejpeg($img, $dst, 82);
+    return $dst;
+}
+
 function photo_variant(array $p, string $size): ?string
 {
     // Ist das Foto fertig bearbeitet, ersetzt die fertige Datei das Original (auch in der Galerie)
@@ -419,7 +439,8 @@ function lab_rows(int $kgId, array $statuses): array
 {
     $ph = implode(',', array_fill(0, count($statuses), '?'));
     $items = rows("SELECT o.id AS order_id, o.order_no, o.status, i.photo_id, c.first_name, c.last_name, c.code AS child_code, g.name AS group_name,
-            i.product_name, i.product_id, i.lab_code, i.qty, i.photo_orig_name, i.kind
+            i.product_name, i.product_id, i.lab_code, i.qty, i.photo_orig_name, i.kind, i.package_id, i.package_name, i.set_name,
+            i.crop_folder, i.file_suffix, i.preview_bw, i.ratio
         FROM order_items i JOIN orders o ON o.id = i.order_id
         LEFT JOIN children c ON c.id = o.child_id LEFT JOIN groups_ g ON g.id = c.group_id
         WHERE o.kg_id = ? AND o.status IN ($ph) AND i.kind <> 'package' AND i.photo_orig_name IS NOT NULL
@@ -430,18 +451,23 @@ function lab_rows(int $kgId, array $statuses): array
         $parts = $r['product_id'] ? array_map(fn($c) => [1, $c], array_values(array_filter(array_map('trim', explode(',', (string)$r['lab_code']))))) : parse_pkg_items($r['lab_code']);
         $parts = $parts ?: [[1, $r['product_name']]];
         foreach ($parts as [$q, $code]) {
-            $key = $r['order_id'] . '|' . mb_strtolower($code) . '|' . ($r['photo_id'] ?: $r['photo_orig_name']);
+            $meta = part_meta($r, $code);
+            // Farbe und SW (bzw. verschiedene Produkte im gleichen Format) bleiben getrennt: Schlüssel mit Ordner
+            $key = $r['order_id'] . '|' . mb_strtolower($code) . '|' . mb_strtolower($meta['folder']) . '|' . ($r['photo_id'] ?: $r['photo_orig_name']);
             if (!isset($out[$key])) {
-                $out[$key] = $r + ['code' => $code, 'n' => 0, 'names' => [], 'kinds' => []];
+                $out[$key] = $r + $meta + ['code' => $code, 'n' => 0, 'names' => [], 'kinds' => []];
             }
             $out[$key]['n'] += (int)$r['qty'] * $q;
             $out[$key]['names'][$r['product_name']] = true;
             $out[$key]['kinds'][$r['kind'] === 'extra' ? 'Einzeln' : 'Paket'] = true;
         }
     }
+    $grpMeta = function (?int $productId, string $code): array {
+        return part_meta(['product_id' => $productId], $code);
+    };
     // Paketbestellungen ohne Gruppenfoto-Zeile (bestellt, bevor das Gruppenfoto hochgeladen war): Gruppenfoto der Gruppe ergänzen
     $miss = rows("SELECT o.id AS order_id, o.order_no, o.status, c.first_name, c.last_name, c.code AS child_code, c.group_id, g.name AS group_name,
-            pk.name AS pkg_name, pk.group_qty, pr.lab_code AS group_code, pr.name AS group_product
+            pk.name AS pkg_name, pk.group_qty, pk.group_product_id, pr.lab_code AS group_code, pr.name AS group_product
         FROM orders o JOIN order_items i ON i.order_id = o.id AND i.kind = 'package' JOIN packages pk ON pk.id = i.package_id AND pk.with_group = 1
         LEFT JOIN products pr ON pr.id = pk.group_product_id
         LEFT JOIN children c ON c.id = o.child_id LEFT JOIN groups_ g ON g.id = c.group_id
@@ -451,20 +477,21 @@ function lab_rows(int $kgId, array $statuses): array
     foreach ($miss as $r) {
         $gp = $r['group_id'] ? main_group_photo((int)$r['group_id']) : null;
         $code = (string)($r['group_code'] ?: '13x18');
-        $out[$r['order_id'] . '|grp|' . mb_strtolower($code)] = $r + ['photo_id' => $gp['id'] ?? null, 'photo_orig_name' => $gp['orig_name'] ?? ('Gruppenfoto ' . $r['group_name'] . ' (fehlt noch)'),
-            'product_name' => $r['pkg_name'] . ': ' . ($r['group_product'] ?: 'Gruppenfoto'), 'product_id' => null, 'lab_code' => $code, 'qty' => max(1, (int)$r['group_qty']), 'kind' => 'pkg_photo',
-            'code' => $code, 'n' => max(1, (int)$r['group_qty']), 'names' => [$r['pkg_name'] . ': Gruppenfoto' => true], 'kinds' => ['Paket' => true]];
+        $out[$r['order_id'] . '|grp|' . mb_strtolower($code)] = $r + $grpMeta($r['group_product_id'] ? (int)$r['group_product_id'] : null, $code) + ['photo_id' => $gp['id'] ?? null, 'photo_orig_name' => $gp['orig_name'] ?? ('Gruppenfoto ' . $r['group_name'] . ' (fehlt noch)'),
+            'product_name' => $r['pkg_name'] . ': ' . ($r['group_product'] ?: 'Gruppenfoto'), 'product_id' => $r['group_product_id'], 'lab_code' => $code, 'qty' => max(1, (int)$r['group_qty']), 'kind' => 'pkg_photo',
+            'package_name' => $r['pkg_name'], 'code' => $code, 'n' => max(1, (int)$r['group_qty']), 'names' => [$r['pkg_name'] . ': Gruppenfoto' => true], 'kinds' => ['Paket' => true]];
     }
     // Gruppenbild-Kinder aus der Anmeldung (ohne Online-Bestellung) zählen bei den Gruppenfoto-Stückzahlen mit
     if (in_array('offen', $statuses, true)) {
         foreach (registration_group_kids($kgId) as $c) {
             $ph = $c['group_id'] ? main_group_photo((int)$c['group_id']) : null;
             $code = (string)($c['group_code'] ?: '13x18');
+            $meta = $grpMeta($c['group_product_id'] ? (int)$c['group_product_id'] : null, $code);
             $key = 'anm|' . mb_strtolower($code) . '|' . ($ph['id'] ?? 'g' . $c['group_id']);
             if (!isset($out[$key])) {
-                $out[$key] = ['order_id' => 0, 'order_no' => 'Anmeldung', 'status' => 'offen', 'photo_id' => $ph['id'] ?? null, 'first_name' => 'Gruppenbild-Kinder', 'last_name' => '(Anmeldung)',
-                    'child_code' => '', 'group_name' => $c['gname'], 'product_name' => $c['pkg_name'], 'lab_code' => $code, 'qty' => 0, 'photo_orig_name' => $ph['orig_name'] ?? ('Gruppenfoto ' . $c['gname']),
-                    'kind' => 'pkg_photo', 'code' => $code, 'n' => 0, 'names' => [$c['pkg_name'] => true], 'kinds' => ['Gruppenbild (Anmeldung)' => true]];
+                $out[$key] = $meta + ['order_id' => 0, 'order_no' => 'Anmeldung', 'status' => 'offen', 'photo_id' => $ph['id'] ?? null, 'first_name' => 'Gruppenbild-Kinder', 'last_name' => '(Anmeldung)',
+                    'child_code' => '', 'group_name' => $c['gname'], 'product_name' => $c['pkg_name'] . ': ' . ($c['group_product'] ?: 'Gruppenfoto'), 'product_id' => $c['group_product_id'], 'lab_code' => $code, 'qty' => 0, 'photo_orig_name' => $ph['orig_name'] ?? ('Gruppenfoto ' . $c['gname']),
+                    'kind' => 'pkg_photo', 'package_name' => $c['pkg_name'], 'code' => $code, 'n' => 0, 'names' => [$c['pkg_name'] => true], 'kinds' => ['Gruppenbild (Anmeldung)' => true]];
             }
             $out[$key]['n'] += max(1, (int)$c['group_qty']);
         }
@@ -683,18 +710,19 @@ function overflow_products(): array
     return array_values($out) ?: rows('SELECT * FROM products WHERE active = 1 ORDER BY sort, id LIMIT 3');
 }
 
-/** Kurzer Name eines Produkts für Knöpfe ("Foto 13×18" → "Abzug 13×18"). */
-function product_short(array $pr): string
+/** Kurzer Name eines Produkts für Knöpfe ("Foto 13×18" → "Abzug 13×18"); SW-Produkte mit „SW“ dahinter (in der Sprache der Eltern). */
+function product_short(array $pr, bool $withBw = true): string
 {
+    $bw = $withBw && (int)($pr['preview_bw'] ?? 0) === 1 ? ' ' . t('SW') : '';
     $codes = product_codes($pr);
     if ($codes === ['digital']) {
         return t('Datei');
     }
     if (count($codes) === 2 && in_array('digital', $codes, true)) {
-        return t('Abzug + Datei');
+        return t('Abzug + Datei') . $bw;
     }
     if (count($codes) === 1 && preg_match('/^\d+x\d+$/', $codes[0])) {
-        return t('Abzug {format}', ['format' => bidi_ltr(str_replace('x', '×', $codes[0]))]);
+        return t('Abzug {format}', ['format' => bidi_ltr(str_replace('x', '×', $codes[0]))]) . $bw;
     }
     return t($pr['name']);
 }
@@ -995,6 +1023,9 @@ function delete_photo_files(array $p): void
         @unlink(MEDIA_DIR . '/finals/' . $p['final_file']);
     }
     foreach (glob(MEDIA_DIR . '/cache/' . $p['id'] . '_*.jpg') ?: [] as $f) {
+        @unlink($f);
+    }
+    foreach (glob(MEDIA_DIR . '/crops/' . (int)$p['kg_id'] . '/' . (int)$p['id'] . '_*.jpg') ?: [] as $f) {
         @unlink($f);
     }
 }

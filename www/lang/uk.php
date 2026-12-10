@@ -366,6 +366,8 @@ return [
     'Bestellen musst du nichts.' => 'Тобі нічого не потрібно замовляти.',
     'Schritt {x} von {y}' => 'Крок {x} з {y}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Після цього фото на цьому пристрої знову видно лише з кодом із картки. Твій кошик і улюблені фото залишаються збереженими.',
+    'SW' => 'Ч/Б',
+    'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Ч/Б попередній перегляд – чорно-білу обробку виконують у студії.',
     'Was bedeutet Abmelden?' => 'Що означає вийти?',
     '@mail' => [
         'online' => ['Фото дитини {kind} вже в мережі', 'Вітаємо, {eltern}!

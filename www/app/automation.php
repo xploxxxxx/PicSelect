@@ -554,37 +554,56 @@ function export_edit(array $kg): array
             $r['file'], implode(' | ', $r['uses']), implode(' ', $r['orders'])])) . "\n";
     }
     file_put_contents($dir . '/bearbeitung.csv', $csv);
-    // Stückliste: welches Foto in welchem Format/Produkt wie oft (Pakete sind aufgelöst)
+    // Stückliste: welches Foto in welchem Produkt wie oft (Pakete sind aufgelöst; Farbe und SW getrennt)
+    $pos = positions((int)$kg['id']);
     $parts = [];
     $sum = [];
-    foreach (lab_rows((int)$kg['id'], ['offen', 'bezahlt', 'in_produktion', 'ausgeliefert']) as $r) {
-        $code = is_digital_code($r['code']) ? 'Datei' : $r['code'];
-        $k = $r['photo_orig_name'] . '|' . $code;
-        $parts[$k] = ($parts[$k] ?? ['group' => $r['group_name'], 'file' => $r['photo_orig_name'], 'code' => $code, 'n' => 0, 'orders' => []]);
-        $parts[$k]['n'] += (int)$r['n'];
+    foreach ($pos as $r) {
+        $k = $r['file'] . '|' . $r['folder'];
+        $parts[$k] ??= ['group' => $r['group'], 'file' => $r['file'], 'folder' => $r['folder'], 'code' => $r['format'], 'n' => 0, 'orders' => []];
+        $parts[$k]['n'] += $r['n'];
         $parts[$k]['orders'][$r['order_no']] = true;
-        $sum[$code] = ($sum[$code] ?? 0) + (int)$r['n'];
+        $sum[$r['folder']] = ($sum[$r['folder']] ?? 0) + $r['n'];
     }
-    ksort($parts);
-    $csv2 = "\xEF\xBB\xBFDatei;Format/Produkt;Stück;Gruppe;Bestellungen\n";
+    ksort($parts, SORT_NATURAL | SORT_FLAG_CASE);
+    $csv2 = "\xEF\xBB\xBFDatei;Produkt (Ordner);Labor-Format;Stück;Gruppe;Bestellungen\n";
     foreach ($parts as $r) {
-        $csv2 .= implode(';', array_map($clean, [$r['file'], $r['code'], $r['n'], $r['group'], implode(' ', array_keys($r['orders']))])) . "\n";
+        $csv2 .= implode(';', array_map($clean, [$r['file'], $r['folder'], $r['code'], $r['n'], $r['group'], implode(' ', array_keys($r['orders']))])) . "\n";
     }
-    ksort($sum);
-    $csv2 .= "\nSumme;;;;\n";
+    ksort($sum, SORT_NATURAL | SORT_FLAG_CASE);
+    $csv2 .= "\nSumme;;;;;\n";
     foreach ($sum as $code => $n) {
-        $csv2 .= $clean($code) . ";;$n;;\n";
+        $csv2 .= $clean($code) . ";;;$n;;\n";
     }
     file_put_contents($dir . '/stueckliste.csv', $csv2);
+    // Zuschnittliste: je Produkt-Ordner die Dateien, die du zuschneidest und exportierst (jede nur einmal)
+    $csv3 = "\xEF\xBB\xBFOrdner (Produkt);Dateiname beim Export;Seitenverhältnis;Stück gesamt;Gruppe\n";
+    foreach (crop_plan($pos) as $folder => $pl) {
+        foreach ($pl['photos'] as $pid => $n) {
+            $ex = array_values(array_filter($pos, fn($r) => $r['photo_id'] === $pid))[0] ?? null;
+            $csv3 .= implode(';', array_map($clean, [$folder, ($ex ? $ex['base'] : $pid) . $pl['suffix'] . '.jpg', $pl['ratio'], $n, $ex['group'] ?? ''])) . "\n";
+        }
+    }
+    file_put_contents($dir . '/zuschnitt.csv', $csv3);
     file_put_contents($dir . '/dateinamen.txt', implode("\n", array_values(array_unique(array_column($list, 'file')))) . "\n");
     file_put_contents($dir . '/LIESMICH.txt', "Bestellte Fotos: " . count($list) . " (Stand " . date('d.m.Y H:i') . ")\n\n" .
         "1. Am Mac „PicSelect Bearbeitung holen“ starten: holt die Originale (RAW) dieser Fotos in einen lokalen Ordner.\n" .
-        "2. Bearbeiten und als JPG mit unverändertem Dateinamen exportieren nach:\n   Austausch/Fertig/" . kg_folder($kg) . "/\n" .
-        "3. Der Server erkennt die fertigen Dateien, ersetzt damit die Vorschauen und verschickt die Download-Links.\n\n" .
-        "bearbeitung.csv = alle ausgewählten Fotos, stueckliste.csv = welches Foto in welchem Format wie oft.\n");
-    if (!is_file($fertig . '/LIESMICH.txt')) {
-        file_put_contents($fertig . '/LIESMICH.txt', "Hier die fertig bearbeiteten Fotos von „{$kg['name']}“ ablegen (JPG, Dateiname wie beim Import, Unterordner sind erlaubt).\n");
+        "2. Bearbeiten und als JPG mit unverändertem Dateinamen exportieren nach:\n   Austausch/Fertig/" . kg_folder($kg) . "/Datei/\n" .
+        "   (ungeschnitten – für die Galerie und die Downloads der Eltern)\n" .
+        "3. Je Produkt zuschneiden und exportieren nach:\n   Austausch/Fertig/" . kg_folder($kg) . "/<Produktname>/   (siehe zuschnitt.csv)\n" .
+        "   SW-Produkte mit Zusatz im Dateinamen, z. B. 1234_SW.jpg.\n" .
+        "4. Der Server prüft alles, ersetzt die Vorschauen, verschickt die Download-Links und erstellt auf Knopfdruck den Labor-Ordner.\n\n" .
+        "bearbeitung.csv = alle ausgewählten Fotos (jedes einmal), stueckliste.csv = welches Foto in welchem Produkt wie oft,\n" .
+        "zuschnitt.csv = welche Fotos je Produkt zuzuschneiden sind.\n");
+    // Zielordner gleich anlegen: „Datei“ (ungeschnitten) und je bestelltem Produkt ein Ordner für die Zuschnitte
+    @mkdir($fertig . '/' . FILE_FOLDER, 0775, true);
+    foreach (array_keys(crop_plan($pos)) as $folder) {
+        @mkdir($fertig . '/' . $folder, 0775, true);
     }
+    file_put_contents($fertig . '/LIESMICH.txt', "Fertige Fotos von „{$kg['name']}“ (JPG, Dateiname wie beim Import):\n\n" .
+        "Datei/            ungeschnitten – ersetzt die Vorschau in der Galerie, Download für die Eltern\n" .
+        "<Produktname>/    deine Zuschnitte für dieses Produkt (z. B. „Foto 13×18 SW/1234_SW.jpg“)\n\n" .
+        "Welche Fotos in welches Produkt gehören: Austausch/Bearbeitung/" . kg_folder($kg) . "/zuschnitt.csv\n");
     q('UPDATE kindergartens SET edit_exported_at = CURRENT_TIMESTAMP WHERE id = ?', [$kg['id']]);
     worker_log("Bearbeitungsliste für „{$kg['name']}“ geschrieben (" . count($list) . ' Fotos)');
     return ['ok' => true, 'n' => count($list), 'msg' => count($list) . ' bestellte Fotos in Austausch/Bearbeitung/' . kg_folder($kg) . ' geschrieben'];
@@ -649,13 +668,19 @@ function finals_scan(?int $onlyKg = null): array
         if (!$kg) {
             continue;
         }
-        $byBase = [];
-        foreach (rows('SELECT id, orig_name, final_src_mtime FROM photos WHERE kg_id = ?', [$kgId]) as $p) {
-            $byBase[mb_strtolower(pathinfo($p['orig_name'], PATHINFO_FILENAME))][] = $p;
-        }
+        $byBase = photos_by_base($kgId);
         $limit = time() - 60;
         $n = 0;
+        $nc = 0;
         $unknown = 0;
+        $plan = null;
+        $productFolders = null;
+        $issues = [];
+        $haveCrop = [];
+        foreach (rows('SELECT photo_id, folder, src_mtime, src_name FROM crop_files WHERE kg_id = ?', [$kgId]) as $c) {
+            $haveCrop[mb_strtolower($c['folder']) . '|' . mb_strtolower($c['src_name'])] = (int)$c['src_mtime'];
+        }
+        $len = strlen(rtrim($dir, '/')) + 1;
         foreach (list_files($dir) as $path) {
             if (!in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), IMPORT_EXT, true)) {
                 continue;
@@ -663,6 +688,27 @@ function finals_scan(?int $onlyKg = null): array
             $mt = (int)filemtime($path);
             if ($mt > $limit) {
                 continue; // wird gerade noch synchronisiert
+            }
+            $rel = substr($path, $len);
+            $sub = str_contains($rel, '/') ? strstr($rel, '/', true) : '';
+            // Unterordner = Produkt (zugeschnittene Abzüge), „Datei“ bzw. direkt im Kundenordner = fertige Datei
+            if ($sub !== '' && mb_strtolower($sub) !== mb_strtolower(FILE_FOLDER)) {
+                $plan ??= crop_plan(positions($kgId));
+                $productFolders ??= array_map(fn($p) => mb_strtolower(folder_name($p['name'])), rows('SELECT name FROM products'));
+                $isPlan = (bool)array_filter(array_keys($plan), fn($f) => mb_strtolower($f) === mb_strtolower($sub));
+                if ($isPlan || in_array(mb_strtolower($sub), $productFolders, true)) {
+                    $name = basename($path);
+                    if (($haveCrop[mb_strtolower($sub) . '|' . mb_strtolower($name)] ?? -1) === $mt) {
+                        continue;
+                    }
+                    $err = crop_store($kgId, $sub, $path, $name, $mt, $plan, $byBase);
+                    if ($err !== '') {
+                        $issues[] = $err;
+                    } else {
+                        $nc++;
+                    }
+                    continue;
+                }
             }
             $base = mb_strtolower(pathinfo($path, PATHINFO_FILENAME));
             if (!isset($byBase[$base])) {
@@ -680,6 +726,12 @@ function finals_scan(?int $onlyKg = null): array
                     $n++;
                 }
             }
+        }
+        if ($plan !== null || $issues) {
+            q('INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', ['crop_issues_' . $kgId, json_encode(array_values(array_unique($issues)), JSON_UNESCAPED_UNICODE)]);
+        }
+        if ($nc) {
+            worker_log("Zuschnitte: $nc Dateien für „{$kg['name']}“ übernommen" . ($issues ? ', ' . count($issues) . ' Hinweise' : ''));
         }
         if ($n) {
             worker_log("Fertig: $n bearbeitete Fotos für „{$kg['name']}“ übernommen" . ($unknown ? ", $unknown Dateien ohne passendes Foto" : ''));

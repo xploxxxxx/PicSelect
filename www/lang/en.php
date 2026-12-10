@@ -366,6 +366,8 @@ return [
     'Bestellen musst du nichts.' => 'You don\'t need to order anything.',
     'Schritt {x} von {y}' => 'Step {x} of {y}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'After that, the photos are only visible on this device again with the code from the card. Your basket and favourite photos remain saved.',
+    'SW' => 'B&W',
+    'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'B&W preview – the black-and-white rendering is done in the studio.',
     'Was bedeutet Abmelden?' => 'What does log out mean?',
     '@mail' => [
         'online' => ['The photos of {kind} are online', 'Hello {eltern},

@@ -366,6 +366,8 @@ return [
     'Bestellen musst du nichts.' => 'Não precisas de encomendar nada.',
     'Schritt {x} von {y}' => 'Passo {x} de {y}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Depois, as fotos só voltam a ser visíveis neste dispositivo com o código do cartão. O teu carrinho e as tuas fotos favoritas ficam guardados.',
+    'SW' => 'P&B',
+    'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Pré-visualização P&B – o tratamento a preto e branco é feito no estúdio.',
     'Was bedeutet Abmelden?' => 'O que significa terminar sessão?',
     '@mail' => [
         'online' => ['As fotos de {kind} estão online', 'Olá {eltern},

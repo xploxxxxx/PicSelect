@@ -2,6 +2,16 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.6.0
+- Bestellpositionen: jede Zeile ein Foto in einem Produkt mit Stückzahl, mit Filter (Gruppe, Produkt, Herkunft, Set, Status, Suche) und drei Ansichten: je Foto (Bearbeiten), je Produkt (Zuschnittliste), je Kind (Kuvert); als CSV, PDF oder zum Drucken
+- Paket, Set und Export-Ordner werden beim Bestellen fest gespeichert – spätere Änderungen an Vorlagen ändern alte Bestellungen nicht
+- Zuschnitt in Capture One: je Produkt ein Ordner mit dem Produktnamen („/“ wird zu „x“), ungeschnittene Fotos in „Datei“; Upload per Syncthing oder Ordner-Upload im Browser
+- Kontrolle der Zuschnitte: was fehlt, was zu viel ist, falsches Seitenverhältnis, fehlender Zusatz wie _SW
+- Labor-Ordner für Saal Digital: je Labor-Format ein Ordner, eine Datei je Abzug (1234_1von3.jpg …) plus labor.csv; Nachbestellungen in eigenem Ordner; Download auch als ZIP
+- Produkte: Seitenverhältnis, Dateizusatz (z. B. _SW) und „Vorschau in Schwarz-Weiß“
+- Eltern sehen SW-Produkte schwarz-weiß (Paket füllen, Extras, Übersicht, Danke-Seite, Bestellmail) mit Etikett „SW“
+- Kuvert-Zettel: ein Zettel pro Kind auf einer eigenen A5-Seite (für C5-Kuverts), Nachbestellungen auf demselben Zettel; wahlweise zwei Zettel je A4-Blatt
+
 ## 2.5.0
 - Vorlagen-Sets (z. B. Kindergarten, Schule): je Set eigene Paket-Vorlagen und eigene Produktpreise; neue Kunden bekommen das Set ihrer Art
 - Pakete und Produkte per Ziehen (oder ↑ ↓) sortieren, Reihenfolge wird sofort gespeichert

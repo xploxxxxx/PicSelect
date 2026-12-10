@@ -366,6 +366,8 @@ return [
     'Bestellen musst du nichts.' => 'Δεν χρειάζεται να παραγγείλεις τίποτα.',
     'Schritt {x} von {y}' => 'Βήμα {x} από {y}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Μετά, οι φωτογραφίες σε αυτή τη συσκευή θα φαίνονται ξανά μόνο με τον κωδικό της κάρτας. Το καλάθι και οι αγαπημένες φωτογραφίες σου παραμένουν αποθηκευμένα.',
+    'SW' => 'Α/Μ',
+    'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Προεπισκόπηση Α/Μ – η ασπρόμαυρη επεξεργασία γίνεται στο στούντιο.',
     'Was bedeutet Abmelden?' => 'Τι σημαίνει αποσύνδεση;',
     '@mail' => [
         'online' => ['Οι φωτογραφίες του παιδιού {kind} είναι online', 'Γεια σας {eltern},

@@ -240,6 +240,26 @@ case 'kg_delete':
         @unlink($f);
     }
     @rmdir(MEDIA_DIR . '/finals/' . $id);
+    // Zuschnitte und Labor-Ordner auf dem Server (der Labor-Ordner im Austausch-Ordner bleibt, wie die anderen Austausch-Ordner)
+    foreach (glob(MEDIA_DIR . '/crops/' . $id . '/*') ?: [] as $f) {
+        @unlink($f);
+    }
+    @rmdir(MEDIA_DIR . '/crops/' . $id);
+    foreach (rows('SELECT dir FROM lab_batches WHERE kg_id = ?', [$id]) as $lb) {
+        if (str_starts_with($lb['dir'], MEDIA_DIR . '/labor/')) {
+            foreach (array_reverse(list_files($lb['dir'])) as $f) {
+                @unlink($f);
+            }
+            foreach (glob($lb['dir'] . '/*', GLOB_ONLYDIR) ?: [] as $d) {
+                @rmdir($d);
+            }
+            @rmdir($lb['dir']);
+        }
+    }
+    q('DELETE FROM crop_files WHERE kg_id = ?', [$id]);
+    q('DELETE FROM lab_batch_items WHERE batch_id IN (SELECT id FROM lab_batches WHERE kg_id = ?)', [$id]);
+    q('DELETE FROM lab_batches WHERE kg_id = ?', [$id]);
+    q('DELETE FROM settings WHERE k = ?', ['crop_issues_' . $id]);
     flash('Kunde inkl. aller Fotos und Bestellungen gelöscht. Die Ordner im Austausch-Ordner bitte bei Bedarf selbst löschen.');
     redirect('admin.php');
 
@@ -569,6 +589,23 @@ case 'final_upload': // fertig bearbeitete Datei im Browser hochladen (statt Aus
     if (!$info || $info[2] !== IMAGETYPE_JPEG) {
         json_out(['error' => 'Keine JPEG-Datei'], 400);
     }
+    // Liegt die Datei in einem Produkt-Ordner (z. B. „Abzug 13x18 SW/1234_SW.jpg“), ist sie ein Zuschnitt für dieses Produkt
+    $dirs = array_values(array_filter(explode('/', str_replace('\\', '/', (string)($_POST['path'] ?? '')))));
+    array_pop($dirs);
+    if ($dirs) {
+        $plan = crop_plan(positions($id));
+        $productFolders = array_map(fn($p) => mb_strtolower(folder_name($p['name'])), rows('SELECT name FROM products'));
+        foreach (array_reverse($dirs) as $d) {
+            if (mb_strtolower($d) === mb_strtolower(FILE_FOLDER)) {
+                break;
+            }
+            $isPlan = (bool)array_filter(array_keys($plan), fn($k) => mb_strtolower($k) === mb_strtolower($d));
+            if ($isPlan || in_array(mb_strtolower($d), $productFolders, true)) {
+                $err = crop_store($id, $d, $f['tmp_name'], basename(str_replace('\\', '/', (string)$f['name'])), time(), $plan, photos_by_base($id));
+                json_out($err === '' ? ['ok' => true, 'matched' => 1, 'crop' => $d, 'ordered' => true] : ['ok' => true, 'matched' => 0, 'crop' => $d, 'issue' => $err]);
+            }
+        }
+    }
     $base = mb_strtolower(pathinfo(basename(str_replace('\\', '/', (string)$f['name'])), PATHINFO_FILENAME));
     $all = rows('SELECT id, orig_name FROM photos WHERE kg_id = ?', [$id]);
     $find = fn(string $b) => array_values(array_filter($all, fn($p) => mb_strtolower(pathinfo($p['orig_name'], PATHINFO_FILENAME)) === $b));
@@ -596,7 +633,12 @@ case 'final_done': // nach dem Hochladen: Stand zurückmelden und fertige Downlo
         $r = deliveries_run($kg);
         $sent = is_array($r) ? (int)($r['sent'] ?? 0) : (int)$r;
     }
-    json_out(['ok' => true, 'done' => $st['done'], 'ordered' => $st['ordered'], 'missing' => array_slice($st['missing'], 0, 20), 'sent' => $sent]);
+    $cc = crop_check($id);
+    $cs = [];
+    foreach ($cc['folders'] as $f => $r) {
+        $cs[] = $f . ': ' . $r['have'] . ' von ' . $r['need'] . ($r['missing'] ? ' – fehlt ' . implode(', ', array_slice($r['missing'], 0, 8)) . (count($r['missing']) > 8 ? ' …' : '') : '') . ($r['ratio_bad'] ? ' – Seitenverhältnis passt nicht: ' . implode(', ', array_slice($r['ratio_bad'], 0, 5)) : '');
+    }
+    json_out(['ok' => true, 'done' => $st['done'], 'ordered' => $st['ordered'], 'missing' => array_slice($st['missing'], 0, 20), 'sent' => $sent, 'crops' => $cs]);
 
 case 'upload':
     $kg = row('SELECT * FROM kindergartens WHERE id = ?', [$id]);
@@ -750,9 +792,31 @@ case 'export_lab':
     }
     exit;
 
-case 'ordered_photos':
-    view_ordered_photos(kg_or_404($id));
+case 'ordered_photos': // seit 2.6 in den Bestellpositionen (Ansicht „je Foto“)
+    redirect('admin.php?a=positions&id=' . $id . '&view=foto');
+
+case 'positions': // Bestellpositionen: Foto × Produkt × Stück, mit Filter und drei Ansichten
+    $kg = kg_or_404($id);
+    if (($_GET['csv'] ?? '') === '1') {
+        positions_csv($kg, $_GET);
+    }
+    view_positions($kg, $_GET);
     break;
+
+case 'lab_zip': // Labor-Ordner als ZIP herunterladen
+    $b = row('SELECT * FROM lab_batches WHERE id = ?', [$id]);
+    $kg = $b ? kg_or_404((int)$b['kg_id']) : null;
+    $zip = $b ? lab_zip($b, $kg) : null;
+    if (!$zip) {
+        flash('Der Labor-Ordner ist nicht mehr vorhanden.', 'err');
+        redirect($kg ? 'admin.php?a=kg&tab=orders&id=' . $kg['id'] . '#ablauf' : 'admin.php');
+    }
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9_.-]+/', '_', kg_folder($kg) . '_' . basename($b['dir'])) . '.zip"');
+    header('Content-Length: ' . filesize($zip));
+    readfile($zip);
+    @unlink($zip);
+    exit;
 
 case 'order_mail': // Bestätigung ansehen (wie die Mail an die Eltern, deutsch) bzw. erneut senden
     $o = row('SELECT * FROM orders WHERE id = ?', [$id]);
@@ -780,9 +844,12 @@ case 'logo':
     }
     exit;
 
-case 'print_parts':
-    view_print_parts(kg_or_404($id));
-    break;
+case 'print_parts': // seit 2.6 in den Bestellpositionen (Ansicht „je Produkt“, auch als PDF)
+    if (isset($_GET['pdf_render']) || ($_GET['print'] ?? '') === '1') {
+        view_print_parts(kg_or_404($id));
+        break;
+    }
+    redirect('admin.php?a=positions&id=' . $id . '&view=produkt');
 
 case 'pdf': // Druckansicht als PDF (headless Chromium im Container)
     $of = (string)($_GET['of'] ?? '');
@@ -847,16 +914,28 @@ case 'product_save': // Name, Laborcode, Häkchen gelten für alle Sets; der Pre
     $set = (int)($_GET['set'] ?? 0) ?: default_set_id();
     $name = trim($_POST['name'] ?? '');
     $price = parse_money((string)($_POST['price'] ?? '0'));
+    if ($name !== '' && ($iss = folder_name_issue($name))) {
+        flash($iss, 'warn');
+    }
+    if ($name !== '' && print_codes(['lab_code' => (string)($_POST['lab_code'] ?? '')])) { // gleicher Ordnername bei einem anderen Produkt?
+        foreach (rows('SELECT id, name, lab_code FROM products WHERE id <> ?', [$id]) as $o) {
+            if (mb_strtolower(folder_name($o['name'])) === mb_strtolower(folder_name($name))) {
+                flash('Achtung: „' . $o['name'] . '“ hat denselben Export-Ordner „' . folder_name($name) . '“. Bitte die Namen unterscheiden, sonst lassen sich die Zuschnitte nicht zuordnen.', 'warn');
+            }
+        }
+    }
     if ($name === '') {
         flash('Name fehlt.', 'err');
     } elseif ($id) {
-        q('UPDATE products SET name=?, description=?, lab_code=?, active=?, group_ok=? WHERE id=?',
-            [$name, trim($_POST['description'] ?? ''), trim($_POST['lab_code'] ?? ''), isset($_POST['active']) ? 1 : 0, isset($_POST['group_ok']) ? 1 : 0, $id]);
+        q('UPDATE products SET name=?, description=?, lab_code=?, active=?, group_ok=?, ratio=?, file_suffix=?, preview_bw=? WHERE id=?',
+            [$name, trim($_POST['description'] ?? ''), trim($_POST['lab_code'] ?? ''), isset($_POST['active']) ? 1 : 0, isset($_POST['group_ok']) ? 1 : 0,
+             trim($_POST['ratio'] ?? ''), file_suffix_clean((string)($_POST['file_suffix'] ?? '')), isset($_POST['preview_bw']) ? 1 : 0, $id]);
         q('INSERT INTO product_prices (product_id, set_id, price_cents) VALUES (?, ?, ?) ON CONFLICT(product_id, set_id) DO UPDATE SET price_cents = excluded.price_cents', [$id, $set, $price]);
         flash('Produkt gespeichert.');
     } else {
-        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort, group_ok) VALUES (?,?,?,?,?,?,?)',
-            [$name, trim($_POST['description'] ?? ''), trim($_POST['lab_code'] ?? ''), $price, isset($_POST['active']) ? 1 : 0, 1 + (int)val('SELECT MAX(sort) FROM products'), isset($_POST['group_ok']) ? 1 : 0]);
+        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort, group_ok, ratio, file_suffix, preview_bw) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            [$name, trim($_POST['description'] ?? ''), trim($_POST['lab_code'] ?? ''), $price, isset($_POST['active']) ? 1 : 0, 1 + (int)val('SELECT MAX(sort) FROM products'), isset($_POST['group_ok']) ? 1 : 0,
+             trim($_POST['ratio'] ?? ''), file_suffix_clean((string)($_POST['file_suffix'] ?? '')), isset($_POST['preview_bw']) ? 1 : 0]);
         flash('Produkt angelegt.');
     }
     redirect('admin.php?a=products&set=' . $set);
@@ -871,8 +950,8 @@ case 'product_dup': // Kopie direkt darunter, zuerst inaktiv, mit den Preisen al
     $p = row('SELECT * FROM products WHERE id = ?', [$id]);
     if ($p) {
         q('UPDATE products SET sort = sort + 1 WHERE sort > ?', [(int)$p['sort']]);
-        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort, group_ok) VALUES (?,?,?,?,0,?,?)',
-            [$p['name'] . ' (Kopie)', $p['description'], $p['lab_code'], $p['price_cents'], (int)$p['sort'] + 1, $p['group_ok'] ?? 1]);
+        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort, group_ok, ratio, file_suffix, preview_bw) VALUES (?,?,?,?,0,?,?,?,?,?)',
+            [$p['name'] . ' (Kopie)', $p['description'], $p['lab_code'], $p['price_cents'], (int)$p['sort'] + 1, $p['group_ok'] ?? 1, $p['ratio'] ?? '', $p['file_suffix'] ?? '', $p['preview_bw'] ?? 0]);
         $nid = (int)db()->lastInsertId();
         q('INSERT INTO product_prices (product_id, set_id, price_cents) SELECT ?, set_id, price_cents FROM product_prices WHERE product_id = ?', [$nid, $id]);
         flash('Kopie angelegt (inaktiv). Anpassen und auf „aktiv“ setzen.');
@@ -1302,6 +1381,10 @@ case 'kg_run': // Schritte nach dem Bestellschluss von Hand auslösen
     } elseif ($step === 'purge') {
         $r = purge_unordered($id);
         flash(($r[$id] ?? 0) . ' nicht bestellte Fotos gelöscht.');
+    } elseif ($step === 'lab' || $step === 'lab_force') {
+        finals_scan($id);
+        $r = lab_build($kg, $step === 'lab_force');
+        flash(($r['ok'] ? 'Labor-Ordner erstellt – ' : '') . $r['msg'], $r['ok'] ? 'ok' : 'warn');
     } elseif ($step === 'reopen') {
         q('UPDATE kindergartens SET closed_at = NULL WHERE id = ?', [$id]);
         flash('Abschluss zurückgesetzt.');

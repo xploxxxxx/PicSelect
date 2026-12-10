@@ -366,6 +366,8 @@ return [
     'Bestellen musst du nichts.' => 'Nie musisz niczego zamawiać.',
     'Schritt {x} von {y}' => 'Krok {x} z {y}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Potem zdjęcia na tym urządzeniu będą znowu widoczne dopiero po wpisaniu kodu z karty. Twój koszyk i ulubione zdjęcia pozostaną zapisane.',
+    'SW' => 'CZ-B',
+    'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Podgląd CZ-B – obróbka czarno-biała jest wykonywana w studiu.',
     'Was bedeutet Abmelden?' => 'Co oznacza wylogowanie?',
     '@mail' => [
         'online' => ['Zdjęcia ({kind}) są online', 'Dzień dobry, {eltern},

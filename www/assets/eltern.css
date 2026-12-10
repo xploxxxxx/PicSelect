@@ -183,3 +183,9 @@ html:has(body.eltern){background:#f5f5f7;scroll-padding:72px 0 110px}
 [dir=rtl] .tip>span{right:auto;left:-6px}[dir=rtl] .tip>span::after{right:auto;left:11px}
 @media (prefers-reduced-motion:no-preference){.tip[open]>span{animation:tipin 160ms cubic-bezier(.23,1,.32,1)}}
 @keyframes tipin{from{opacity:0;transform:translateY(4px)}}
+
+/* 2.6: Schwarz-Weiß-Vorschau für SW-Produkte */
+.swtag{display:inline-block;font-size:11px;font-weight:700;line-height:1.4;padding:1px 6px;border-radius:99px;background:#1f2328;color:#fff;vertical-align:1px;margin-inline-start:4px}
+.bwnote{font-size:12px;color:var(--muted,#6b6f76);margin:6px 0 0}
+.bwprev img{filter:grayscale(1)}
+.xline .xbw{width:28px;height:34px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-inline-end:6px}

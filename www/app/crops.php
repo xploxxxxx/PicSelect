@@ -244,7 +244,7 @@ function crop_plan(array $positions): array
         $plan[$f] ??= ['folder' => $f, 'ratio' => $p['ratio'], 'suffix' => $p['suffix'], 'bw' => $p['bw'], 'format' => $p['format'], 'photos' => []];
         $plan[$f]['photos'][$p['photo_id']] = ($plan[$f]['photos'][$p['photo_id']] ?? 0) + $p['n'];
     }
-    ksort($plan, SORT_NATURAL | SORT_FLAG_CASE);
+    uksort($plan, 'folder_cmp');
     return $plan;
 }
 
@@ -539,4 +539,86 @@ function order_snapshot(int $orderId): void
         q('UPDATE order_items SET package_name = ?, set_name = ?, crop_folder = ?, file_suffix = ?, preview_bw = ?, ratio = ? WHERE id = ?',
             [$snap['package_name'], $snap['set_name'], $snap['crop_folder'], $snap['file_suffix'], $snap['preview_bw'], $snap['ratio'], $i['id']]);
     }
+}
+
+/** Reihenfolge der Ordner wie unter Vorlagen & Produkte (Datei zuletzt, unbekannte Ordner alphabetisch dahinter). */
+function folder_order(): array
+{
+    static $o = null;
+    if ($o === null) {
+        $o = [];
+        $i = 0;
+        foreach (rows('SELECT * FROM products ORDER BY sort, id') as $p) {
+            $cp = crop_product($p);
+            if ($cp) {
+                $o[mb_strtolower(folder_name((string)$cp['name']))] ??= $i++;
+            }
+        }
+    }
+    return $o;
+}
+
+function folder_cmp(string $a, string $b): int
+{
+    $o = folder_order();
+    $ka = [$a === FILE_FOLDER ? 2 : (isset($o[mb_strtolower($a)]) ? 0 : 1), $o[mb_strtolower($a)] ?? 0, mb_strtolower($a)];
+    $kb = [$b === FILE_FOLDER ? 2 : (isset($o[mb_strtolower($b)]) ? 0 : 1), $o[mb_strtolower($b)] ?? 0, mb_strtolower($b)];
+    return $ka <=> $kb;
+}
+
+/** Positionen je Ordner (Produkt) zusammengefasst: [Ordner => ['p' => erste Position, 'photos' => [key => ['p' => …, 'n' => Stück, 'kids' => […]]], 'n' => Stück]] in Produkt-Reihenfolge. */
+function positions_by_product(array $rows): array
+{
+    $by = [];
+    foreach ($rows as $p) {
+        $by[$p['folder']] ??= ['p' => $p, 'photos' => [], 'n' => 0];
+        $k = $p['photo_id'] ?: $p['file'];
+        $by[$p['folder']]['photos'][$k] ??= ['p' => $p, 'n' => 0, 'kids' => []];
+        $by[$p['folder']]['photos'][$k]['n'] += $p['n'];
+        $by[$p['folder']]['photos'][$k]['kids'][$p['is_group'] ? 'Gruppenfoto' : $p['child']] = true;
+        $by[$p['folder']]['n'] += $p['n'];
+    }
+    uksort($by, 'folder_cmp');
+    foreach ($by as &$x) {
+        uasort($x['photos'], fn($a, $b) => [$a['p']['group'], $a['p']['is_group'] ? 0 : 1, $a['p']['child'], $a['p']['file']] <=> [$b['p']['group'], $b['p']['is_group'] ? 0 : 1, $b['p']['child'], $b['p']['file']]);
+    }
+    return $by;
+}
+
+/** Positionen je Foto (jedes Foto einmal, mit allen Produkten). */
+function positions_by_photo(array $rows): array
+{
+    $by = [];
+    foreach ($rows as $p) {
+        $k = $p['photo_id'] ?: $p['file'];
+        $by[$k] ??= ['p' => $p, 'uses' => [], 'kids' => [], 'orders' => []];
+        $u = $p['product'] . ($p['bw'] && !preg_match('/\bSW\b/u', $p['product']) ? ' (SW)' : '');
+        $by[$k]['uses'][$p['folder'] . "\0" . $u] = ($by[$k]['uses'][$p['folder'] . "\0" . $u] ?? 0) + $p['n'];
+        $by[$k]['kids'][$p['child']] = true;
+        $by[$k]['orders'][$p['order_no']] = true;
+    }
+    foreach ($by as &$x) { // Produkte in der Reihenfolge der Vorlagen
+        uksort($x['uses'], fn($a, $b) => folder_cmp(strstr($a, "\0", true), strstr($b, "\0", true)) ?: strcmp($a, $b));
+        $x['uses'] = array_combine(array_map(fn($k) => substr(strstr($k, "\0"), 1), array_keys($x['uses'])), $x['uses']);
+    }
+    unset($x);
+    uasort($by, fn($a, $b) => [$a['p']['group'], $a['p']['is_group'] ? 0 : 1, $a['p']['child'], $a['p']['file']] <=> [$b['p']['group'], $b['p']['is_group'] ? 0 : 1, $b['p']['child'], $b['p']['file']]);
+    return $by;
+}
+
+/** Positionen je Kind (fürs Kuvert), Produkte in Vorlagen-Reihenfolge. */
+function positions_by_child(array $rows): array
+{
+    $by = [];
+    foreach ($rows as $p) {
+        $k = $p['order_no'] === 'Anmeldung' ? 'Anmeldung|' . $p['group'] : $p['group'] . '|' . $p['child'] . '|' . $p['child_code'];
+        $by[$k] ??= ['p' => $p, 'rows' => [], 'orders' => []];
+        $by[$k]['rows'][] = $p;
+        $by[$k]['orders'][$p['order_no']] = true;
+    }
+    ksort($by, SORT_NATURAL | SORT_FLAG_CASE);
+    foreach ($by as &$x) {
+        usort($x['rows'], fn($a, $b) => folder_cmp($a['folder'], $b['folder']) ?: strcmp($a['file'], $b['file']));
+    }
+    return $by;
 }

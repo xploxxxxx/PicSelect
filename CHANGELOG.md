@@ -2,6 +2,10 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.6.1
+- Bestellpositionen: „CSV dieser Ansicht“ – die CSV hat genau die gewählte Ansicht und die gesetzten Filter; je Produkt als Blöcke mit Summen, je Foto eine Zeile pro Foto, je Kind ein Block pro Kind
+- Produkte erscheinen überall in der Reihenfolge von Vorlagen & Produkte (Zuschnittliste, CSV, zuschnitt.csv, Stückliste), „Datei“ zuletzt
+
 ## 2.6.0
 - Bestellpositionen: jede Zeile ein Foto in einem Produkt mit Stückzahl, mit Filter (Gruppe, Produkt, Herkunft, Set, Status, Suche) und drei Ansichten: je Foto (Bearbeiten), je Produkt (Zuschnittliste), je Kind (Kuvert); als CSV, PDF oder zum Drucken
 - Paket, Set und Export-Ordner werden beim Bestellen fest gespeichert – spätere Änderungen an Vorlagen ändern alte Bestellungen nicht

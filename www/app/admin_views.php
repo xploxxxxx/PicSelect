@@ -2763,13 +2763,51 @@ function positions_filtered(array $kg, array $f): array
 function positions_csv(array $kg, array $f): never
 {
     $rows = positions_filtered($kg, $f);
+    $view = in_array($f['view'] ?? '', ['liste', 'foto', 'produkt', 'kind'], true) ? $f['view'] : 'liste';
     $clean = fn($s) => trim(str_replace([';', "\n", "\r", '"'], [',', ' ', ' ', ''], (string)$s));
+    $line = fn(array $cells) => implode(';', array_map($clean, $cells)) . "\n";
+    $names = ['liste' => 'bestellpositionen', 'foto' => 'bearbeiten_je_foto', 'produkt' => 'zuschnitt_je_produkt', 'kind' => 'je_kind'];
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="bestellpositionen_' . preg_replace('/[^A-Za-z0-9]+/', '_', $kg['name']) . '_' . date('Y-m-d') . '.csv"');
-    echo "\xEF\xBB\xBFDatei;Ordner (Produkt);Labor-Format;Zusatz;SW;Stück;Herkunft;Set;Kind;Gruppe;Bestellung;Status;bearbeitet;Zuschnitt da\n";
-    foreach ($rows as $p) {
-        echo implode(';', array_map($clean, [$p['file'], $p['folder'], $p['format'], $p['suffix'], $p['bw'] ? 'SW' : '', $p['n'], $p['origin'], $p['set'], $p['child'], $p['group'],
-            $p['order_no'], ORDER_STATUS[$p['status']] ?? $p['status'], $p['edited'] ? 'ja' : 'nein', $p['folder'] === FILE_FOLDER ? '' : ($p['done'] ? 'ja' : 'nein')])) . "\n";
+    header('Content-Disposition: attachment; filename="' . $names[$view] . '_' . preg_replace('/[^A-Za-z0-9]+/', '_', $kg['name']) . '_' . date('Y-m-d') . '.csv"');
+    echo "\xEF\xBB\xBF";
+    if ($view === 'produkt') { // je Produkt ein Block, Reihenfolge wie unter Vorlagen & Produkte
+        $total = 0;
+        foreach (positions_by_product($rows) as $folder => $x) {
+            $p0 = $x['p'];
+            $isFile = $folder === FILE_FOLDER;
+            echo $line([$folder, $isFile ? 'ungeschnitten (Downloads der Eltern)' : 'Labor-Format ' . $p0['format'] . ($p0['ratio'] !== '' ? ', Seitenverhältnis ' . $p0['ratio'] : '') . ($p0['suffix'] !== '' ? ', Zusatz ' . $p0['suffix'] : ''), '', '', '']);
+            echo $line(['Dateiname beim Export', 'Stück', 'Gruppe', 'Kind', 'da']);
+            foreach ($x['photos'] as $y) {
+                $p = $y['p'];
+                echo $line([$p['base'] . $p['suffix'] . '.jpg', $y['n'], $p['group'], implode(', ', array_keys($y['kids'])), $p['done'] ? 'ja' : 'nein']);
+            }
+            echo $line(['Summe ' . $folder, $x['n'], count($x['photos']) === 1 ? '1 Datei' : count($x['photos']) . ' Dateien', '', '']) . "\n";
+            $total += $isFile ? 0 : $x['n'];
+        }
+        echo $line(['Abzüge gesamt', $total, '', '', '']);
+    } elseif ($view === 'foto') {
+        echo $line(['Datei', 'Gruppe', 'Kind', 'Wird zu', 'Bestellungen', 'bearbeitet']);
+        foreach (positions_by_photo($rows) as $x) {
+            $p = $x['p'];
+            echo $line([$p['file'], $p['group'], $p['is_group'] ? 'Gruppenfoto' : implode(', ', array_keys($x['kids'])),
+                implode(', ', array_map(fn($u, $n) => $n . '× ' . $u, array_keys($x['uses']), $x['uses'])), implode(' ', array_keys($x['orders'])), $p['edited'] ? 'ja' : 'nein']);
+        }
+    } elseif ($view === 'kind') {
+        foreach (positions_by_child($rows) as $x) {
+            $p0 = $x['p'];
+            echo $line([$p0['child'], $p0['group'], implode(' ', array_keys($x['orders'])), '', '']);
+            foreach ($x['rows'] as $p) {
+                echo $line(['', $p['n'] . '×', $p['product'] . ($p['bw'] && !preg_match('/\bSW\b/u', $p['product']) ? ' (SW)' : ''), $p['file'], $p['origin']]);
+            }
+            echo "\n";
+        }
+    } else {
+        echo $line(['Datei', 'Ordner (Produkt)', 'Labor-Format', 'Zusatz', 'SW', 'Stück', 'Herkunft', 'Set', 'Kind', 'Gruppe', 'Bestellung', 'Status', 'bearbeitet', 'Zuschnitt da']);
+        usort($rows, fn($a, $b) => folder_cmp($a['folder'], $b['folder']) ?: [$a['group'], $a['child'], $a['file']] <=> [$b['group'], $b['child'], $b['file']]);
+        foreach ($rows as $p) {
+            echo $line([$p['file'], $p['folder'], $p['format'], $p['suffix'], $p['bw'] ? 'SW' : '', $p['n'], $p['origin'], $p['set'], $p['child'], $p['group'],
+                $p['order_no'], ORDER_STATUS[$p['status']] ?? $p['status'], $p['edited'] ? 'ja' : 'nein', $p['folder'] === FILE_FOLDER ? '' : ($p['done'] ? 'ja' : 'nein')]);
+        }
     }
     exit;
 }
@@ -2817,7 +2855,7 @@ function view_positions(array $kg, array $f): void
           <a class="<?= $view === $k ? 'on' : '' ?>" href="<?= h($url(['view' => $k])) ?>"><?= h($l) ?></a>
         <?php endforeach; ?>
       </div>
-      <div class="shrink"><a class="btn small ghost" href="<?= h($url(['csv' => '1'])) ?>">CSV</a> <a class="btn small ghost" href="<?= h(pdf_href($url([]))) ?>">PDF</a> <button class="btn small ghost" onclick="print()">Drucken</button></div>
+      <div class="shrink"><a class="btn small ghost" href="<?= h($url(['csv' => '1'])) ?>" title="CSV genau dieser Ansicht mit den gesetzten Filtern">CSV dieser Ansicht</a> <a class="btn small ghost" href="<?= h(pdf_href($url([]))) ?>">PDF</a> <button class="btn small ghost" onclick="print()">Drucken</button></div>
     </div>
     <?php if (!$rows): ?><div class="card"><p class="muted"><?= $all ? 'Keine Position passt zu den Filtern.' : 'Noch keine Bestellungen.' ?></p></div><?php
     elseif ($view === 'liste'): ?>
@@ -2832,16 +2870,7 @@ function view_positions(array $kg, array $f): void
         <?php endforeach; ?>
       </table></div></div>
     <?php elseif ($view === 'foto'):
-        $by = [];
-        foreach ($rows as $p) {
-            $k = $p['photo_id'] ?: $p['file'];
-            $by[$k] ??= ['p' => $p, 'uses' => [], 'kids' => [], 'orders' => []];
-            $u = $p['product'] . ($p['bw'] ? ' (SW)' : '');
-            $by[$k]['uses'][$u] = ($by[$k]['uses'][$u] ?? 0) + $p['n'];
-            $by[$k]['kids'][$p['child']] = true;
-            $by[$k]['orders'][$p['order_no']] = true;
-        }
-        uasort($by, fn($a, $b) => [$a['p']['group'], $a['p']['is_group'] ? 0 : 1, $a['p']['child'], $a['p']['file']] <=> [$b['p']['group'], $b['p']['is_group'] ? 0 : 1, $b['p']['child'], $b['p']['file']]);
+        $by = positions_by_photo($rows);
         $edited = count(array_filter($by, fn($x) => $x['p']['edited'])); ?>
       <div class="card noprint"><p style="margin:0"><b><?= count($by) ?> Fotos</b> zu bearbeiten – jedes nur einmal, egal wie oft und in welchen Produkten bestellt. <?= $edited ?> davon liegen schon fertig vor (Ordner „Datei“ bzw. Kundenordner).
         <a href="admin.php?a=export_edit&id=<?= $id ?>">Bearbeitungsliste (CSV)</a> für „PicSelect Bearbeitung holen“.</p>
@@ -2857,15 +2886,7 @@ function view_positions(array $kg, array $f): void
         <?php endforeach; ?>
       </table></div></div>
     <?php elseif ($view === 'produkt'):
-        $by = [];
-        foreach ($rows as $p) {
-            $by[$p['folder']] ??= ['p' => $p, 'photos' => [], 'n' => 0];
-            $k = $p['photo_id'] ?: $p['file'];
-            $by[$p['folder']]['photos'][$k] ??= ['p' => $p, 'n' => 0];
-            $by[$p['folder']]['photos'][$k]['n'] += $p['n'];
-            $by[$p['folder']]['n'] += $p['n'];
-        }
-        uksort($by, fn($a, $b) => [$a === FILE_FOLDER ? 1 : 0, mb_strtolower($a)] <=> [$b === FILE_FOLDER ? 1 : 0, mb_strtolower($b)]); ?>
+        $by = positions_by_product($rows); ?>
       <p class="muted noprint">Zuschnittliste: Je Produkt die Fotos, die du in Capture One zuschneidest und in den Ordner mit dem Produktnamen exportierst – jede Datei nur einmal, die Stückzahl kommt aus den Bestellungen.</p>
       <?php foreach ($by as $folder => $x): $p0 = $x['p']; $isFile = $folder === FILE_FOLDER; $done = count(array_filter($x['photos'], fn($y) => $y['p']['done'])); ?>
       <div class="card" style="break-inside:avoid">
@@ -2883,14 +2904,7 @@ function view_positions(array $kg, array $f): void
       </div>
       <?php endforeach; ?>
     <?php else: // je Kind
-        $by = [];
-        foreach ($rows as $p) {
-            $k = $p['order_no'] === 'Anmeldung' ? 'Anmeldung|' . $p['group'] : $p['group'] . '|' . $p['child'] . '|' . $p['child_code'];
-            $by[$k] ??= ['p' => $p, 'rows' => [], 'orders' => []];
-            $by[$k]['rows'][] = $p;
-            $by[$k]['orders'][$p['order_no']] = true;
-        }
-        ksort($by, SORT_NATURAL | SORT_FLAG_CASE); ?>
+        $by = positions_by_child($rows); ?>
       <?php foreach ($by as $x): $p0 = $x['p']; ?>
       <div class="card" style="break-inside:avoid">
         <h2 style="margin:0 0 4px"><?= h($p0['child']) ?> <span class="muted small" style="font-weight:400">· <?= h($p0['group']) ?> · <?= h(implode(', ', array_keys($x['orders']))) ?></span></h2>

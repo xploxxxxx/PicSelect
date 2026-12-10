@@ -565,12 +565,12 @@ function export_edit(array $kg): array
         $parts[$k]['orders'][$r['order_no']] = true;
         $sum[$r['folder']] = ($sum[$r['folder']] ?? 0) + $r['n'];
     }
-    ksort($parts, SORT_NATURAL | SORT_FLAG_CASE);
+    uasort($parts, fn($a, $b) => folder_cmp($a['folder'], $b['folder']) ?: strnatcasecmp($a['file'], $b['file']));
     $csv2 = "\xEF\xBB\xBFDatei;Produkt (Ordner);Labor-Format;Stück;Gruppe;Bestellungen\n";
     foreach ($parts as $r) {
         $csv2 .= implode(';', array_map($clean, [$r['file'], $r['folder'], $r['code'], $r['n'], $r['group'], implode(' ', array_keys($r['orders']))])) . "\n";
     }
-    ksort($sum, SORT_NATURAL | SORT_FLAG_CASE);
+    uksort($sum, 'folder_cmp');
     $csv2 .= "\nSumme;;;;;\n";
     foreach ($sum as $code => $n) {
         $csv2 .= $clean($code) . ";;;$n;;\n";

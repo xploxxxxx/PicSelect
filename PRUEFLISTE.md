@@ -258,3 +258,11 @@ Admin:
 - [ ] Übersicht: „% der Karten“ zählt Kinder, nicht Bestellungen; „1 Karte“ statt „1 Karten“
 - [ ] Kassaliste/PDF in A4 ohne abgeschnittene Spalten
 - [ ] Kunde löschen steht unten im roten Gefahrenbereich; Menü bricht bei 1280 px nicht um
+
+## Neu in 2.7.1
+
+- [ ] Bestellungen → Schritt 3 „Im Browser hochladen“: Kundenordner aus dem Finder auf die Fläche ziehen → alle Unterordner werden hochgeladen und sortiert
+- [ ] Safari: „Ordner wählen“ → Kundenordner nur anklicken, „Hochladen“ → ganzer Ordner
+- [ ] Am Ende „X von X übernommen“; bei Fehlern „Fehlgeschlagene nochmal“
+- [ ] Import im Browser: Ordner hineinziehen
+

@@ -8,7 +8,7 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=13">
+<link rel="stylesheet" href="assets/style.css?v=14">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="admin.php"><?= h($studio) ?> · Admin</a>
@@ -651,11 +651,12 @@ function view_kg(array $kg, string $tab): void
           <summary><b>Import im Browser</b> (ohne Syncthing, z. B. unterwegs)</summary>
           <p>Wähle den Ordner mit den exportierten JPGs. Die Bilder werden <b>in deinem Browser</b> nach QR-Karten durchsucht, verkleinert (2000 px) und erst nach deiner Kontrolle hochgeladen.</p>
           <div class="row">
-            <div><label>Ordner oder Dateien</label><input type="file" id="files" webkitdirectory directory multiple accept="image/jpeg"></div>
+            <div><label>Ordner</label><input type="file" id="files" webkitdirectory directory multiple></div>
             <div class="shrink"><label>Sortierung</label><select id="sort"><option value="name">Dateiname</option><option value="date">Änderungsdatum</option></select></div>
             <div class="shrink"><label>&nbsp;</label><button class="btn ghost" type="button" id="pickFiles">Einzelne Dateien…</button></div>
           </div>
           <input type="file" id="files2" multiple accept="image/jpeg" style="display:none">
+          <div class="dropzone" id="impDrop"><b>Ordner aus dem Finder hierher ziehen</b><br>oder oben „Ordner“ wählen und im Dialog auf „Hochladen“ klicken</div>
           <p class="small muted">Tipp: Chrome oder Safari aktuell verwenden. Bei 500 Bildern dauert die Erkennung ein paar Minuten.</p>
           <div id="status" style="margin-top:12px"></div>
           <div class="progress" id="prog" style="display:none;margin-top:8px"><div></div></div>
@@ -674,7 +675,8 @@ function view_kg(array $kg, string $tab): void
         };
         </script>
         <script src="assets/jsQR.js"></script>
-        <script src="assets/import.js?v=7"></script>
+        <script src="assets/dropdir.js?v=1"></script>
+        <script src="assets/import.js?v=8"></script>
         <?php
     } elseif ($tab === 'photos') {
         $groups = rows('SELECT * FROM groups_ WHERE kg_id = ? ORDER BY name', [$id]);
@@ -780,7 +782,7 @@ function view_kg(array $kg, string $tab): void
               <?php foreach ($cc['issues'] as $is): ?><br><span class="small" style="color:#a33">⚠️ <?= h($is) ?></span><?php endforeach; ?>
               <?php foreach ($cc['unknown'] as $uf): ?><br><span class="small" style="color:#a33">⚠️ Ordner „<?= h($uf) ?>“ gehört zu keinem bestellten Produkt</span><?php endforeach; ?></td>
               <td><span class="badge <?= $allUp && ($fs['ordered'] || $cNeed) ? 'bezahlt' : ($fs['done'] || $cHave ? 'offen' : '') ?>"><?= $fs['done'] + $cHave ?> von <?= $fs['ordered'] + $cNeed ?></span></td>
-              <td class="right"><a class="btn small" href="#fertigupload" onclick="document.getElementById('fertigupload').open=true">Im Browser hochladen</a> <?= $runBtn('finals', 'Jetzt prüfen') ?></td></tr>
+              <td class="right"><a class="btn small" href="#finDrop" onclick="document.getElementById('fertigupload').open=true">Im Browser hochladen</a> <?= $runBtn('finals', 'Jetzt prüfen') ?></td></tr>
             <tr><td>4</td><td><b>Labor-Ausgabe</b> für Saal Digital<br><span class="small muted">je Labor-Format ein Ordner, eine Datei je Abzug (1234_1von3.jpg …) plus labor.csv · <?= $hasEx ? 'erscheint in Austausch/' . h(LAB_FOLDER) . '/' . h(kg_folder($kg)) : 'liegt auf dem Server, Download als ZIP' ?></span>
               <?php foreach ($batches as $b): ?><br><span class="small"><b><?= h(basename($b['dir'])) ?></b> · <?= h(date('d.m.Y H:i', strtotime($b['created_at'] . ' UTC'))) ?> · <?= (int)$b['prints'] ?> <?= (int)$b['prints'] === 1 ? 'Abzug' : 'Abzüge' ?> · <a href="admin.php?a=lab_zip&id=<?= (int)$b['id'] ?>">als ZIP herunterladen</a></span><?php endforeach; ?></td>
               <td><?= $batches ? '<span class="badge bezahlt">' . count($batches) . ' erstellt</span>' : '<span class="badge">offen</span>' ?></td>
@@ -802,53 +804,72 @@ function view_kg(array $kg, string $tab): void
         <details class="card" id="fertigupload">
           <summary><b>Bearbeitete Bilder im Browser hochladen</b> <span class="small muted">(statt Austausch/Fertig über Syncthing)</span></summary>
           <p>Wähle am besten den ganzen Kundenordner aus Capture One. Dateien direkt darin oder im Ordner <b>Datei-Download</b> sind die fertigen Fotos ohne Zuschnitt für den Download-Link der Eltern (die Galerie behält die Vorschau vom Import). Dateien in einem Ordner mit dem <b>Produktnamen</b> (z. B. <span class="mono">Foto 13×18 SW/1234_SW.jpg</span>) sind deine Zuschnitte für das Labor. Zugeordnet wird über den Dateinamen (gleicher Name wie beim Import), hochgeladen in voller Größe.</p>
+          <div class="dropzone" id="finDrop"><b>Kundenordner aus dem Finder hierher ziehen</b><br>mit allen Unterordnern (Datei-Download, Produktordner) – PicSelect sortiert selbst</div>
           <div class="row">
-            <div><label>Ordner</label><input type="file" id="finDir" webkitdirectory directory multiple accept="image/jpeg"></div>
+            <div><label>oder Ordner wählen</label><input type="file" id="finDir" webkitdirectory directory multiple></div>
             <div><label>oder einzelne Dateien</label><input type="file" id="finFiles" multiple accept="image/jpeg"></div>
           </div>
+          <p class="small muted">Safari: Beim Ordner-Wählen den Kundenordner nur anklicken (nicht öffnen) und auf „Hochladen“ klicken.</p>
           <div id="finStatus" class="small" style="margin-top:10px"></div>
           <div class="progress" id="finProg" style="display:none;margin-top:8px"><div></div></div>
           <ul id="finList" class="small" style="max-height:220px;overflow:auto;margin:8px 0 0;padding-left:1.2em"></ul>
         </details>
+        <script src="assets/dropdir.js?v=1"></script>
         <script>
         (function(){
           const kg = <?= (int)$id ?>, csrf = <?= json_encode(csrf_token()) ?>;
           const st = document.getElementById('finStatus'), pr = document.getElementById('finProg'), list = document.getElementById('finList');
           const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-          let busy = false;
-          async function go(files) {
-            files = [...files].filter(f => /\.jpe?g$/i.test(f.name) && !f.name.startsWith('.'));
-            if (busy || !files.length) return;
-            busy = true; list.innerHTML = ''; pr.style.display = '';
-            let ok = 0, none = 0, err = 0, notOrdered = 0;
-            for (let i = 0; i < files.length; i++) {
-              const f = files[i];
-              st.textContent = 'Lade ' + (i + 1) + ' von ' + files.length + ': ' + f.name;
-              pr.firstElementChild.style.width = Math.round(i / files.length * 100) + '%';
-              const fd = new FormData(); fd.append('csrf', csrf); fd.append('file', f, f.name); fd.append('path', f.webkitRelativePath || f.name);
-              let msg;
+          let busy = false, failed = [];
+          const norm = list => [...list].map(x => x.f ? x : {f: x, path: x.webkitRelativePath || x.name})
+            .filter(x => /\.jpe?g$/i.test(x.f.name) && !x.f.name.startsWith('.') && !/(^|\/)\./.test(x.path));
+          async function send(x) {
+            for (let t = 0; t < 3; t++) {
               try {
+                const fd = new FormData(); fd.append('csrf', csrf); fd.append('file', x.f, x.f.name); fd.append('path', x.path);
                 const r = await fetch('admin.php?a=final_upload&id=' + kg, {method: 'POST', body: fd, credentials: 'same-origin'});
                 const j = await r.json().catch(() => ({error: 'HTTP ' + r.status}));
-                if (!r.ok || j.error) { err++; msg = '❌ ' + (j.error || 'Fehler'); }
+                if (r.ok && !j.error) return j;
+                if (r.status && r.status < 500 && r.status !== 429) return j.error ? j : {error: 'HTTP ' + r.status};
+              } catch (e) { if (t === 2) return {error: e.message}; }
+              await new Promise(res => setTimeout(res, 1500 * (t + 1)));
+            }
+            return {error: 'mehrmals fehlgeschlagen'};
+          }
+          async function go(list) {
+            const files = norm(list);
+            if (busy) return;
+            if (!files.length) { st.innerHTML = '<div class="flash flash-warn">Keine JPG-Dateien gefunden.</div>'; return; }
+            busy = true; document.getElementById('finList').innerHTML = ''; pr.style.display = ''; failed = [];
+            let ok = 0, none = 0, err = 0, notOrdered = 0, done = 0, next = 0;
+            const worker = async () => {
+              while (next < files.length) {
+                const x = files[next++];
+                const j = await send(x); let msg;
+                if (j.error) { err++; failed.push(x); msg = '❌ ' + j.error; }
                 else if (j.issue) { none++; msg = '⚠️ ' + j.issue; }
                 else if (!j.matched) { none++; msg = '⚠️ kein Foto mit diesem Namen'; }
                 else if (j.crop) { ok++; msg = '✓ Zuschnitt für „' + j.crop + '“'; }
                 else { ok++; if (!j.ordered) notOrdered++; msg = '✓ übernommen' + (j.ordered ? '' : ' (nicht bestellt)'); }
-              } catch (e) { err++; msg = '❌ ' + e.message; }
-              list.insertAdjacentHTML('beforeend', '<li>' + esc(f.name) + ' – ' + msg + '</li>');
-            }
-            pr.firstElementChild.style.width = '100%';
+                done++;
+                st.textContent = 'Hochgeladen ' + done + ' von ' + files.length + (err ? ' · ' + err + ' Fehler' : '');
+                pr.firstElementChild.style.width = Math.round(done / files.length * 100) + '%';
+                document.getElementById('finList').insertAdjacentHTML('beforeend', '<li>' + esc(x.path) + ' – ' + msg + '</li>');
+              }
+            };
+            await Promise.all([worker(), worker(), worker()]);
             const fd = new FormData(); fd.append('csrf', csrf);
             const d = await fetch('admin.php?a=final_done&id=' + kg, {method: 'POST', body: fd, credentials: 'same-origin'}).then(r => r.json()).catch(() => ({}));
-            st.innerHTML = '<div class="flash ' + (err || none ? 'flash-warn' : 'flash-ok') + '"><b>Fertig.</b> ' + ok + ' übernommen' + (notOrdered ? ' (davon ' + notOrdered + ' nicht bestellt)' : '') +
-              (none ? ', <b>' + none + ' ohne passendes Foto</b>' : '') + (err ? ', <b>' + err + ' Fehler</b>' : '') +
+            st.innerHTML = '<div class="flash ' + (err || none ? 'flash-warn' : 'flash-ok') + '"><b>Fertig.</b> ' + ok + ' von ' + files.length + ' übernommen' + (notOrdered ? ' (davon ' + notOrdered + ' nicht bestellt)' : '') +
+              (none ? ', <b>' + none + ' ohne passendes Foto</b>' : '') + (err ? ', <b>' + err + ' Fehler</b> <button type="button" class="btn small" id="finRetry">Fehlgeschlagene nochmal</button>' : '') +
               (d.ordered !== undefined ? '. Bestellte Fotos fertig: <b>' + d.done + ' von ' + d.ordered + '</b>' + (d.missing && d.missing.length ? ' · fehlt: ' + esc(d.missing.join(', ')) : '') : '') +
-              (d.sent ? '. ' + d.sent + ' Download-Links verschickt' : '') + (d.crops && d.crops.length ? '<br>Zuschnitte: ' + d.crops.map(esc).join('<br>') : '') + '<br><a href="admin.php?a=kg&tab=orders&id=' + kg + '#ablauf">Seite neu laden</a></div>';
+              (d.sent ? '. ' + d.sent + (d.sent === 1 ? ' Download-Link' : ' Download-Links') + ' verschickt' : '') + (d.crops && d.crops.length ? '<br>Zuschnitte: ' + d.crops.map(esc).join('<br>') : '') + '<br><a href="admin.php?a=kg&tab=orders&id=' + kg + '#ablauf">Seite neu laden</a></div>';
             busy = false;
+            const rb = document.getElementById('finRetry'); if (rb) rb.onclick = () => go(failed.slice());
           }
           document.getElementById('finDir').addEventListener('change', e => go(e.target.files));
           document.getElementById('finFiles').addEventListener('change', e => go(e.target.files));
+          window.dropZone(document.getElementById('finDrop'), list => go(list));
         })();
         </script>
         <?php $lower = ob_get_clean(); ob_start(); ?>

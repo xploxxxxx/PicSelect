@@ -290,4 +290,5 @@
   $('#files').addEventListener('change', e => handleFiles(e.target.files));
   $('#files2').addEventListener('change', e => handleFiles(e.target.files));
   $('#pickFiles').addEventListener('click', () => $('#files2').click());
+  if (window.dropZone && $('#impDrop')) window.dropZone($('#impDrop'), list => handleFiles(list.map(x => x.f)));
 })();

@@ -386,3 +386,6 @@ tr.sortitem td:first-child .dragh{display:inline-block}
 .warnstat b{color:#b4541a}
 .dangerzone{border:1px solid #e0a0a0;background:#fff6f6;border-radius:12px;padding:14px 16px;margin-top:28px}
 .dangerzone h3{color:#b42318;margin:0 0 6px}
+.dropzone{border:2px dashed #b9b9c0;border-radius:12px;padding:22px 16px;text-align:center;color:var(--muted);background:var(--bg);margin:10px 0;transition:background .15s,border-color .15s}
+.dropzone b{color:var(--ink)}
+.dropzone.over{border-color:var(--accent,#2f6f5e);background:#eef6f2}

@@ -2,6 +2,13 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.7.1
+- Bearbeitete Bilder hochladen: Kundenordner aus dem Finder einfach auf die neue Ablagefläche ziehen – mit allen Unterordnern
+- Safari: „Ordner wählen“ nimmt wieder den ganzen Ordner (vorher ging der Dialog nur bis zu den einzelnen Dateien)
+- Hochladen schneller (3 Dateien gleichzeitig), bei einem Fehler automatisch neuer Versuch, danach „Fehlgeschlagene nochmal“
+- Umlaute in Ordnernamen vom Mac werden richtig erkannt
+- Import im Browser: ebenfalls Ordner hineinziehen
+
 ## 2.7.0
 Eltern:
 - Galerie: Bestellschluss und Bezahlung klein unter dem Namen, Fotos beginnen weiter oben; Herz reagiert sofort

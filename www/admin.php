@@ -590,7 +590,13 @@ case 'final_upload': // fertig bearbeitete Datei im Browser hochladen (statt Aus
         json_out(['error' => 'Keine JPEG-Datei'], 400);
     }
     // Liegt die Datei in einem Produkt-Ordner (z. B. „Abzug 13x18 SW/1234_SW.jpg“), ist sie ein Zuschnitt für dieses Produkt
-    $dirs = array_values(array_filter(explode('/', str_replace('\\', '/', (string)($_POST['path'] ?? '')))));
+    $upPath = (string)($_POST['path'] ?? '');
+    if (class_exists('Normalizer')) {
+        $upPath = (string)Normalizer::normalize($upPath, Normalizer::FORM_C); // Safari/macOS liefert Umlaute zerlegt (NFD)
+    } else {
+        $upPath = strtr($upPath, ["a\u{0308}" => 'ä', "o\u{0308}" => 'ö', "u\u{0308}" => 'ü', "A\u{0308}" => 'Ä', "O\u{0308}" => 'Ö', "U\u{0308}" => 'Ü']);
+    }
+    $dirs = array_values(array_filter(explode('/', str_replace('\\', '/', $upPath))));
     array_pop($dirs);
     if ($dirs) {
         $plan = crop_plan(positions($id));

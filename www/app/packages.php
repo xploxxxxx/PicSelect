@@ -158,10 +158,10 @@ function package_contents(array $pkg): string
     $n = (int)$pkg['n_photos'];
     if ($n > 0) {
         $items = items_text(pkg_items($pkg));
-        $parts[] = ($n === 1 ? t('1 Wunschfoto') : t('bis zu {n} Wunschfotos', ['n' => $n])) . ($items !== '' ? ': ' . bidi_ltr($items) : '');
+        $parts[] = ($n === 1 ? t('1 Wunschfoto') : t('bis zu {n} Wunschfotos', ['n' => $n])) . ($items !== '' ? ': ' . bidi_formats($items) : '');
     }
     if ($gp = pkg_group_product($pkg)) {
-        $parts[] = t('Gruppenfoto') . ' (' . bidi_ltr(max(1, (int)$pkg['group_qty']) . '× ' . t($gp['name'])) . ')';
+        $parts[] = t('Gruppenfoto') . ' (' . bidi_formats(max(1, (int)$pkg['group_qty']) . '× ' . t($gp['name'])) . ')';
     } elseif ((int)$pkg['with_group']) {
         $parts[] = t('Gruppenfoto');
     }
@@ -223,7 +223,9 @@ function digital_quote(array $pkg, array $pkgPhotos, array $extraPhotos, array $
     $pk = array_values(array_diff(array_unique(array_map('intval', $pkgPhotos)), $owned));
     $ex = array_values(array_diff(array_unique(array_map('intval', $extraPhotos)), $owned, $pk));
     $n = max(1, (int)$pkg['n_photos']);
-    $cents = count($pk) >= $n ? $offer : (int)round($offer * count($pk) / $n);
+    // 2.8: weniger Fotos als im Paket → je Foto der Überhang-Preis, aber nie mehr als das ganze Upgrade
+    $over = digital_extra_cents($pkg);
+    $cents = count($pk) >= $n ? $offer : ($over !== null ? min($offer, count($pk) * $over) : (int)round($offer * count($pk) / $n));
     $cents += count($ex) * (digital_extra_cents($pkg) ?? (single_file_cents() ?? 0));
     $gr = (int)$pkg['digital_group'] ? array_values(array_diff(array_map('intval', $groupPhotos), $owned)) : [];
     $single = single_file_cents();

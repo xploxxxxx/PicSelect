@@ -95,10 +95,20 @@ function t(string $de, array $vars = []): string
 /** Von rechts nach links (Arabisch …): Formate wie 13×18 als Einheit von links nach rechts, sonst erscheint „18×13“. */
 function bidi_formats(string $s): string
 {
-    if (lang_dir() !== 'rtl' || !preg_match('/\d\s*[x×]\s*\d/u', $s)) {
+    if (lang_dir() !== 'rtl' || !preg_match('/\d\s*[x×]/u', $s)) {
         return $s;
     }
-    return (string)preg_replace('/(?<!\x{2066})(\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?)/u', "\u{2066}$1\u{2069}", $s);
+    // nur außerhalb schon isolierter Stellen; Formate (13×18) und Mengen (2×) je für sich als LTR-Insel
+    $parts = preg_split('/(\x{2066}[^\x{2066}\x{2069}]*\x{2069})/u', $s, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$s];
+    foreach ($parts as $i => $p) {
+        if ($p === '' || str_starts_with($p, "\u{2066}")) {
+            continue;
+        }
+        $p = (string)preg_replace('/(?<![\d.,])(\d+(?:[.,]\d+)?[x×]\d+(?:[.,]\d+)?)(?![\d])/u', "\u{2066}$1\u{2069}", $p);
+        $p = (string)preg_replace('/(?<![\d.,\x{2066}])(\d+×)(?![\d\x{2069}])/u', "\u{2066}$1\u{2069}", $p);
+        $parts[$i] = $p;
+    }
+    return implode('', $parts);
 }
 
 /** Wie t(), aber als HTML: der Text wird maskiert, die Werte in $vars werden unverändert (als HTML) eingesetzt. */

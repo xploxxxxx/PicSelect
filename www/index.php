@@ -6,7 +6,7 @@ header('X-Robots-Tag: noindex, nofollow');
 $p = $_GET['p'] ?? '';
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 $ajax = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
-foreach (['children', 'pkg', 'add', 'dig', 'loaded'] as $k) {
+foreach (['children', 'pkg', 'add', 'dig', 'loaded', 'cart_hash'] as $k) {
     $_SESSION[$k] = $_SESSION[$k] ?? [];
 }
 i18n_init();
@@ -360,28 +360,50 @@ function cart_count(): int
 function cart_save(int $cid): void
 {
     $data = ['pkg' => $_SESSION['pkg'][$cid] ?? null, 'add' => $_SESSION['add'][$cid] ?? null, 'dig' => !empty($_SESSION['dig'][$cid])];
-    q('UPDATE children SET cart_json = ? WHERE id = ?', [json_encode($data), $cid]);
+    $json = (string)json_encode($data);
+    q('UPDATE children SET cart_json = ? WHERE id = ?', [$json, $cid]);
+    $_SESSION['cart_hash'][$cid] = md5($json);
 }
 
 function cart_load(array $c): void
 {
+    // Die gespeicherte Auswahl beim Kind ist maßgeblich: hat ein anderes Gerät sie geändert oder bestellt, übernimmt diese Sitzung den neuen Stand
     $cid = (int)$c['id'];
-    if (isset($_SESSION['loaded'][$cid])) {
+    $raw = (string)($c['cart_json'] ?? '');
+    $hash = md5($raw);
+    $first = !isset($_SESSION['cart_hash'][$cid]);
+    if (!$first && $_SESSION['cart_hash'][$cid] === $hash) {
         return;
     }
+    $_SESSION['cart_hash'][$cid] = $hash;
     $_SESSION['loaded'][$cid] = true;
-    $d = json_decode((string)($c['cart_json'] ?? ''), true);
-    if (!is_array($d)) {
+    $d = json_decode($raw, true);
+    if ($first) { // erste Anfrage dieser Sitzung: Gespeichertes übernehmen, wo die Sitzung noch nichts hat
+        if (is_array($d)) {
+            if (!empty($d['pkg']) && empty($_SESSION['pkg'][$cid])) {
+                $_SESSION['pkg'][$cid] = $d['pkg'];
+            }
+            if (!empty($d['add']) && empty($_SESSION['add'][$cid])) {
+                $_SESSION['add'][$cid] = $d['add'];
+            }
+            if (!empty($d['dig'])) {
+                $_SESSION['dig'][$cid] = true;
+            }
+        }
         return;
     }
-    if (!empty($d['pkg']) && empty($_SESSION['pkg'][$cid])) {
-        $_SESSION['pkg'][$cid] = $d['pkg'];
-    }
-    if (!empty($d['add']) && empty($_SESSION['add'][$cid])) {
-        $_SESSION['add'][$cid] = $d['add'];
-    }
-    if (!empty($d['dig'])) {
-        $_SESSION['dig'][$cid] = true;
+    // geändert auf einem anderen Gerät (oder dort bestellt): komplett übernehmen
+    unset($_SESSION['pkg'][$cid], $_SESSION['add'][$cid], $_SESSION['dig'][$cid]);
+    if (is_array($d)) {
+        if (!empty($d['pkg'])) {
+            $_SESSION['pkg'][$cid] = $d['pkg'];
+        }
+        if (!empty($d['add'])) {
+            $_SESSION['add'][$cid] = $d['add'];
+        }
+        if (!empty($d['dig'])) {
+            $_SESSION['dig'][$cid] = true;
+        }
     }
 }
 
@@ -807,6 +829,7 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
         }
         foreach (array_keys($plan) as $pc) {
             unset($_SESSION['pkg'][$pc], $_SESSION['add'][$pc], $_SESSION['dig'][$pc]);
+            $_SESSION['cart_hash'][$pc] = md5('');
         }
         unset($_SESSION['order_form']);
         $_SESSION['last_orders'] = $created;
@@ -817,7 +840,7 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
 }
 
 if ($p === 'logout') {
-    foreach (['children', 'pkg', 'add', 'dig', 'loaded'] as $k) {
+    foreach (['children', 'pkg', 'add', 'dig', 'loaded', 'cart_hash'] as $k) {
         $_SESSION[$k] = [];
     }
     if (!empty($_SESSION['admin_preview'])) {
@@ -838,8 +861,8 @@ function page_head(string $title, bool $cart = true): void
 <html lang="<?= h(lang() === 'prs' ? 'fa-AF' : lang()) ?>" dir="<?= lang_dir() ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · <?= h($studio) ?></title>
-<link rel="stylesheet" href="assets/style.css?v=14">
-<link rel="stylesheet" href="assets/eltern.css?v=6">
+<link rel="stylesheet" href="assets/style.css?v=15">
+<link rel="stylesheet" href="assets/eltern.css?v=7">
 <meta name="theme-color" content="#f5f5f7">
 </head><body class="eltern">
 <header class="top"><div class="wrap">
@@ -964,13 +987,20 @@ function extras_script(): string
 <script>
 (function(){
   const sel = '#dateien form, table.xtab form';
-  let busy = false;
+  let busy = false, busyRow = '', queued = null;
   document.addEventListener('submit', async e => {
     const f = e.target;
     if (!f.matches(sel)) return;
     e.preventDefault();
-    if (busy) return; // Doppelklick: nur einmal
+    if (busy) { // während des Nachladens: Auswahl in einer anderen Zeile merken und danach hinzufügen (Doppelklick in derselben Zeile zählt nur einmal)
+      const tr = f.closest('tr[id]'), s = f.querySelector('select');
+      if (tr && s && s.value && tr.id !== busyRow) queued = {row: tr.id, value: s.value};
+      return;
+    }
     busy = true;
+    busyRow = (f.closest('tr[id]') || {}).id || '';
+    const keep = {}; // gewählte, noch nicht hinzugefügte Produkte der anderen Zeilen behalten
+    document.querySelectorAll('table.xtab tr[id] form.xadd select').forEach(s => { const tr = s.closest('tr[id]'); if (s.value && tr.id !== busyRow) keep[tr.id] = s.value; });
     f.querySelectorAll('button').forEach(x => x.disabled = true);
     const fd = new FormData(f);
     if (e.submitter && e.submitter.name) fd.append(e.submitter.name, e.submitter.value);
@@ -985,6 +1015,10 @@ function extras_script(): string
         if (a && b) a.replaceWith(b); else if (a && !b && s === '#dateien') a.remove();
       }
       window.scrollTo(0, y);
+      for (const [rid, v] of Object.entries(keep)) {
+        const s = document.querySelector('#' + CSS.escape(rid) + ' form.xadd select');
+        if (s && [...s.options].some(o => o.value === v)) s.value = v;
+      }
       arm();
     } catch (err) {
       f.querySelectorAll('button').forEach(x => x.disabled = false);
@@ -994,7 +1028,13 @@ function extras_script(): string
       f.submit();
       return;
     }
-    busy = false;
+    busy = false; busyRow = '';
+    if (queued) {
+      const q = queued; queued = null;
+      const f2 = document.querySelector('#' + CSS.escape(q.row) + ' form.xadd');
+      const s2 = f2 && f2.querySelector('select');
+      if (f2 && s2 && [...s2.options].some(o => o.value === q.value)) { s2.value = q.value; f2.requestSubmit(f2.querySelector('button')); }
+    }
   });
   // „+ Hinzufügen“ erst, wenn ein Produkt gewählt ist
   function arm() {
@@ -1035,6 +1075,8 @@ function gallery_script(int $cid, bool $hearts): string
   const show = i => { cur = (i + items.length) % items.length; img.src = items[cur].dataset.src; lb.classList.add('on'); root.classList.add('lbopen'); showHeart(); };
   items.forEach((el, i) => el.addEventListener('click', e => { if (!e.target.closest('form')) show(i); }));
   lb.querySelector('.x').onclick = close;
+  const rtl = document.documentElement.dir === 'rtl'; // in RTL liegt „weiter“ links und Wischen nach rechts blättert weiter
+  if (rtl) { lb.querySelector('.prev').textContent = '›'; lb.querySelector('.next').textContent = '‹'; lb.classList.add('rtl'); }
   lb.querySelector('.prev').onclick = e => { e.stopPropagation(); show(cur - 1); };
   lb.querySelector('.next').onclick = e => { e.stopPropagation(); show(cur + 1); };
   lb.addEventListener('click', e => { if (e.target === lb) close(); });
@@ -1045,13 +1087,13 @@ function gallery_script(int $cid, bool $hearts): string
   lb.addEventListener('touchend', e => {
     if (sx === null) return;
     const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) show(cur + (dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) show(cur + ((dx < 0) !== rtl ? 1 : -1));
   });
   document.addEventListener('keydown', e => {
     if (!lb.classList.contains('on')) return;
     if (e.key === 'Escape') close();
-    if (e.key === 'ArrowLeft') show(cur - 1);
-    if (e.key === 'ArrowRight') show(cur + 1);
+    if (e.key === 'ArrowLeft') show(cur + (rtl ? 1 : -1));
+    if (e.key === 'ArrowRight') show(cur + (rtl ? -1 : 1));
   });
   const favText = c => c === 0 ? L.none : (c === 1 ? L.one : L.many.replace('{n}', c));
   const setHeart = (b, on) => { b.setAttribute('aria-pressed', on); b.textContent = on ? '♥' : '♡'; b.closest('.ph').classList.toggle('fav', on); };
@@ -1264,13 +1306,15 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         $h = '<div class="card upbar" id="upgrade"><div class="upbar-text">';
         if ($up) {
             $left = count(array_diff(array_intersect($favs, array_map('intval', array_column($portraits, 'id'))), $st['photos']));
-            $print = null;
+            $print = null; // günstigster einzelner Abzug (Farbe, ohne Datei), damit „mindestens“ stimmt
             foreach ($prods as $pr) {
-                if (product_codes($pr) === ['13x18']) {
-                    $print = (int)$pr['price_cents'];
+                $pc = print_codes($pr);
+                if ($pc && count($pc) === 1 && parse_ratio($pc[0]) && !product_has_file($pr) && !(int)($pr['preview_bw'] ?? 0) && (int)($pr['active'] ?? 1) && (int)$pr['price_cents'] > 0) {
+                    $print = $print === null ? (int)$pr['price_cents'] : min($print, (int)$pr['price_cents']);
                 }
             }
-            $h .= '<b>' . h(t('Mit {paket}: {n} statt {m} Wunschfotos', ['paket' => t($up['name']), 'n' => (int)$up['n_photos'], 'm' => (int)$st['pkg']['n_photos']])) . ', + ' . money((int)$up['price_cents'] - (int)$st['pkg']['price_cents']) . '.</b>' .
+            $h .= '<b>' . h((int)$st['pkg']['n_photos'] === 0 ? ((int)$up['n_photos'] === 1 ? t('Mit {paket}: 1 Wunschfoto dazu', ['paket' => t($up['name'])]) : t('Mit {paket}: {n} Wunschfotos dazu', ['paket' => t($up['name']), 'n' => (int)$up['n_photos']]))
+                : t('Mit {paket}: {n} statt {m} Wunschfotos', ['paket' => t($up['name']), 'n' => (int)$up['n_photos'], 'm' => (int)$st['pkg']['n_photos']])) . ', + ' . money((int)$up['price_cents'] - (int)$st['pkg']['price_cents']) . '.</b>' .
                 ($left > 0 && $print ? ' <span class="muted">' . h($left === 1 ? t('Einzeln würde dein übriges Lieblingsfoto mindestens {betrag} kosten.', ['betrag' => money($print)]) : t('Einzeln würden deine übrigen {n} Lieblingsfotos mindestens {betrag} kosten.', ['n' => $left, 'betrag' => money($left * $print)])) . '</span>' : '');
         } else {
             $h .= h(t('Du hast das {paket} gewählt.', ['paket' => t($st['pkg']['name'])]));
@@ -1302,12 +1346,15 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
     child_tabs($kids, $cid, $p);
 
     if ($p === 'gallery') { // ① Lieblingsfotos
+        if (empty($_SESSION['admin_preview']) && empty($c['gallery_seen_at'])) {
+            q('UPDATE children SET gallery_seen_at = CURRENT_TIMESTAMP WHERE id = ? AND gallery_seen_at IS NULL', [$cid]); // für den Bestellstand im Admin
+        }
         if ($open && $photos) {
             echo $steps();
         }
         echo '<h1 class="galh1">' . h(child_name($c)) . '</h1><p class="muted galsub">' . h($kg['name']) . ($c['gname'] ? ' · ' . h($c['gname']) : '') .
-            ($open && $kg['order_deadline'] ? ' · <b>' . h(t('Bestellschluss: {datum}', ['datum' => date_de($kg['order_deadline'])])) . '</b>' : '') .
-            '<br><span class="small">' . h(pay_text($kg)) . ' · <a href="index.php?p=add">+ ' . h(t('Geschwisterkind hinzufügen')) . '</a></span></p>';
+            ($open && $kg['order_deadline'] ? " ·\u{00A0}<b>" . str_replace(': ', ":\u{00A0}", h(t('Bestellschluss: {datum}', ['datum' => date_de($kg['order_deadline'])]))) . '</b>' : '') .
+            '<br><span class="small">' . h(pay_text($kg)) . " ·\u{00A0}<a href=\"index.php?p=add\">+\u{00A0}" . h(t('Geschwisterkind hinzufügen')) . '</a></span></p>';
         if (!$open) {
             echo '<div class="flash flash-warn">' . h(t('Die Bestellfrist ist abgelaufen. Die Fotos können nur noch angesehen werden.')) . '</div>';
         }
@@ -1336,7 +1383,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         $hearts = $open && $portraits;
         if ($portraits) {
             if ($hearts) {
-                echo '<h2 class="galh2">' . h(t('Tippe auf ♥ bei allen Fotos, die dir gefallen')) . '</h2><p class="muted small">' . h(t('{n} Fotos. Zum Vergrößern aufs Foto tippen.', ['n' => count($portraits)])) . '</p>';
+                echo '<h2 class="galh2">' . h(t('Tippe auf ♥ bei allen Fotos, die dir gefallen')) . '</h2><p class="muted small">' . h(count($portraits) === 1 ? t('1 Foto. Zum Vergrößern aufs Foto tippen.') : t('{n} Fotos. Zum Vergrößern aufs Foto tippen.', ['n' => count($portraits)])) . '</p>';
             }
             echo '<div class="gal">';
             foreach ($portraits as $ph) {
@@ -1371,7 +1418,9 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         $rec = recommend_package($c, $allowedPk);
         echo '<h1>' . h(t('Wähle dein Paket')) . '</h1>';
         if ($floor) {
-            echo '<p class="muted">' . h(t('Bei der Anmeldung gewählt: {paket}. Ein größeres Paket ist jederzeit möglich, ein kleineres nicht.', ['paket' => t($floor['name'])])) . '</p>';
+            $bigger = array_filter($allowedPk, fn($x) => (int)$x['id'] !== (int)$floor['id']);
+            echo '<p class="muted">' . h($bigger ? t('Bei der Anmeldung gewählt: {paket}. Ein größeres Paket ist jederzeit möglich, ein kleineres nicht.', ['paket' => t($floor['name'])])
+                : t('Bei der Anmeldung gewählt: {paket}.', ['paket' => t($floor['name'])])) . '</p>';
         } else {
             echo '<p class="muted">' . h(t('Verbindlich wird deine Wahl erst mit der Bestellung.')) . '</p>';
         }
@@ -1392,7 +1441,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             echo '</div>';
         }
         echo '<div style="height:70px"></div>';
-        bar($st ? h(t('Dein Paket:')) . ' <b>' . h(t($st['pkg']['name'])) . '</b>' : h(t('Noch kein Paket gewählt')),
+        bar($st ? h(t('Dein Paket:')) . ' <b>' . h(t($st['pkg']['name'])) . '</b>' : h(t('Noch kein Paket gewählt')) . (package_required($c) ? '<br><span class="small">' . h(t('Bitte ein Paket auswählen.')) . '</span>' : ''),
             next_form($cid, 'package', ($st ? t('Weiter') : t('Ohne Paket weiter')) . ' →', (bool)$st || !package_required($c)));
         page_foot();
         exit;
@@ -1442,7 +1491,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         }
         echo '</div>';
         if ($cur === 'done') {
-            echo '<div class="card done-card"><h2 style="margin-top:0">✓ ' . h(t('Dein Paket ist fertig.')) . '</h2><p class="muted" style="margin:0">' . h(t('Tippe oben auf einen Platz, um ein Foto zu tauschen.')) . '</p></div>';
+            echo '<div class="card done-card"><h2 style="margin-top:0">✓ ' . h(t('Dein Paket ist fertig.')) . '</h2>' . ($st['slots'] ? '<p class="muted" style="margin:0">' . h(t('Tippe oben auf einen Platz, um ein Foto zu tauschen.')) . '</p>' : '') . '</div>';
         } elseif ($cur === 'group') {
             echo '<div class="wizhead"><span class="step">' . h(t('Gruppenfoto')) . '</span><h2>' . h(t('Welches Gruppenfoto möchtest du?')) . '</h2></div><div class="gal">';
             foreach ($groupPhotos as $ph) {
@@ -1485,7 +1534,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         bar($st['complete'] ? '✓ ' . h(t('Dein Paket ist fertig.')) : th('{x} von {y} belegt', ['x' => '<b>' . $filled . '</b>', 'y' => '<b>' . ($single ? 1 : $nSlots) . '</b>']), to_next_link());
         // Platz-Reihe: der aktuelle (nächste leere) Platz rückt nach vorne, gefüllte wandern links hinaus
         echo '<script>(function(){const w=document.getElementById("wizard"),s=w&&w.querySelector(".slot.on");if(!s)return;const r=getComputedStyle(w).direction==="rtl";' .
-            'const pad=parseFloat(getComputedStyle(w).paddingInlineStart)||0;w.scrollLeft=r?-(w.scrollWidth-s.offsetLeft-s.offsetWidth-pad):Math.max(0,s.offsetLeft-pad);})();</script>';
+            'const a=s.getBoundingClientRect(),b=w.getBoundingClientRect(),gap=18;w.scrollLeft+=r?(a.right-b.right+gap):(a.left-b.left-gap);})();</script>';
         echo next_at_end(next_form($cid, 'fill', t('Weiter zu den Extras') . ' →', $st['complete']));
         echo '<div style="height:70px"></div>';
         echo lightbox_html() . gallery_script($cid, false);
@@ -1528,10 +1577,11 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         foreach ($b['items'] as $i) {
             $byPhoto[$i['photo']][] = $i;
         }
-        $prodOpts = $prodOptsGroup = $prodOptsGroupNoFile = '';
+        $prodOpts = $prodOptsGroup = $prodOptsGroupNoFile = $prodOptsHasFile = '';
         foreach ($prods as $pr) {
             $o = '<option value="' . $pr['id'] . '">' . h(product_short($pr)) . ' · ' . money((int)$pr['price_cents']) . '</option>';
             $prodOpts .= $o;
+            $prodOptsHasFile .= product_has_file($pr) && !print_codes($pr) ? '' : $o; // Datei schon dabei (Upgrade/gekauft): reine Datei nicht noch einmal anbieten
             if ((int)($pr['group_ok'] ?? 1)) { // fürs Gruppenfoto: ohne Sticker usw.
                 $prodOptsGroup .= $o;
                 $prodOptsGroupNoFile .= product_has_file($pr) ? '' : $o; // ohne „auch Gruppenfoto als Datei“ keine Dateien
@@ -1587,7 +1637,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
                     '<b class="nowrap xprice">' . money($i['skip'] ? 0 : $i['unit'] * $i['qty']) . '</b></div>';
             }
             echo '<form method="post" action="index.php?p=add_set" class="xadd">' . csrf_field() . $hidden . '<input type="hidden" name="photo" value="' . $pid . '">' .
-                '<select name="product" required aria-label="' . h(t('Produkt')) . '">' . $choose . (in_array($pid, $b['groupIds'], true) ? (in_array($pid, $b['noGroupFile'], true) ? $prodOptsGroupNoFile : $prodOptsGroup) : $prodOpts) . '</select><button class="btn small outline" name="delta" value="1">+ ' . h(t('Hinzufügen')) . '</button></form></td></tr>';
+                '<select name="product" required aria-label="' . h(t('Produkt')) . '">' . $choose . (in_array($pid, $b['groupIds'], true) ? (in_array($pid, $b['noGroupFile'], true) ? $prodOptsGroupNoFile : $prodOptsGroup) : (in_array($pid, $b['hasFile'], true) ? $prodOptsHasFile : $prodOpts)) . '</select><button class="btn small outline" name="delta" value="1">+ ' . h(t('Hinzufügen')) . '</button></form></td></tr>';
         }
         echo '</table></div>';
         echo '<p class="small muted xmore">' . h(t('Ein anderes Foto dazunehmen? In der Galerie mit ♥ markieren – es erscheint dann hier.')) . ' <a href="index.php?p=gallery&child=' . $cid . '">' . h(t('Zur Galerie')) . ' →</a></p>';
@@ -1627,7 +1677,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             $rows = [];
             foreach ($kst['slots'] as $i => $prod) {
                 $bw = (bool)($prod['preview_bw'] ?? 0);
-                $rk = $kst['fill'][$i] . ($bw ? '|bw' : ''); // Farbe und SW desselben Fotos als eigene Zeilen
+                $rk = $kst['fill'][$i] . '|' . (int)$prod['id']; // je Foto und Produkt eine eigene Zeile (z. B. Sticker getrennt vom 13×18)
                 $rows[$rk]['photo'] = $kst['fill'][$i];
                 $rows[$rk]['bw'] = $bw;
                 $rows[$rk]['group'] = false;
@@ -1650,7 +1700,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         if ($kb['dig']) {
             $s['dig'] = ['price' => (int)$kb['dig']['cents'], 'n' => (int)$kb['dig']['pkg'], 'g' => (int)$kb['dig']['grp'] > 0];
         }
-        $s['digOffer'] = !empty($kb['dq']);
+        $s['digOffer'] = !empty($kb['dq']) && $kb['pkgOk']; // Nachbestellung ohne Paket: kein „Datei-Upgrade: nein“
         $nm = photo_names(array_column($kb['items'], 'photo'));
         foreach ($kb['items'] as $i) {
             if ($i['skip']) {

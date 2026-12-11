@@ -266,3 +266,17 @@ Admin:
 - [ ] Am Ende „X von X übernommen“; bei Fehlern „Fehlgeschlagene nochmal“
 - [ ] Import im Browser: Ordner hineinziehen
 
+## Neu in 2.8.0
+
+- [ ] Kunde → Übersicht: Karte „Bestellstand“ mit Balken, Ø-Werten und den Listen „Noch nicht bestellt“ / „Hat bestellt“; Startseite zeigt je Kunde den Balken
+- [ ] Anmeldung mit „nur Gruppenfoto“: Hinweis „wird damit verbindlich bestellt“; Kind bekommt keine QR-Karte (Namenskarten, Shooting-Liste)
+- [ ] Galerie freigeben: Liste „Gruppenbild-Kinder: war dabei?“ – ein Kind abwählen → nur die anderen bekommen die automatische Bestellung + Mail „Das Gruppenfoto ist bestellt“
+- [ ] „Keine Bestellung“: keine Karte, zählt nicht im Bestellstand; beim Kind „Karte erstellen“ → Karte druckbar
+- [ ] Datei-Upgrade im Premium-Paket mit nur 2 Fotos: Preis = 2 × Überhang-Preis (höchstens Upgrade-Preis)
+- [ ] Einstellungen → „Bearbeitete Bilder prüfen“: Farbprofile und Mindestwerte; beim Produkt Farbprofil wählbar
+- [ ] Upload mit zu kleinem Bild / ohne Profil → Hinweise bei Schritt 3, in der Labor-Ausgabe (LIESMICH) und im Upload-Protokoll
+- [ ] Ordner „Foto 13x18“ (mit x) wird als „Foto 13×18“ erkannt
+- [ ] Labor-Ausgabe: Ordner „Abzüge“, sortierliste.csv, Link „Sortierliste“ zum Drucken
+- [ ] Gefahrenbereich: Warnung bei nicht heruntergeladenen Dateien und offenen Bestellungen
+- [ ] Zwei Handys mit demselben Code: Bestellung auf dem einen → das andere zeigt einen leeren Warenkorb
+

@@ -8,10 +8,10 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=14">
+<link rel="stylesheet" href="assets/style.css?v=15">
 </head><body>
 <header class="top"><div class="wrap">
-  <a class="brand" href="admin.php"><?= h($studio) ?> · Admin</a>
+  <a class="brand" href="admin.php" title="<?= h($studio) ?> · Admin"><span class="bfull"><?= h($studio) ?> · </span>Admin</a>
   <?php if (is_admin()): ?>
   <nav>
     <a href="admin.php" class="<?= $nav === 'dash' ? 'on' : '' ?>">Kunden</a>
@@ -89,7 +89,7 @@ function view_dashboard(): void
 {
     $kgs = rows("SELECT k.*,
         (SELECT COUNT(*) FROM groups_ g WHERE g.kg_id = k.id) AS n_groups,
-        (SELECT COUNT(*) FROM children c WHERE c.kg_id = k.id) AS n_children,
+        (SELECT COUNT(*) FROM children c WHERE c.kg_id = k.id AND " . card_needed_sql('c') . ") AS n_children,
         (SELECT COUNT(*) FROM orders o WHERE o.kg_id = k.id AND o.status <> 'storniert') AS n_orders,
         (SELECT IFNULL(SUM(total_cents),0) FROM orders o WHERE o.kg_id = k.id AND o.status <> 'storniert') AS revenue,
         (SELECT IFNULL(SUM(total_cents),0) FROM orders o WHERE o.kg_id = k.id AND o.status = 'offen') AS open_cents
@@ -107,7 +107,8 @@ function view_dashboard(): void
         <b class="custname"><?= h($k['name']) ?></b>
         <span class="small muted"><?= empty($k['published_at']) ? '<span class="badge">offline</span> ' : '<span class="badge bezahlt">online</span> ' ?>Fototag <?= h(shoot_dates($k) ?: 'offen') ?> · Bestellschluss <?= h(date_de($k['order_deadline']) ?: 'offen') ?></span>
         <?php $rp = reg_progress($k); ?><?= progress_html($rp['n'], $rp['expected']) ?>
-        <span class="custnums"><span><b><?= (int)$k['n_groups'] ?></b> <?= (int)$k['n_groups'] === 1 ? 'Gruppe' : 'Gruppen' ?></span><span><b><?= (int)$k['n_children'] ?></b> Karten</span>
+        <?php if ((int)$k['n_orders'] || !empty($k['published_at'])): $op = order_progress((int)$k['id']); ?><span class="kgbar"><?= pct_bar($op['ordered'], $op['base'], 'bestellt') ?><?= $op['avg_order'] ? ' <span class="small muted">· Ø ' . money($op['avg_order']) . '</span>' : '' ?></span><?php endif; ?>
+        <span class="custnums"><span><b><?= (int)$k['n_groups'] ?></b> <?= (int)$k['n_groups'] === 1 ? 'Gruppe' : 'Gruppen' ?></span><span><?= n_de((int)$k['n_children'], 'Karte', 'Karten') ?></span>
           <span><b><?= (int)$k['n_orders'] ?></b> <?= (int)$k['n_orders'] === 1 ? 'Bestellung' : 'Bestellungen' ?></span><span><b><?= money((int)$k['revenue']) ?></b></span>
           <?= (int)$k['open_cents'] ? '<span>davon offen <b>' . money((int)$k['open_cents']) . '</b></span>' : '' ?></span>
       </a>
@@ -196,7 +197,7 @@ function view_kg(array $kg, string $tab): void
 
     if ($tab === 'overview') {
         $st = row("SELECT
-            (SELECT COUNT(*) FROM children WHERE kg_id = :k) AS children,
+            (SELECT COUNT(*) FROM children c WHERE c.kg_id = :k AND " . card_needed_sql('c') . ") AS children,
             (SELECT COUNT(*) FROM groups_ WHERE kg_id = :k) AS n_groups,
             (SELECT COUNT(*) FROM children WHERE kg_id = :k AND (card_type <> 'anon' OR claimed_at IS NOT NULL)) AS claimed,
             (SELECT COUNT(*) FROM children c WHERE kg_id = :k AND EXISTS (SELECT 1 FROM photos p WHERE p.child_id = c.id)) AS with_photos,
@@ -205,17 +206,44 @@ function view_kg(array $kg, string $tab): void
             (SELECT COUNT(DISTINCT child_id) FROM orders WHERE kg_id = :k AND status <> 'storniert' AND child_id IS NOT NULL) AS kids_ordered,
             (SELECT IFNULL(SUM(total_cents),0) FROM orders WHERE kg_id = :k AND status <> 'storniert') AS revenue,
             (SELECT IFNULL(SUM(total_cents),0) FROM orders WHERE kg_id = :k AND status = 'offen') AS open_cents", ['k' => $id]);
-        $quote = $st['children'] ? round($st['kids_ordered'] / $st['children'] * 100) : 0; // Kinder mit Bestellung, nicht Anzahl der Bestellungen
+        $opq = order_progress($id);
+        $quote = $opq['pct']; // Kinder mit Karte, die bestellt haben (ohne Keine Bestellung / nur Gruppenfoto)
         ?>
         <div class="stats" style="margin-bottom:18px">
           <div class="stat"><span class="muted small">Gruppen</span><b><?= (int)$st['n_groups'] ?></b></div>
           <div class="stat"><span class="muted small">Karten</span><b><?= (int)$st['children'] ?></b><span class="small muted"><?= (int)$st['claimed'] ?> mit Namen</span></div>
           <div class="stat"><span class="muted small">mit Fotos</span><b><?= (int)$st['with_photos'] ?></b></div>
           <div class="stat"><span class="muted small">Fotos</span><b><?= (int)$st['photos'] ?></b></div>
-          <div class="stat"><span class="muted small">Bestellungen</span><b><?= (int)$st['orders'] ?></b><span class="small muted"><?= (int)$st['kids_ordered'] ?> <?= (int)$st['kids_ordered'] === 1 ? 'Kind' : 'Kinder' ?> · <?= $quote ?> % der Karten</span></div>
+          <div class="stat"><span class="muted small">Bestellungen</span><b><?= (int)$st['orders'] ?></b><span class="small muted"><?= n_de($opq['ordered'], 'Kind', 'Kinder') ?> · <?= $quote ?> % der Karten</span></div>
           <div class="stat"><span class="muted small">Umsatz</span><b><?= money((int)$st['revenue']) ?></b></div>
           <div class="stat<?= (int)$st['open_cents'] > 0 ? ' warnstat' : '' ?>"><span class="muted small">noch nicht bezahlt</span><b><?= money((int)$st['open_cents']) ?></b></div>
         </div>
+        <?php $op = order_progress($id); if ($op['base'] || $op['orders']): ?>
+        <div class="card" id="bestellstand">
+          <div class="grphead" style="margin-bottom:6px"><h2 style="margin:0">Bestellstand</h2>
+            <div style="flex:1;min-width:220px"><?= pct_bar($op['ordered'], $op['base'], 'bestellt') ?></div></div>
+          <div class="stats" style="margin:8px 0 10px">
+            <div class="stat"><span class="muted small">Umsatz</span><b><?= money($op['revenue']) ?></b><span class="small muted"><?= n_de($op['orders'], 'Bestellung', 'Bestellungen') ?><?= $op['auto'] ? ' · davon ' . $op['auto'] . ' Gruppenfoto automatisch' : '' ?></span></div>
+            <div class="stat"><span class="muted small">Ø je Bestellung</span><b><?= money($op['avg_order']) ?></b><span class="small muted">ohne automatische Gruppenfotos</span></div>
+            <div class="stat"><span class="muted small">Ø je Kind</span><b><?= money($op['avg_kid']) ?></b><span class="small muted">mit Nachbestellungen</span></div>
+            <div class="stat"><span class="muted small">bezahlt</span><b><?= money($op['paid']) ?></b></div>
+            <div class="stat<?= $op['open'] > 0 ? ' warnstat' : '' ?>"><span class="muted small">offen</span><b><?= money($op['open']) ?></b></div>
+          </div>
+          <?php if (count($op['groups']) > 1): ?><div class="pgroups"><?php foreach ($op['groups'] as $gn => $g): if (!$g['base']) { continue; } ?><div><b class="small"><?= h($gn) ?></b><?= pct_bar($g['ordered'], $g['base']) ?></div><?php endforeach; ?></div><?php endif; ?>
+          <div class="grid2" style="margin-top:10px">
+            <div><h3 style="margin:0 0 4px">Noch nicht bestellt (<?= count($op['pending']) ?>)</h3>
+              <?php if ($op['pending']): ?><div class="tablewrap"><table class="small"><tr><th>Kind</th><th>Gruppe</th><th>Stand</th></tr>
+              <?php foreach ($op['pending'] as $c): ?><tr><td><a href="admin.php?a=child&id=<?= (int)$c['id'] ?>"><?= h(child_name($c)) ?></a></td><td><?= h((string)$c['gname']) ?></td>
+                <td><?= h($c['state']) ?><?= $c['reminded_at'] ? '<br><span class="muted">Erinnerung ' . h(date('d.m.', strtotime($c['reminded_at'] . ' UTC'))) . '</span>' : '' ?></td></tr><?php endforeach; ?></table></div>
+              <?php else: ?><p class="small muted">Alle haben bestellt.</p><?php endif; ?></div>
+            <div><h3 style="margin:0 0 4px">Hat bestellt (<?= count($op['done']) ?>)</h3>
+              <?php if ($op['done']): ?><div class="tablewrap"><table class="small"><tr><th>Kind</th><th>Gruppe</th><th class="right">Betrag</th></tr>
+              <?php foreach ($op['done'] as $c): ?><tr><td><a href="admin.php?a=child&id=<?= (int)$c['id'] ?>"><?= h(child_name($c)) ?></a></td><td><?= h((string)$c['gname']) ?></td><td class="right nowrap"><?= money((int)$c['cents']) ?><?= (int)$c['n_orders'] > 1 ? ' <span class="muted">(' . (int)$c['n_orders'] . ')</span>' : '' ?></td></tr><?php endforeach; ?></table></div>
+              <?php else: ?><p class="small muted">Noch keine Bestellung.</p><?php endif; ?></div>
+          </div>
+          <p class="small muted" style="margin-bottom:0">Gezählt werden Kinder mit QR-Karte. „Keine Bestellung“ und „nur Gruppenfoto“ (wird automatisch bestellt) zählen nicht mit.</p>
+        </div>
+        <?php endif; ?>
         <?php $rp = reg_progress($kg); ?>
         <div class="card" id="stand">
           <div class="grphead" style="margin-bottom:6px">
@@ -260,6 +288,13 @@ function view_kg(array $kg, string $tab): void
             <p class="small muted" style="margin:.2em 0 .6em"><?= h(gallery_offline_info($kg)) ?>. Die Frist stellst du unter <a href="admin.php?a=settings">Einstellungen</a> ein.</p>
             <label style="font-weight:400"><input type="checkbox" name="active" <?= (int)$kg['active'] ? 'checked' : '' ?>> Kunde aktiv (Karten und Fragebogen funktionieren)</label>
             <p class="small" style="margin:.4em 0">Online-Galerie: <?= !empty($kg['published_at']) ? '<span class="badge bezahlt">online seit ' . h(date('d.m.Y', strtotime($kg['published_at'] . ' UTC'))) . '</span> <button class="btn small ghost" form="unpub">offline nehmen</button>' : '<span class="badge">offline</span> <button class="btn small" form="pub">jetzt freigeben</button>' ?></p>
+          <?php $gk = empty($kg['published_at']) ? rows("SELECT c.id, c.first_name, c.last_name, c.group_absent, g.name AS gname FROM children c JOIN packages pk ON pk.id = c.package_id LEFT JOIN groups_ g ON g.id = c.group_id
+              WHERE c.kg_id = ? AND pk.n_photos = 0 AND pk.with_group = 1 AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert') ORDER BY g.name, c.last_name", [$id]) : [];
+            if ($gk): ?>
+          <div class="flash" style="margin:.4em 0"><b>Gruppenbild-Kinder: war dabei?</b> <span class="small">Beim Freigeben wird für jedes angehakte Kind das Gruppenfoto automatisch bestellt (Preis aus der Anmeldung, Mail an die Eltern). Fehlende abwählen.</span>
+            <input type="hidden" name="present_list" value="<?= h(implode(',', array_column($gk, 'id'))) ?>" form="pub">
+            <div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px"><?php foreach ($gk as $g): ?><label style="font-weight:400"><input type="checkbox" name="present[]" value="<?= (int)$g['id'] ?>" form="pub"<?= (int)$g['group_absent'] ? '' : ' checked' ?>> <?= h(child_name($g)) ?> <span class="muted small">(<?= h((string)$g['gname']) ?>)</span></label><?php endforeach; ?></div></div>
+          <?php endif; ?>
             <label>Interne Notizen (Ansprechperson, Ausgabetermin …)</label><textarea name="notes"><?= h($kg['notes']) ?></textarea>
             <div class="actions"><button class="btn">Speichern</button></div>
           </form>
@@ -284,6 +319,17 @@ function view_kg(array $kg, string $tab): void
         </div>
         <div class="dangerzone">
           <h3>Gefahrenbereich: Kunden löschen</h3>
+          <?php $notDl = array_values(array_filter(download_access_rows((int)$id), fn($r) => (int)($r['downloads'] ?? 0) === 0));
+            $unpaid = rows("SELECT o.id, o.order_no, o.total_cents, c.first_name, c.last_name FROM orders o LEFT JOIN children c ON c.id = o.child_id WHERE o.kg_id = ? AND o.status = 'offen' ORDER BY o.id", [$id]);
+            if ($notDl || $unpaid): ?>
+          <div class="flash flash-warn">
+            <?php if ($notDl): ?><b>⚠️ <?= count($notDl) ?> von <?= count(download_access_rows((int)$id)) ?> Bestellungen mit Dateien wurden noch nie heruntergeladen:</b>
+            <ul style="margin:4px 0 8px 1.2em;padding:0"><?php foreach ($notDl as $r): ?><li><?= h(child_name($r)) ?> (<?= h((string)$r['order_no']) ?>, <?= $r['expires_at'] ? (strtotime($r['expires_at'] . ' 23:59:59') < time() ? 'Link abgelaufen' : 'Link gültig bis ' . h(date_de($r['expires_at']))) : 'noch kein Link' ?>)</li><?php endforeach; ?></ul>
+            <a href="admin.php?a=kg&tab=orders&id=<?= $id ?>#zugaenge">Zu den Download-Zugängen</a> (erneut senden, verlängern)<?php endif; ?>
+            <?php if ($unpaid): ?><?= $notDl ? '<br><br>' : '' ?><b>⚠️ <?= n_de(count($unpaid), 'offene, unbezahlte Bestellung', 'offene, unbezahlte Bestellungen') ?> (<?= money(array_sum(array_column($unpaid, 'total_cents'))) ?>):</b>
+            <ul style="margin:4px 0 0 1.2em;padding:0"><?php foreach ($unpaid as $u): ?><li><a href="admin.php?a=order&id=<?= (int)$u['id'] ?>"><?= h((string)$u['order_no']) ?></a> · <?= h(child_name($u)) ?> · <?= money((int)$u['total_cents']) ?></li><?php endforeach; ?></ul><?php endif; ?>
+          </div>
+          <?php endif; ?>
           <p class="small">Löscht alle Karten, Fotos und Bestellungen dieses Kunden endgültig (DSGVO: nach Abschluss empfohlen). Das lässt sich nicht rückgängig machen.</p>
           <form method="post" action="admin.php?a=kg_delete&id=<?= $id ?>" class="row">
             <?= csrf_field() ?>
@@ -365,10 +411,11 @@ function view_kg(array $kg, string $tab): void
         $code = kg_reg_code($kg);
         $link = base_url() . '/?a=' . $code;
         $isOpen = registration_open($kg);
-        $regs = rows('SELECT c.*, g.name AS gname, ' . SQL_PKG_NAME . ' AS pkg_name FROM children c LEFT JOIN groups_ g ON g.id = c.group_id
-            LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? AND c.registered_at IS NOT NULL ORDER BY c.registered_at DESC', [$id]);
+        $regs = rows('SELECT c.*, g.name AS gname, ' . SQL_PKG_NAME . ' AS pkg_name, pn.name AS pkg_now FROM children c LEFT JOIN groups_ g ON g.id = c.group_id
+            LEFT JOIN packages pk ON pk.id = COALESCE(c.reg_package_id, c.package_id) LEFT JOIN packages pn ON pn.id = c.package_id
+            WHERE c.kg_id = ? AND c.registered_at IS NOT NULL ORDER BY c.registered_at DESC', [$id]);
         $byPkg = rows('SELECT COALESCE(pk.name, CASE WHEN c.no_order = 1 THEN \'Keine Bestellung\' ELSE \'ohne Paket\' END) AS name, COUNT(*) AS n, SUM(CASE WHEN pk.n_photos > 0 OR (pk.id IS NULL AND c.no_order = 0) THEN 1 ELSE 0 END) AS solo
-            FROM children c LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? GROUP BY pk.name ORDER BY MIN(pk.sort), MIN(pk.id)', [$id]);
+            FROM children c LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? GROUP BY 1 ORDER BY MIN(pk.sort), MIN(pk.id)', [$id]);
         $nGroups = (int)val('SELECT COUNT(*) FROM groups_ WHERE kg_id = ?', [$id]);
         ?>
         <div class="grid2">
@@ -418,7 +465,7 @@ function view_kg(array $kg, string $tab): void
             <tr>
               <td><a href="admin.php?a=child&id=<?= $r['id'] ?>"><?= h(child_name($r)) ?></a></td>
               <td><?= h($r['gname']) ?></td>
-              <td><?= h($r['pkg_name'] ?? '–') ?></td>
+              <td><?= h($r['pkg_name'] ?? '–') ?><?= $r['pkg_now'] !== null && $r['pkg_now'] !== $r['pkg_name'] ? '<br><span class="small muted">jetzt: ' . h($r['pkg_now']) . '</span>' : '' ?></td>
               <td><?= h($r['parent_name']) ?><?= !empty($r['lang']) && $r['lang'] !== 'de' && isset(LANGS[$r['lang']]) ? ' <span class="badge" title="Sprache der Eltern">' . h(LANGS[$r['lang']][1]) . '</span>' : '' ?></td>
               <td class="small"><?= h($r['parent_email']) ?><?= $r['parent_email'] && $r['parent_phone'] ? '<br>' : '' ?><?= h($r['parent_phone']) ?></td>
               <td class="small nowrap"><?= h(date('d.m. H:i', strtotime($r['registered_at'] . ' UTC'))) ?></td>
@@ -772,7 +819,7 @@ function view_kg(array $kg, string $tab): void
           <div class="tablewrap"><table class="flow">
             <tr><td>1</td><td><b>Bestellschluss</b><br><span class="small muted"><?= $kg['order_deadline'] ? date_de($kg['order_deadline']) : 'nicht gesetzt' ?></span></td>
               <td><?= $kg['closed_at'] ? '<span class="badge bezahlt">erreicht</span>' : (ordering_open($kg) ? '<span class="badge">läuft</span>' : '<span class="badge offen">vorbei</span>') ?></td><td class="right"><?= $kg['closed_at'] ? $runBtn('reopen', 'Zurücksetzen') : '' ?></td></tr>
-            <tr><td>2</td><td><b>Bearbeitungsliste</b> in Austausch/Bearbeitung/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted"><?= $fs['ordered'] ?> bestellte Fotos · am Mac „PicSelect Bearbeitung holen“ starten</span></td>
+            <tr><td>2</td><td><b>Bearbeitungsliste</b> in Austausch/Bearbeitung/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted"><?= n_de(count(array_unique(array_filter(array_column(positions($id), 'photo_id')))), 'bestelltes Foto', 'bestellte Fotos') ?> zu bearbeiten · am Mac „PicSelect Bearbeitung holen“ starten</span></td>
               <td><?= $kg['edit_exported_at'] ? '<span class="badge bezahlt">' . h(date('d.m. H:i', strtotime($kg['edit_exported_at'] . ' UTC'))) . '</span>' : '<span class="badge">offen</span>' ?></td><td class="right"><?= $runBtn('edit', $kg['edit_exported_at'] ? 'Neu schreiben' : 'Jetzt schreiben', !$kg['edit_exported_at']) ?></td></tr>
             <?php $cc = crop_check($id); $cNeed = array_sum(array_column($cc['folders'], 'need')); $cHave = array_sum(array_column($cc['folders'], 'have'));
               $batches = rows('SELECT * FROM lab_batches WHERE kg_id = ? ORDER BY id', [$id]); $allUp = (!$fs['ordered'] || !$fs['missing']) && (!$cNeed || $cc['complete']); ?>
@@ -780,11 +827,13 @@ function view_kg(array $kg, string $tab): void
               <br><span class="small"><b><?= h(FILE_FOLDER) ?>:</b> <?= $fs['ordered'] ? $fs['done'] . ' von ' . $fs['ordered'] . ($fs['missing'] ? ' – fehlt ' . h(implode(', ', array_slice($fs['missing'], 0, 10))) . (count($fs['missing']) > 10 ? ' …' : '') : ' ✓') : 'keine Dateien bestellt' ?></span>
               <?php foreach ($cc['folders'] as $cf): ?><br><span class="small"><b><?= h($cf['folder']) ?>:</b> <?= $cf['have'] ?> von <?= $cf['need'] ?><?= $cf['missing'] ? ' – fehlt ' . h(implode(', ', array_slice($cf['missing'], 0, 10))) . (count($cf['missing']) > 10 ? ' …' : '') : ($cf['ratio_bad'] ? '' : ' ✓') ?><?= $cf['ratio_bad'] ? ' – <span style="color:#a33">Seitenverhältnis passt nicht: ' . h(implode(', ', array_slice($cf['ratio_bad'], 0, 6))) . '</span>' : '' ?><?= $cf['extra'] ? ' – nicht bestellt: ' . h(implode(', ', array_slice($cf['extra'], 0, 5))) : '' ?></span><?php endforeach; ?>
               <?php foreach ($cc['issues'] as $is): ?><br><span class="small" style="color:#a33">⚠️ <?= h($is) ?></span><?php endforeach; ?>
-              <?php foreach ($cc['unknown'] as $uf): ?><br><span class="small" style="color:#a33">⚠️ Ordner „<?= h($uf) ?>“ gehört zu keinem bestellten Produkt</span><?php endforeach; ?></td>
+              <?php foreach ($cc['unknown'] as $uf): ?><br><span class="small" style="color:#a33">⚠️ Ordner „<?= h($uf) ?>“ gehört zu keinem bestellten Produkt</span><?php endforeach; ?>
+              <?php $ql = quality_list($id); if ($ql): ?><details class="small" style="margin-top:4px"<?= count($ql) <= 4 ? ' open' : '' ?>><summary style="color:#b4541a"><b><?= n_de(count($ql), 'Hinweis', 'Hinweise') ?> zu Auflösung oder Farbprofil</b></summary><?php foreach ($ql as $qi): ?><div style="color:#b4541a">⚠️ <?= h($qi) ?></div><?php endforeach; ?></details><?php endif; ?></td>
               <td><span class="badge <?= $allUp && ($fs['ordered'] || $cNeed) ? 'bezahlt' : ($fs['done'] || $cHave ? 'offen' : '') ?>"><?= $fs['done'] + $cHave ?> von <?= $fs['ordered'] + $cNeed ?></span></td>
               <td class="right"><a class="btn small" href="#finDrop" onclick="document.getElementById('fertigupload').open=true">Im Browser hochladen</a> <?= $runBtn('finals', 'Jetzt prüfen') ?></td></tr>
             <tr><td>4</td><td><b>Labor-Ausgabe</b> für Saal Digital<br><span class="small muted">je Labor-Format ein Ordner, eine Datei je Abzug (1234_1von3.jpg …) plus labor.csv · <?= $hasEx ? 'erscheint in Austausch/' . h(LAB_FOLDER) . '/' . h(kg_folder($kg)) : 'liegt auf dem Server, Download als ZIP' ?></span>
-              <?php foreach ($batches as $b): ?><br><span class="small"><b><?= h(basename($b['dir'])) ?></b> · <?= h(date('d.m.Y H:i', strtotime($b['created_at'] . ' UTC'))) ?> · <?= (int)$b['prints'] ?> <?= (int)$b['prints'] === 1 ? 'Abzug' : 'Abzüge' ?> · <a href="admin.php?a=lab_zip&id=<?= (int)$b['id'] ?>">als ZIP herunterladen</a></span><?php endforeach; ?></td>
+              <?php if ($ql): ?><br><span class="small" style="color:#b4541a">⚠️ <?= n_de(count($ql), 'Hinweis', 'Hinweise') ?> zu Auflösung oder Farbprofil (siehe Schritt 3) – vor dem Bestellen beim Labor prüfen</span><?php endif; ?>
+              <?php foreach ($batches as $b): ?><br><span class="small"><b><?= h(basename($b['dir'])) ?></b> · <?= h(date('d.m.Y H:i', strtotime($b['created_at'] . ' UTC'))) ?> · <?= (int)$b['prints'] ?> <?= (int)$b['prints'] === 1 ? 'Abzug' : 'Abzüge' ?> · <a href="admin.php?a=lab_zip&id=<?= (int)$b['id'] ?>">als ZIP herunterladen</a><?= is_file($b['dir'] . '/sortierliste.csv') ? ' · <a href="admin.php?a=lab_sort&id=' . (int)$b['id'] . '" target="_blank">Sortierliste</a>' : '' ?></span><?php endforeach; ?></td>
               <td><?= $batches ? '<span class="badge bezahlt">' . count($batches) . ' erstellt</span>' : '<span class="badge">offen</span>' ?></td>
               <td class="right"><?= $cNeed ? ($cc['complete'] ? $runBtn('lab', $batches ? 'Nachbestellung erstellen' : 'Labor-Ausgabe erstellen', true) : $runBtn('lab_force', 'Trotzdem erstellen')) : '' ?></td></tr>
             <tr><td>5</td><td><b>Download-Links</b> für bestellte Dateien<br><span class="small muted"><?= n_de((int)$nDigital, 'Bestellung', 'Bestellungen') ?> mit Dateien<?= setting('auto_deliver', '1') === '1' ? ' · gehen per Mail raus, sobald die Bestellung bezahlt ist und alle Dateien fertig sind' : '' ?><?= $nUnpaid ? ' · <b>' . n_de((int)$nUnpaid, 'wartet', 'warten') . ' auf die Zahlung</b>' : '' ?></span></td>
@@ -841,7 +890,7 @@ function view_kg(array $kg, string $tab): void
             if (busy) return;
             if (!files.length) { st.innerHTML = '<div class="flash flash-warn">Keine JPG-Dateien gefunden.</div>'; return; }
             busy = true; document.getElementById('finList').innerHTML = ''; pr.style.display = ''; failed = [];
-            let ok = 0, none = 0, err = 0, notOrdered = 0, done = 0, next = 0;
+            let ok = 0, none = 0, err = 0, notOrdered = 0, done = 0, next = 0, warnN = 0;
             const worker = async () => {
               while (next < files.length) {
                 const x = files[next++];
@@ -854,6 +903,7 @@ function view_kg(array $kg, string $tab): void
                 done++;
                 st.textContent = 'Hochgeladen ' + done + ' von ' + files.length + (err ? ' · ' + err + ' Fehler' : '');
                 pr.firstElementChild.style.width = Math.round(done / files.length * 100) + '%';
+                if (j.warn && j.warn.length) { warnN++; msg += ' <span style="color:#b4541a">⚠️ ' + esc(j.warn.map(w => w.replace(/^[^:]*: /, '')).join(' · ')) + '</span>'; }
                 document.getElementById('finList').insertAdjacentHTML('beforeend', '<li>' + esc(x.path) + ' – ' + msg + '</li>');
               }
             };
@@ -861,7 +911,7 @@ function view_kg(array $kg, string $tab): void
             const fd = new FormData(); fd.append('csrf', csrf);
             const d = await fetch('admin.php?a=final_done&id=' + kg, {method: 'POST', body: fd, credentials: 'same-origin'}).then(r => r.json()).catch(() => ({}));
             st.innerHTML = '<div class="flash ' + (err || none ? 'flash-warn' : 'flash-ok') + '"><b>Fertig.</b> ' + ok + ' von ' + files.length + ' übernommen' + (notOrdered ? ' (davon ' + notOrdered + ' nicht bestellt)' : '') +
-              (none ? ', <b>' + none + ' ohne passendes Foto</b>' : '') + (err ? ', <b>' + err + ' Fehler</b> <button type="button" class="btn small" id="finRetry">Fehlgeschlagene nochmal</button>' : '') +
+              (none ? ', <b>' + none + ' ohne passendes Foto</b>' : '') + (warnN ? ', <b>' + warnN + ' mit Hinweis zu Auflösung oder Farbprofil</b>' : '') + (err ? ', <b>' + err + ' Fehler</b> <button type="button" class="btn small" id="finRetry">Fehlgeschlagene nochmal</button>' : '') +
               (d.ordered !== undefined ? '. Bestellte Fotos fertig: <b>' + d.done + ' von ' + d.ordered + '</b>' + (d.missing && d.missing.length ? ' · fehlt: ' + esc(d.missing.join(', ')) : '') : '') +
               (d.sent ? '. ' + d.sent + (d.sent === 1 ? ' Download-Link' : ' Download-Links') + ' verschickt' : '') + (d.crops && d.crops.length ? '<br>Zuschnitte: ' + d.crops.map(esc).join('<br>') : '') + '<br><a href="admin.php?a=kg&tab=orders&id=' + kg + '#ablauf">Seite neu laden</a></div>';
             busy = false;
@@ -974,6 +1024,12 @@ function view_child(array $c, array $kg): void
         <p class="small muted" style="margin-bottom:0">Beim Verschieben bekommt das Kind das gleichnamige Paket der neuen Gruppe. Einzelfotos bleiben beim Kind, das Gruppenfoto kommt aus der neuen Gruppe.</p>
       </div>
       <div class="card">
+        <?php if (!card_needed($c)): ?>
+        <div class="flash flash-warn" style="margin-top:0"><b>Keine QR-Karte.</b> <?= (int)$c['no_order'] ? 'Keine Bestellung' : 'Nur Gruppenfoto – wird beim Freigeben der Galerie automatisch bestellt' ?>, darum wird keine Karte gedruckt und das Kind zählt nicht bei den offenen Bestellungen.
+          <form method="post" action="admin.php?a=child_card&id=<?= $c['id'] ?>" style="margin-top:6px"><?= csrf_field() ?><button class="btn small">Karte erstellen</button> <span class="small">falls die Eltern doch selbst bestellen wollen</span></form></div>
+        <?php elseif ((int)($c['card_forced'] ?? 0)): ?>
+        <p class="small"><span class="badge">Karte nachträglich erstellt</span> <a target="_blank" href="admin.php?a=cards&id=<?= $kg['id'] ?>&child=<?= $c['id'] ?>&size=a6">Karte drucken</a></p>
+        <?php endif; ?>
         <p>Zugangscode: <b class="mono" style="font-size:1.2rem"><?= fmt_code($c['code']) ?></b></p>
         <p class="small">Eltern-Link: <a href="<?= h($link) ?>" target="_blank" class="mono"><?= h($link) ?></a></p>
         <p><a class="btn small" target="_blank" href="index.php?p=preview&child=<?= $c['id'] ?>">Eltern-Ansicht öffnen ↗</a> <span class="small muted">ohne Code, auch wenn die Galerie noch offline ist</span></p>
@@ -1064,6 +1120,7 @@ function view_cards(array $kg): void
             $where .= ' AND c.group_id = ?';
             $params[] = (int)$_GET['group'];
         }
+        $where .= ' AND ' . card_needed_sql('c'); // keine Karte bei „Keine Bestellung“ und „nur Gruppenfoto“ (außer „Karte erstellen“)
     }
     $cards = [];
     $base = base_url();
@@ -1490,6 +1547,7 @@ function view_products(): void
           <div class="shrink" style="width:150px"><label title="Für die Kontrolle der Zuschnitte. Leer: aus dem Laborcode (z. B. 13x18).">Seitenverhältnis</label><input type="text" name="ratio" value="<?= h($p['ratio'] ?? '') ?>" placeholder="<?= h(product_ratio($p) ?: 'z. B. 13x18') ?>"></div>
           <div class="shrink" style="width:110px"><label title="Wird beim Export in Capture One an den Dateinamen gehängt, z. B. _SW → 1234_SW.jpg">Dateizusatz</label><input type="text" name="file_suffix" value="<?= h($p['file_suffix'] ?? '') ?>" placeholder="z. B. _SW"></div>
           <div class="shrink"><label style="font-weight:400" title="Eltern sehen das Foto bei diesem Produkt schwarz-weiß (Warenkorb, Übersicht, Mail)"><input type="checkbox" name="preview_bw" <?= (int)($p['preview_bw'] ?? 0) ? 'checked' : '' ?>> Vorschau in Schwarz-Weiß</label></div>
+          <div class="shrink"><label>Farbprofil</label><?= profile_select((string)($p['color_profile'] ?? '')) ?></div>
           <?php endif; ?>
         </div>
       </form>
@@ -1518,6 +1576,7 @@ function view_products(): void
           <div class="shrink" style="width:150px"><label>Seitenverhältnis</label><input type="text" name="ratio" placeholder="leer = aus Laborcode"></div>
           <div class="shrink" style="width:110px"><label>Dateizusatz</label><input type="text" name="file_suffix" placeholder="z. B. _SW"></div>
           <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="preview_bw"> Vorschau in Schwarz-Weiß</label></div>
+          <div class="shrink"><label>Farbprofil</label><?= profile_select('') ?></div>
         </div>
         <p class="small muted" style="margin-bottom:0">Der Preis gilt für alle Sets, bis du ihn in einem Set änderst.</p>
       </form>
@@ -1646,6 +1705,16 @@ function view_settings(): void
         <h3>Online-Fragebogen</h3>
         <label>AGB (werden im Fragebogen angezeigt und müssen akzeptiert werden)</label><textarea name="terms_text" style="min-height:160px"><?= h(setting('terms_text')) ?></textarea>
         <label>Einwilligung zum Fotografieren (Text neben dem Häkchen)</label><textarea name="consent_text" style="min-height:80px"><?= h(setting('consent_text')) ?></textarea>
+        <h3>Bearbeitete Bilder prüfen</h3>
+        <p class="small muted" style="margin-top:0">Beim Hochladen prüft PicSelect Auflösung und eingebettetes Farbprofil und zeigt Hinweise unter Bestellungen → Schritt 3. Je Produkt kannst du unter Vorlagen &amp; Produkte ein anderes Farbprofil wählen.</p>
+        <div class="row">
+          <div><label>Farbprofil Dateien für Kunden</label><select name="profile_files"><?php foreach (PROFILE_NAMES + ['egal' => 'nicht prüfen'] as $pk => $pl): ?><option value="<?= $pk ?>"<?= setting('profile_files', 'srgb') === $pk ? ' selected' : '' ?>><?= h($pl) ?></option><?php endforeach; ?></select></div>
+          <div><label>Farbprofil Abzüge fürs Labor</label><select name="profile_lab"><?php foreach (PROFILE_NAMES + ['egal' => 'nicht prüfen'] as $pk => $pl): ?><option value="<?= $pk ?>"<?= setting('profile_lab', 'adobergb') === $pk ? ' selected' : '' ?>><?= h($pl) ?></option><?php endforeach; ?></select></div>
+        </div>
+        <div class="row">
+          <div><label>Abzüge: mindestens dpi beim Druckformat</label><input type="number" min="100" max="600" name="lab_min_dpi" value="<?= h(setting('lab_min_dpi', '250')) ?>"></div>
+          <div><label>Dateien: mindestens Pixel an der langen Seite</label><input type="number" min="800" max="20000" name="file_min_px" value="<?= h(setting('file_min_px', '3000')) ?>"></div>
+        </div>
         <h3>Wasserzeichen</h3>
         <label>Text (leer = kein Text)</label><input type="text" name="watermark_text" value="<?= h(setting('watermark_text')) ?>">
         <label>Logo als PNG mit Transparenz (optional, wird mittig eingeblendet)</label><input type="file" name="watermark" accept="image/png">
@@ -1964,10 +2033,10 @@ function view_print_shoot(array $kg): void
     <td><b><?= h(child_name($c)) ?></b></td>
     <td><?= $c['pkg_name'] !== null ? h($c['pkg_name']) : '<span class="muted">noch nicht gewählt</span>' ?></td>
     <?php $noGrp = $c['consent_group'] !== null && (int)$c['consent_group'] === 0; ?>
-    <td><?= !$isSolo && $noGrp ? '<b style="color:#b42318">gar nicht fotografieren</b>' : ($isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : 'ja') : 'nein, nur Gruppenfoto') . ($noGrp ? '<br><b style="color:#b42318">nicht aufs Gruppenfoto!</b>' : '') ?></td>
+    <td><?= !$isSolo && $noGrp ? '<b style="color:#b42318">gar nicht fotografieren</b>' : ($isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : 'ja') : ((int)$c['no_order'] ? 'nein, nur aufs Gruppenfoto · nichts bestellt' : 'nein, nur Gruppenfoto (wird automatisch bestellt)') . (card_needed($c) ? '' : ' · keine Karte')) . ($noGrp ? '<br><b style="color:#b42318">nicht aufs Gruppenfoto!</b>' : '') ?></td>
     <td class="box"><?= $isSolo ? '☐' : '–' ?></td>
     <td></td>
-    <td class="cl nowrap"><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a6']) ?>">A6</a><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a4']) ?>">A4</a></td>
+    <td class="cl nowrap"><?php if (card_needed($c)): ?><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a6']) ?>">A6</a><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a4']) ?>">A4</a><?php else: ?><span class="muted">–</span><?php endif; ?></td>
   </tr>
   <?php endforeach; ?>
 </table>
@@ -2906,7 +2975,7 @@ function view_positions(array $kg, array $f): void
         <tr><td><?= $thumb($p, 56) ?></td><td class="mono"><?= h($p['base'] . $p['suffix']) ?></td><td><?= h($p['product']) ?><?= $sw($p) ?><br><span class="muted">Ordner: <?= h($p['folder']) ?></span></td>
           <td class="right"><b><?= (int)$p['n'] ?></b></td><td><?= h($p['origin']) ?></td><?= count($sets) > 1 ? '<td>' . h($p['set']) . '</td>' : '' ?>
           <td><?= $p['is_group'] ? '<span class="badge">Gruppenfoto</span> ' : '' ?><?= h($p['child']) ?></td><td><?= h($p['group']) ?></td>
-          <td class="mono"><?= $p['order_id'] ? '<a href="admin.php?a=order&id=' . $p['order_id'] . '">' . h($p['order_no']) . '</a>' : h($p['order_no']) ?></td>
+          <td class="mono nowrap"><?= $p['order_id'] ? '<a href="admin.php?a=order&id=' . $p['order_id'] . '">' . h($p['order_no']) . '</a>' : h($p['order_no']) ?></td>
           <td><span class="badge <?= h($p['status']) ?>"><?= h(ORDER_STATUS[$p['status']] ?? $p['status']) ?></span></td><td><?= $tick($p['done']) ?></td></tr>
         <?php endforeach; ?>
       </table></div></div>
@@ -3035,5 +3104,41 @@ function view_download_access(array $kg): string
     return '<div class="card" id="zugaenge"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0;flex:0 0 auto">Download-Zugänge (' . count($all) . ')</h2>' .
         '<div class="shrink small">' . $link('', 'alle') . ' · ' . $link('verschickt', 'verschickt (' . $cnt('verschickt') . ')') . ' · ' . $link('zahlung', 'wartet auf Zahlung (' . $cnt('zahlung') . ')') .
         ' · ' . $link('dateien', 'wartet auf Dateien (' . $cnt('dateien') . ')') . ' · ' . $link('ohnemail', 'ohne E-Mail (' . $cnt('ohnemail') . ')') . ' · ' . $link('abgelaufen', 'abgelaufen (' . $cnt('abgelaufen') . ')') . '</div></div>' .
-        download_access_table($list, 'admin.php?a=kg&tab=orders&id=' . $id . ($f !== '' ? '&dlf=' . $f : '') . '#zugaenge') . '</div>';
+        ($f !== '' && !$list && $all ? '<p class="muted small" style="margin:0">Keine Einträge für diesen Filter. ' . $link('', 'Alle anzeigen') . '</p>'
+            : download_access_table($list, 'admin.php?a=kg&tab=orders&id=' . $id . ($f !== '' ? '&dlf=' . $f : '') . '#zugaenge')) . '</div>';
+}
+
+/** Sortierliste einer Labor-Ausgabe: je Format nach Dateiname, welcher Abzug in welches Kuvert gehört. */
+function view_lab_sort(array $kg, array $b, string $file): void
+{
+    $rows = array_map(fn($l) => str_getcsv($l, ';', '"', ''), array_slice(preg_split('/\R/', trim(preg_replace('/^\xEF\xBB\xBF/', '', (string)file_get_contents($file)))), 1));
+    $by = [];
+    foreach ($rows as $r) {
+        if (count($r) >= 3) {
+            $by[$r[0]][] = $r;
+        }
+    }
+    uksort($by, 'strnatcasecmp');
+    ?><!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Sortierliste <?= h($kg['name']) ?></title>
+<style>
+  @page{size:A4;margin:12mm}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:10pt;color:#111;margin:14mm}
+  @media print{body{margin:0}.bar{display:none}}
+  h1{font-size:15pt;margin:0 0 2mm} h2{font-size:12pt;margin:7mm 0 2mm;page-break-after:avoid}
+  table{width:100%;border-collapse:collapse} th,td{border:.25mm solid #999;padding:1.4mm 2mm;text-align:left;vertical-align:top}
+  th{background:#eee;font-size:9pt} td.n{text-align:right;white-space:nowrap;width:12mm} td.f{white-space:nowrap;width:52mm} .box{width:8mm}
+  tr{page-break-inside:avoid} .muted{color:#666} .bar{margin-bottom:6mm}
+</style></head><body>
+<div class="bar"><button onclick="print()">Drucken</button> <a href="admin.php?a=pdf&of=lab_sort&id=<?= (int)$b['id'] ?>">Als PDF</a></div>
+<h1>Sortierliste · <?= h($kg['name']) ?></h1>
+<p class="muted"><?= h(basename($b['dir'])) ?> · <?= (int)$b['prints'] ?> Abzüge · je Format nach Dateiname, so wie die Abzüge vom Labor kommen</p>
+<?php foreach ($by as $fmt => $list): ?>
+<h2><?= h(str_replace('x', '×', $fmt)) ?> · <?= array_sum(array_map(fn($r) => (int)$r[2], $list)) ?> Abzüge</h2>
+<table><tr><th class="box"></th><th>Datei</th><th>Stück</th><th>für</th></tr>
+<?php foreach ($list as $r): ?><tr><td class="box"></td><td class="f"><?= h($r[1]) ?></td><td class="n"><?= (int)$r[2] ?></td><td><?= nl2br(h(str_replace(' | ', "\n", (string)($r[3] ?? '')))) ?></td></tr><?php endforeach; ?>
+</table>
+<?php endforeach; ?>
+</body></html>
+<?php
 }

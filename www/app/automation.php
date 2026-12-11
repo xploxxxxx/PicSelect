@@ -680,7 +680,7 @@ function finals_scan(?int $onlyKg = null): array
         $issues = [];
         $haveCrop = [];
         foreach (rows('SELECT photo_id, folder, src_mtime, src_name FROM crop_files WHERE kg_id = ?', [$kgId]) as $c) {
-            $haveCrop[mb_strtolower($c['folder']) . '|' . mb_strtolower($c['src_name'])] = (int)$c['src_mtime'];
+            $haveCrop[folder_key($c['folder']) . '|' . mb_strtolower($c['src_name'])] = (int)$c['src_mtime'];
         }
         $len = strlen(rtrim($dir, '/')) + 1;
         foreach (list_files($dir) as $path) {
@@ -696,11 +696,11 @@ function finals_scan(?int $onlyKg = null): array
             // Unterordner = Produkt (zugeschnittene Abzüge), „Datei-Download“ (bzw. „Datei“) oder direkt im Kundenordner = fertige Datei
             if ($sub !== '' && !is_file_folder($sub)) {
                 $plan ??= crop_plan(positions($kgId));
-                $productFolders ??= array_map(fn($p) => mb_strtolower(folder_name($p['name'])), rows('SELECT name FROM products'));
-                $isPlan = (bool)array_filter(array_keys($plan), fn($f) => mb_strtolower($f) === mb_strtolower($sub));
-                if ($isPlan || in_array(mb_strtolower($sub), $productFolders, true)) {
+                $productFolders ??= array_map(fn($p) => folder_key(folder_name($p['name'])), rows('SELECT name FROM products'));
+                $isPlan = (bool)array_filter(array_keys($plan), fn($f) => folder_key($f) === folder_key($sub));
+                if ($isPlan || in_array(folder_key($sub), $productFolders, true)) {
                     $name = basename($path);
-                    if (($haveCrop[mb_strtolower($sub) . '|' . mb_strtolower($name)] ?? -1) === $mt) {
+                    if (($haveCrop[folder_key($sub) . '|' . mb_strtolower($name)] ?? -1) === $mt) {
                         continue;
                     }
                     $err = crop_store($kgId, $sub, $path, $name, $mt, $plan, $byBase);
@@ -725,6 +725,7 @@ function finals_scan(?int $onlyKg = null): array
                 @mkdir(MEDIA_DIR . '/finals/' . $kgId, 0775, true);
                 if (@copy($path, MEDIA_DIR . '/finals/' . $dest)) {
                     q('UPDATE photos SET final_file = ?, final_src_mtime = ?, final_at = CURRENT_TIMESTAMP WHERE id = ?', [$dest, $mt, $p['id']]);
+                    quality_note($kgId, 'file|' . mb_strtolower(basename($path)), quality_issues($path, basename($path), 'file'));
                     $n++;
                 }
             }
@@ -888,6 +889,9 @@ function worker_tick(bool $force = false): void
     }
     if ($due('mails', 600)) {
         close_due();
+        foreach (rows("SELECT * FROM kindergartens WHERE published_at IS NOT NULL AND closed_at IS NULL") as $kgA) {
+            auto_group_orders($kgA); // Gruppenfoto kam erst nach der Freigabe dazu
+        }
         notify_online();
         reminders_run();
         if (setting('auto_deliver', '1') === '1') {
@@ -904,10 +908,61 @@ function worker_tick(bool $force = false): void
         q("DELETE FROM admin_log WHERE ts < datetime('now', ?)", ['-' . max(30, (int)setting('admin_log_days', '365')) . ' days']);
         q("DELETE FROM worker_log WHERE ts < datetime('now', '-30 days')");
         q("DELETE FROM mail_log WHERE created_at < datetime('now', '-365 days')");
+        $nc = cache_cleanup();
+        if ($nc) {
+            worker_log($nc . ' alte Vorschauen aufgeräumt');
+        }
         foreach (glob(DATA_DIR . '/tmp/*') ?: [] as $f) {
             if (filemtime($f) < time() - 86400) {
                 @unlink($f);
             }
         }
     }
+}
+
+/**
+ * 2.8: „Nur Gruppenfoto“ aus der Anmeldung wird automatisch bestellt, sobald die Galerie online ist und es ein Gruppenfoto gibt.
+ * Kinder, die du beim Freigeben als „nicht dabei“ abgewählt hast, bekommen keine Bestellung. Preis wie bei der Anmeldung.
+ * Gibt die Zahl neuer Bestellungen zurück.
+ */
+function auto_group_orders(array $kg, bool $mail = true): int
+{
+    if (empty($kg['published_at'])) {
+        return 0;
+    }
+    $created = [];
+    foreach (registration_group_kids((int)$kg['id']) as $c) {
+        $ph = $c['group_id'] ? row('SELECT * FROM photos WHERE group_id = ? AND child_id IS NULL AND hidden = 0 ORDER BY sort, id LIMIT 1', [(int)$c['group_id']]) : null;
+        if (!$ph) {
+            continue; // noch kein Gruppenfoto – beim nächsten Durchlauf
+        }
+        $pk = row('SELECT * FROM packages WHERE id = ?', [(int)$c['package_id']]);
+        $pr = $pk && $pk['group_product_id'] ? (products_all()[(int)$pk['group_product_id']] ?? null) : null;
+        if (!$pk || !$pr) {
+            continue;
+        }
+        $price = $c['reg_price_cents'] !== null ? (int)$c['reg_price_cents'] : (int)$pk['price_cents'];
+        db()->beginTransaction();
+        q('INSERT INTO orders (kg_id, child_id, parent_name, email, phone, note, lang, auto_group) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
+            [$kg['id'], $c['id'], (string)$c['parent_name'], (string)$c['parent_email'], (string)($c['parent_phone'] ?? ''), '', (string)($c['lang'] ?: 'de')]);
+        $oid = (int)db()->lastInsertId();
+        $ins = 'INSERT INTO order_items (order_id, photo_id, photo_orig_name, product_id, product_name, lab_code, unit_cents, qty, kind, package_id) VALUES (?,?,?,?,?,?,?,?,?,?)';
+        q($ins, [$oid, null, null, null, $pk['name'], null, $price, 1, 'package', $pk['id']]);
+        q($ins, [$oid, $ph['id'], $ph['orig_name'], $pr['id'], $pk['name'] . ': ' . $pr['name'], $pr['lab_code'], 0, max(1, (int)$pk['group_qty']), 'pkg_photo', $pk['id']]);
+        q('UPDATE orders SET order_no = ?, total_cents = ? WHERE id = ?', [date('y') . '-' . str_pad((string)$oid, 4, '0', STR_PAD_LEFT), $price, $oid]);
+        db()->commit();
+        order_snapshot($oid);
+        $created[] = [$oid, (string)($c['lang'] ?: 'de')];
+    }
+    if ($created) {
+        worker_log(count($created) . ' Gruppenfoto-Bestellungen aus der Anmeldung für „' . $kg['name'] . '“ angelegt');
+        if ($mail) {
+            foreach ($created as [$oid, $l]) {
+                $prev = lang_set($l);
+                order_mails([$oid], false);
+                lang_set($prev);
+            }
+        }
+    }
+    return count($created);
 }

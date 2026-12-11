@@ -11,8 +11,39 @@ const LAB_FOLDER = 'Labor-Ausgabe'; // Austausch-Ordner für das Labor (bis 2.6:
 
 function is_file_folder(string $d): bool
 {
-    $d = mb_strtolower($d);
-    return $d === mb_strtolower(FILE_FOLDER) || $d === mb_strtolower(FILE_FOLDER_OLD);
+    $d = folder_key($d);
+    return $d === folder_key(FILE_FOLDER) || $d === folder_key(FILE_FOLDER_OLD);
+}
+
+/**
+ * Vergleichsschlüssel für Ordnernamen: Groß/klein, x und ×, doppelte Leerzeichen und zerlegte Umlaute (macOS) gelten als gleich.
+ * „Foto 13x18 SW“ und „foto  13×18 sw“ sind derselbe Ordner.
+ */
+function folder_key(string $d): string
+{
+    if (class_exists('Normalizer')) {
+        $d = (string)Normalizer::normalize($d, Normalizer::FORM_C);
+    } else {
+        $d = strtr($d, ["a\u{0308}" => 'ä', "o\u{0308}" => 'ö', "u\u{0308}" => 'ü', "A\u{0308}" => 'Ä', "O\u{0308}" => 'Ö', "U\u{0308}" => 'Ü']);
+    }
+    $d = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $d)));
+    return str_replace(['×', '✕', '*'], 'x', $d);
+}
+
+/** Einheitlicher Ordnername: gibt es ein aktuelles Produkt mit gleichem Schlüssel, gilt dessen Ordnername. */
+function folder_canonical(string $folder): string
+{
+    static $cur = null;
+    if ($cur === null) {
+        $cur = [];
+        foreach (rows('SELECT name FROM products') as $p) {
+            $cur[folder_key(folder_name((string)$p['name']))] = folder_name((string)$p['name']);
+        }
+    }
+    if (is_file_folder($folder)) {
+        return FILE_FOLDER;
+    }
+    return $cur[folder_key($folder)] ?? $folder;
 }
 
 /** Ordnername aus dem Produktnamen: „/“ wird zu „x“ (Abzug 13/18 → Abzug 13x18), andere unzulässige Zeichen zu „-“. */
@@ -215,7 +246,7 @@ function positions(int $kgId): array
     $kgSet = set_name(kg_set_id($kg ?? []));
     $crops = [];
     foreach (rows('SELECT photo_id, folder, width, height FROM crop_files WHERE kg_id = ?', [$kgId]) as $c) {
-        $crops[(int)$c['photo_id'] . '|' . mb_strtolower($c['folder'])] = $c;
+        $crops[(int)$c['photo_id'] . '|' . folder_key($c['folder'])] = $c;
     }
     $finals = [];
     foreach (rows('SELECT id, final_file, group_id, child_id FROM photos WHERE kg_id = ?', [$kgId]) as $p) {
@@ -224,8 +255,9 @@ function positions(int $kgId): array
     $out = [];
     foreach ($rows as $r) {
         $pid = (int)($r['photo_id'] ?? 0);
+        $r['folder'] = folder_canonical((string)$r['folder']);
         $isFile = $r['folder'] === FILE_FOLDER;
-        $done = $isFile ? !empty($finals[$pid]['final_file']) : isset($crops[$pid . '|' . mb_strtolower($r['folder'])]);
+        $done = $isFile ? !empty($finals[$pid]['final_file']) : isset($crops[$pid . '|' . folder_key($r['folder'])]);
         $out[] = [
             'photo_id' => $pid, 'file' => (string)$r['photo_orig_name'], 'base' => pathinfo((string)$r['photo_orig_name'], PATHINFO_FILENAME),
             'product' => item_product($r), 'folder' => $r['folder'], 'suffix' => $r['suffix'], 'bw' => $r['bw'], 'ratio' => $r['ratio'],
@@ -277,11 +309,11 @@ function crop_check(int $kgId, ?array $positions = null): array
     }
     $have = [];
     foreach (rows('SELECT * FROM crop_files WHERE kg_id = ?', [$kgId]) as $c) {
-        $have[mb_strtolower($c['folder'])][(int)$c['photo_id']] = $c;
+        $have[folder_key($c['folder'])][(int)$c['photo_id']] = $c;
     }
     $res = ['folders' => [], 'complete' => true, 'unknown' => [], 'issues' => setting_json('crop_issues_' . $kgId)];
     foreach ($plan as $f => $pl) {
-        $h = $have[mb_strtolower($f)] ?? [];
+        $h = $have[folder_key($f)] ?? [];
         $r = ['folder' => $f, 'need' => count($pl['photos']), 'have' => 0, 'missing' => [], 'ratio_bad' => [], 'extra' => [], 'prints' => array_sum($pl['photos']),
             'ratio' => $pl['ratio'], 'suffix' => $pl['suffix'], 'format' => $pl['format']];
         $want = parse_ratio($pl['ratio']);
@@ -312,7 +344,7 @@ function crop_check(int $kgId, ?array $positions = null): array
     foreach ($have as $lf => $list) {
         $known = false;
         foreach ($plan as $f => $_) {
-            if (mb_strtolower($f) === $lf) {
+            if (folder_key($f) === $lf) {
                 $known = true;
             }
         }
@@ -346,7 +378,7 @@ function crop_store(int $kgId, string $folder, string $srcPath, string $srcName,
 {
     $pl = null;
     foreach ($plan as $f => $p) {
-        if (mb_strtolower($f) === mb_strtolower($folder)) {
+        if (folder_key($f) === folder_key($folder)) {
             $pl = $p;
             $folder = $f;
         }
@@ -377,7 +409,7 @@ function crop_store(int $kgId, string $folder, string $srcPath, string $srcName,
     $dir = MEDIA_DIR . '/crops/' . $kgId;
     @mkdir($dir, 0775, true);
     foreach ($cand as $p) {
-        $dest = $kgId . '/' . (int)$p['id'] . '_' . substr(md5(mb_strtolower($folder)), 0, 10) . '.jpg';
+        $dest = $kgId . '/' . (int)$p['id'] . '_' . substr(md5(folder_key($folder)), 0, 10) . '.jpg';
         if (!@copy($srcPath, MEDIA_DIR . '/crops/' . $dest)) {
             return "{$srcName}: konnte nicht gespeichert werden";
         }
@@ -386,6 +418,8 @@ function crop_store(int $kgId, string $folder, string $srcPath, string $srcName,
             width = excluded.width, height = excluded.height, updated_at = CURRENT_TIMESTAMP',
             [$kgId, (int)$p['id'], $folder, $dest, $srcName, $mtime, (int)$info[0], (int)$info[1]]);
     }
+    $GLOBALS['last_quality'] = quality_issues($srcPath, $srcName, 'lab', $folder, (string)($pl['format'] ?? ''));
+    quality_note($kgId, 'lab|' . folder_key($folder) . '|' . mb_strtolower($srcName), $GLOBALS['last_quality']);
     return '';
 }
 
@@ -430,22 +464,24 @@ function lab_build(array $kg, bool $force = false): array
         if (!$p['photo_id'] || $p['folder'] === FILE_FOLDER) {
             continue;
         }
-        $k = $p['photo_id'] . '|' . $p['folder'];
+        $k = $p['photo_id'] . '|' . folder_key($p['folder']);
         $need[$k] ??= array_merge($p, ['n' => 0]);
         $need[$k]['n'] += $p['n'];
     }
     $sent = [];
     foreach (rows('SELECT bi.k, SUM(bi.qty) AS q FROM lab_batch_items bi JOIN lab_batches b ON b.id = bi.batch_id WHERE b.kg_id = ? GROUP BY bi.k', [$kgId]) as $r) {
-        $sent[$r['k']] = (int)$r['q'];
+        [$kp, $kf] = array_pad(explode('|', (string)$r['k'], 2), 2, '');
+        $kk = $kp . '|' . folder_key($kf);
+        $sent[$kk] = ($sent[$kk] ?? 0) + (int)$r['q'];
     }
     $crops = [];
     foreach (rows('SELECT * FROM crop_files WHERE kg_id = ?', [$kgId]) as $c) {
-        $crops[(int)$c['photo_id'] . '|' . mb_strtolower($c['folder'])] = $c;
+        $crops[(int)$c['photo_id'] . '|' . folder_key($c['folder'])] = $c;
     }
     $todo = [];
     foreach ($need as $k => $p) {
         $q = $p['n'] - ($sent[$k] ?? 0);
-        if ($q > 0 && isset($crops[$p['photo_id'] . '|' . mb_strtolower($p['folder'])])) {
+        if ($q > 0 && isset($crops[$p['photo_id'] . '|' . folder_key($p['folder'])])) {
             $todo[$k] = $p + ['q' => $q];
         }
     }
@@ -454,7 +490,7 @@ function lab_build(array $kg, bool $force = false): array
     }
     $no = 1 + (int)val('SELECT MAX(no) FROM lab_batches WHERE kg_id = ?', [$kgId]);
     $root = lab_root($kg);
-    $dir = $root . '/' . ($no === 1 ? 'Labor-Ausgabe' : 'Nachbestellung-' . ($no - 1));
+    $dir = $root . '/' . ($no === 1 ? 'Abzüge' : 'Nachbestellung-' . ($no - 1)); // bis 2.7: erster Ordner hieß ebenfalls „Labor-Ausgabe“
     if (is_dir($dir)) {
         $dir .= '_' . date('Ymd-His');
     }
@@ -465,7 +501,7 @@ function lab_build(array $kg, bool $force = false): array
     uasort($todo, fn($a, $b) => [lab_format($a), $a['base'], $a['suffix']] <=> [lab_format($b), $b['base'], $b['suffix']]);
     foreach ($todo as $p) {
         $fmt = lab_format($p);
-        $src = MEDIA_DIR . '/crops/' . $crops[$p['photo_id'] . '|' . mb_strtolower($p['folder'])]['file'];
+        $src = MEDIA_DIR . '/crops/' . $crops[$p['photo_id'] . '|' . folder_key($p['folder'])]['file'];
         @mkdir($dir . '/' . $fmt, 0775, true);
         $w = strlen((string)$p['q']);
         for ($i = 1; $i <= $p['q']; $i++) {
@@ -500,6 +536,32 @@ function lab_build(array $kg, bool $force = false): array
     if (!$chk['complete']) {
         $readme .= "\nACHTUNG: beim Erstellen fehlten noch Zuschnitte – die fehlenden kommen in eine Nachbestellung.\n";
     }
+    // Sortierliste: je Format nach Dateiname, welcher Abzug in welches Kuvert gehört
+    $since = $no > 1 ? (string)val('SELECT MAX(created_at) FROM lab_batches WHERE kg_id = ?', [$kgId]) : '';
+    $created = [];
+    foreach (rows('SELECT id, created_at FROM orders WHERE kg_id = ?', [$kgId]) as $o) {
+        $created[(int)$o['id']] = (string)$o['created_at'];
+    }
+    $who = [];
+    foreach ($pos as $p) {
+        if (!$p['photo_id'] || $p['folder'] === FILE_FOLDER || ($since !== '' && ($created[$p['order_id']] ?? '') <= $since && $p['order_no'] !== 'Anmeldung')) {
+            continue;
+        }
+        $who[$p['photo_id'] . '|' . folder_key($p['folder'])][] = $p;
+    }
+    $st = "\xEF\xBB\xBFFormat;Datei;Stück;für (Kind · Gruppe · Bestellung · Stück)\n";
+    foreach ($todo as $k => $p) {
+        $list = [];
+        foreach ($who[$k] ?? [] as $w) {
+            $list[] = ($w['child'] !== '' ? $w['child'] : 'Gruppenbild (Anmeldung)') . ' · ' . $w['group'] . ' · ' . $w['order_no'] . ' · ' . $w['n'] . '×';
+        }
+        $st .= implode(';', array_map($clean, [lab_format($p), $p['base'] . $p['suffix'], $p['q'], implode(' | ', $list)])) . "\n";
+    }
+    file_put_contents($dir . '/sortierliste.csv', $st);
+    $ql = quality_list($kgId);
+    if ($ql) {
+        $readme .= "\nHINWEISE zu Auflösung oder Farbprofil (vor dem Bestellen prüfen):\n- " . implode("\n- ", $ql) . "\n";
+    }
     file_put_contents($dir . '/LIESMICH.txt', $readme);
     db()->beginTransaction();
     q('INSERT INTO lab_batches (kg_id, no, dir, files, prints) VALUES (?, ?, ?, ?, ?)', [$kgId, $no, $dir, $files, array_sum($sum)]);
@@ -508,7 +570,8 @@ function lab_build(array $kg, bool $force = false): array
         q('INSERT INTO lab_batch_items (batch_id, k, qty) VALUES (?, ?, ?)', [$bid, $k, $p['q']]);
     }
     db()->commit();
-    return ['ok' => true, 'msg' => basename($dir) . ': ' . $files . ' Dateien (' . implode(', ', array_map(fn($f, $n) => "$f: $n", array_keys($sum), $sum)) . ')', 'batch' => $bid];
+    return ['ok' => true, 'msg' => basename($dir) . ': ' . $files . ' Dateien (' . implode(', ', array_map(fn($f, $n) => "$f: $n", array_keys($sum), $sum)) . ')'
+        . ($ql ? ' · ' . n_de(count($ql), 'Hinweis', 'Hinweise') . ' zu Auflösung oder Farbprofil' : ''), 'batch' => $bid];
 }
 
 /** Labor-Ordner als ZIP (für den Download ohne Syncthing). */
@@ -559,7 +622,7 @@ function folder_order(): array
         foreach (rows('SELECT * FROM products ORDER BY sort, id') as $p) {
             $cp = crop_product($p);
             if ($cp) {
-                $o[mb_strtolower(folder_name((string)$cp['name']))] ??= $i++;
+                $o[folder_key(folder_name((string)$cp['name']))] ??= $i++;
             }
         }
     }
@@ -569,8 +632,8 @@ function folder_order(): array
 function folder_cmp(string $a, string $b): int
 {
     $o = folder_order();
-    $ka = [$a === FILE_FOLDER ? 2 : (isset($o[mb_strtolower($a)]) ? 0 : 1), $o[mb_strtolower($a)] ?? 0, mb_strtolower($a)];
-    $kb = [$b === FILE_FOLDER ? 2 : (isset($o[mb_strtolower($b)]) ? 0 : 1), $o[mb_strtolower($b)] ?? 0, mb_strtolower($b)];
+    $ka = [$a === FILE_FOLDER ? 2 : (isset($o[folder_key($a)]) ? 0 : 1), $o[folder_key($a)] ?? 0, folder_key($a)];
+    $kb = [$b === FILE_FOLDER ? 2 : (isset($o[folder_key($b)]) ? 0 : 1), $o[folder_key($b)] ?? 0, folder_key($b)];
     return $ka <=> $kb;
 }
 
@@ -629,4 +692,167 @@ function positions_by_child(array $rows): array
         usort($x['rows'], fn($a, $b) => folder_cmp($a['folder'], $b['folder']) ?: strcmp($a['file'], $b['file']));
     }
     return $by;
+}
+
+// ---- 2.8: Auflösung und Farbprofil beim Hochladen prüfen ------------------------------------------
+
+/** Name des eingebetteten ICC-Farbprofils einer JPEG-Datei (z. B. „sRGB IEC61966-2.1“, „Adobe RGB (1998)“) oder null. */
+function jpeg_icc_name(string $path): ?string
+{
+    $fh = @fopen($path, 'rb');
+    if (!$fh || fread($fh, 2) !== "\xFF\xD8") {
+        return null;
+    }
+    $icc = [];
+    while (!feof($fh)) {
+        $m = fread($fh, 2);
+        if (strlen($m) < 2 || $m[0] !== "\xFF") {
+            break;
+        }
+        $mk = ord($m[1]);
+        if ($mk === 0xDA || $mk === 0xD9) {
+            break; // Bilddaten beginnen
+        }
+        $len = unpack('n', (string)fread($fh, 2))[1] ?? 0;
+        if ($len < 2) {
+            break;
+        }
+        $data = (string)fread($fh, $len - 2);
+        if ($mk === 0xE2 && str_starts_with($data, "ICC_PROFILE\0")) {
+            $icc[ord($data[12])] = substr($data, 14);
+        }
+    }
+    fclose($fh);
+    if (!$icc) {
+        return null;
+    }
+    ksort($icc);
+    $p = implode('', $icc);
+    $n = unpack('N', substr($p, 128, 4))[1] ?? 0;
+    for ($i = 0; $i < min($n, 64); $i++) {
+        $t = unpack('a4sig/Noff/Nlen', substr($p, 132 + $i * 12, 12));
+        if (($t['sig'] ?? '') !== 'desc') {
+            continue;
+        }
+        $d = substr($p, $t['off'], $t['len']);
+        if (str_starts_with($d, 'desc')) { // ICC v2: ASCII
+            $l = unpack('N', substr($d, 8, 4))[1] ?? 0;
+            return trim(substr($d, 12, max(0, $l - 1))) ?: null;
+        }
+        if (str_starts_with($d, 'mluc')) { // ICC v4: UTF-16BE
+            $rec = unpack('Nlen/Noff', substr($d, 20, 8));
+            $s = substr($d, $rec['off'], $rec['len']);
+            return trim((string)mb_convert_encoding($s, 'UTF-8', 'UTF-16BE')) ?: null;
+        }
+    }
+    return 'unbekanntes Profil';
+}
+
+/** srgb, adobergb, none oder other. */
+function icc_class(?string $name): string
+{
+    if ($name === null) {
+        return 'none';
+    }
+    $n = strtolower($name);
+    if (str_contains($n, 'srgb') || str_contains($n, 'iec61966')) {
+        return 'srgb';
+    }
+    if (str_contains($n, 'adobe rgb') || str_contains($n, 'adobergb') || str_contains($n, 'compatible with adobe')) {
+        return 'adobergb';
+    }
+    return 'other';
+}
+
+const PROFILE_NAMES = ['srgb' => 'sRGB', 'adobergb' => 'Adobe RGB'];
+
+/** Gewünschtes Farbprofil: Datei-Download laut Einstellung, Labor laut Produkt (oder Einstellung). */
+function wanted_profile(string $kind, ?string $folder = null): string
+{
+    if ($kind === 'file') {
+        return setting('profile_files', 'srgb');
+    }
+    if ($folder !== null) {
+        foreach (rows("SELECT name, color_profile FROM products WHERE color_profile <> ''") as $p) {
+            if (folder_key(folder_name((string)$p['name'])) === folder_key($folder)) {
+                return (string)$p['color_profile'];
+            }
+        }
+    }
+    return setting('profile_lab', 'adobergb');
+}
+
+/**
+ * Hinweise zu einer hochgeladenen Datei: Auflösung (Zuschnitt: dpi beim Druckformat, Datei: Pixelgröße) und Farbprofil.
+ * $kind = 'lab' (Zuschnitt, $format = Laborcode z. B. „13x18“) oder 'file' (Datei-Download).
+ */
+function quality_issues(string $path, string $srcName, string $kind, string $folder = '', string $format = ''): array
+{
+    $out = [];
+    $info = @getimagesize($path);
+    if (!$info) {
+        return $out;
+    }
+    [$w, $h] = [(int)$info[0], (int)$info[1]];
+    if ($kind === 'lab') {
+        $size = parse_ratio($format);
+        if ($size && $size[1] >= 5) { // Format in cm
+            $dpi = (int)round(max($w, $h) / ($size[1] / 2.54));
+            $min = max(100, (int)setting('lab_min_dpi', '250'));
+            if ($dpi < $min) {
+                $out[] = "{$srcName} in „{$folder}“: nur {$dpi} dpi bei " . str_replace('x', '×', $format) . " ({$w} × {$h} px, empfohlen mind. {$min} dpi)";
+            }
+        }
+    } else {
+        $min = max(800, (int)setting('file_min_px', '3000'));
+        if (max($w, $h) < $min) {
+            $out[] = "{$srcName} (Datei-Download): nur {$w} × {$h} px – für Kunden-Dateien mind. {$min} px an der langen Seite (in voller Größe exportiert?)";
+        }
+    }
+    $want = wanted_profile($kind, $folder);
+    $icc = jpeg_icc_name($path);
+    $cls = icc_class($icc);
+    if (isset(PROFILE_NAMES[$want]) && $cls !== $want) {
+        $where = $kind === 'file' ? 'Datei-Download' : "„{$folder}“";
+        $out[] = "{$srcName} ({$where}): Farbprofil " . ($icc === null ? 'fehlt' : "„{$icc}“") . ', erwartet ' . PROFILE_NAMES[$want];
+    }
+    return $out;
+}
+
+/** Hinweise je Kunde merken (Schlüssel: Ordner|Datei), damit sie beim Stand und in der Labor-Ausgabe erscheinen. */
+function quality_note(int $kgId, string $key, array $issues): void
+{
+    $all = json_decode((string)val('SELECT v FROM settings WHERE k = ?', ['quality_' . $kgId]), true) ?: [];
+    if ($issues) {
+        $all[$key] = array_values($issues);
+    } else {
+        unset($all[$key]);
+    }
+    q('INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', ['quality_' . $kgId, json_encode($all, JSON_UNESCAPED_UNICODE)]);
+}
+
+function quality_list(int $kgId): array
+{
+    $out = [];
+    foreach ((json_decode((string)val('SELECT v FROM settings WHERE k = ?', ['quality_' . $kgId]), true) ?: []) as $list) {
+        foreach ((array)$list as $t) {
+            $out[] = (string)$t;
+        }
+    }
+    return $out;
+}
+
+function profile_post(): string
+{
+    $v = (string)($_POST['color_profile'] ?? '');
+    return isset(PROFILE_NAMES[$v]) ? $v : '';
+}
+
+function profile_select(string $cur): string
+{
+    $o = '<option value="">wie Standard (' . h(PROFILE_NAMES[setting('profile_lab', 'adobergb')] ?? 'Adobe RGB') . ')</option>';
+    foreach (PROFILE_NAMES as $k => $l) {
+        $o .= '<option value="' . $k . '"' . ($cur === $k ? ' selected' : '') . '>' . h($l) . '</option>';
+    }
+    return '<select name="color_profile" title="Farbprofil, das die Zuschnitte für dieses Produkt haben sollen">' . $o . '</select>';
 }

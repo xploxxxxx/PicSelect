@@ -40,7 +40,11 @@ if ($post && $isOpen) {
     foreach ($f as $k => $_) {
         $f[$k] = trim((string)($_POST[$k] ?? ''));
         if (isset($maxLen[$k])) {
-            $f[$k] = trim(mb_substr(preg_replace('/\s+/u', ' ', $f[$k]), 0, $maxLen[$k]));
+            $f[$k] = trim((string)preg_replace('/\s+/u', ' ', $f[$k]));
+            if (mb_strlen($f[$k]) > $maxLen[$k]) { // nicht still abschneiden, sondern Bescheid geben
+                $errors[] = t('Ein Eintrag ist zu lang (höchstens {n} Zeichen). Bitte kürzen.', ['n' => $maxLen[$k]]);
+                $f[$k] = mb_substr($f[$k], 0, $maxLen[$k]);
+            }
         }
     }
     if (trim((string)($_POST['website'] ?? '')) !== '') { // Honeypot gegen Bots
@@ -105,6 +109,9 @@ if ($post && $isOpen) {
             [$kg['id'], $gid, $f['first_name'], $f['last_name'], gen_code(), $pkg ? $pkg['id'] : null, $pkg ? $now : null,
              $f['parent_name'], $f['parent_email'], $f['parent_phone'], $now, $now, lang(), $noOrder ? 1 : 0, $noPhoto ? 0 : 1, $groupOk]);
         $newId = (int)db()->lastInsertId();
+        if ($pkg && (int)$pkg['n_photos'] === 0) { // nur Gruppenfoto: Preis von heute gilt für die automatische Bestellung
+            q('UPDATE children SET reg_price_cents = ? WHERE id = ?', [(int)$pkg['price_cents'], $newId]);
+        }
         q('INSERT INTO code_attempts (ip, ts) VALUES (?, ?)', [$ipKey, time()]);
         $_SESSION['reg_done'][] = $newId;
         $_SESSION['reg_parent'] = ['parent_name' => $f['parent_name'], 'parent_email' => $f['parent_email'], 'parent_phone' => $f['parent_phone']];
@@ -118,7 +125,7 @@ if ($post && $isOpen) {
         }
         if (setting('admin_email') !== '') {
             $prevLang = lang_set('de');
-            $adminSummary = $summary();
+            $adminSummary = str_replace(['ja, mein Kind darf aufs Gruppenfoto', 'nein, nicht aufs Gruppenfoto'], ['ja (Einwilligung der Eltern)', 'nein (keine Einwilligung)'], $summary());
             lang_set($prevLang);
             send_mail(setting('admin_email'), ($noPhoto ? 'Abmeldung: ' : 'Neue Anmeldung: ') . $f['first_name'] . ' ' . $f['last_name'],
                 $adminSummary . "\nElternteil: " . $f['parent_name'] . ' ' . $f['parent_email'] . ' ' . $f['parent_phone'] . (lang() !== 'de' ? "\nSprache: " . LANGS[lang()][1] : ''), 'admin', 'child:' . $newId);
@@ -156,6 +163,7 @@ if (isset($_GET['ok']) && $done) {
       <?php else: ?>
       <p style="margin-top:14px"><?= h(t('Am Fototag bekommt dein Kind eine Karte mit dem Zugangscode. Damit siehst du die Fotos online und wählst die Bilder für dein Paket.')) ?> <?= h(t(kg_card_cfg($kg)['pay'])) ?>.</p>
       <?php endif; ?>
+      <?php $pm = (string)($_SESSION['reg_parent']['parent_email'] ?? ''); if ($pm !== ''): ?><p class="small muted"><?= h(t('Eine Bestätigung ist an {adresse} unterwegs.', ['adresse' => $pm])) ?></p><?php endif; ?>
       <?php if ($isOpen): ?><a class="btn ghost" href="<?= h($self) ?>"><?= h(t('Weiteres Kind anmelden')) ?></a><?php endif; ?>
     </div>
     <?php
@@ -217,7 +225,7 @@ if (!$isOpen) {
           <span class="pkg-price"><?= money((int)$pk['price_cents']) ?></span>
           <?php if ($pk['description']): ?><span><?= nl2br(h(t($pk['description']))) ?></span><?php endif; ?>
           <span class="small muted"><?= h(t('Enthält: {inhalt}', ['inhalt' => package_contents($pk)])) ?><?= digital_offer($pk) !== null ? '. ' . h(t('Später optional: die Wunschfotos auch als Datei + {betrag}', ['betrag' => money(digital_offer($pk))])) : '' ?></span>
-          <?php if ((int)$pk['n_photos'] === 0): ?><span class="small" style="color:var(--warn)"><?= h(t('Dein Kind wird nicht einzeln fotografiert, es ist nur am Gruppenfoto.')) ?></span><?php endif; ?>
+          <?php if ((int)$pk['n_photos'] === 0): ?><span class="small" style="color:var(--warn)"><?= h(t('Dein Kind wird nicht einzeln fotografiert, es ist nur am Gruppenfoto.')) ?> <b><?= h(t('Das Gruppenfoto wird damit verbindlich bestellt ({preis}).', ['preis' => money((int)$pk['price_cents'])])) ?></b></span><?php endif; ?>
         </label>
         <?php endforeach; ?>
         <label class="pkg pkg-radio pkg-none">

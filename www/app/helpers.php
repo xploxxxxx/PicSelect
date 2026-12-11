@@ -253,7 +253,9 @@ function photo_variant(array $p, string $size): ?string
     $max = $size === 'm' ? 2000 : 480;
     $wm = $size !== 'a';
     $ver = setting('wm_version', '1');
-    $cache = MEDIA_DIR . '/cache/' . $p['id'] . '_' . $size . ($wm ? '_v' . $ver : '') . ($src === $final ? '_f' . (int)($p['final_src_mtime'] ?? 0) : '') . '.jpg';
+    // Kennzeichen der Originaldatei im Namen: eine alte Vorschau passt nie zu einem neuen Foto mit derselben Nummer
+    $fp = substr(md5($src . '|' . (int)@filesize($src) . '|' . (int)@filemtime($src)), 0, 8);
+    $cache = MEDIA_DIR . '/cache/' . $p['id'] . '_' . $size . ($wm ? '_v' . $ver : '') . '_' . $fp . '.jpg';
     if (is_file($cache)) {
         return $cache;
     }
@@ -320,6 +322,35 @@ function apply_watermark($img): void
     }
 }
 
+/** Verwaiste Vorschauen löschen (Foto gelöscht oder Original ersetzt). Gibt die Zahl gelöschter Dateien zurück. */
+function cache_cleanup(): int
+{
+    $n = 0;
+    $ids = array_flip(array_map('intval', array_column(rows('SELECT id FROM photos'), 'id')));
+    $keep = [];
+    foreach (glob(MEDIA_DIR . '/cache/*.jpg') ?: [] as $f) {
+        $b = basename($f);
+        if (str_starts_with($b, 'if_')) {
+            if (filemtime($f) < time() - 30 * 86400) { @unlink($f); $n++; }
+            continue;
+        }
+        $id = (int)strtok($b, '_');
+        if (!isset($ids[$id])) { @unlink($f); $n++; continue; }
+        $keep[$id][] = $f;
+    }
+    // je Foto nur die Vorschauen mit dem aktuellen Kennzeichen behalten
+    foreach ($keep as $id => $files) {
+        $p = row('SELECT * FROM photos WHERE id = ?', [$id]);
+        $src = $p ? photo_path($p) : '';
+        if (!$p || !is_file($src)) { continue; }
+        $fp = substr(md5($src . '|' . (int)@filesize($src) . '|' . (int)@filemtime($src)), 0, 8);
+        foreach ($files as $f) {
+            if (!str_contains(basename($f), '_' . $fp)) { @unlink($f); $n++; }
+        }
+    }
+    return $n;
+}
+
 function clear_variant_cache(): void
 {
     foreach (glob(MEDIA_DIR . '/cache/*.jpg') ?: [] as $f) {
@@ -351,7 +382,7 @@ function parse_pkg_items(?string $s): array
 function fmt_pkg_items(?string $s): string
 {
     $out = implode(', ', array_map(fn($i) => $i[0] . '× ' . str_replace('x', '×', $i[1]), parse_pkg_items($s)));
-    return $out === '' ? '' : bidi_ltr($out);
+    return $out === '' ? '' : bidi_formats($out);
 }
 
 /** Aktive Pakete einer Gruppe; ohne Gruppe die Vorlagen. $forReg: nur Pakete für die Anmeldung (ohne Mindestzahl Lieblingsfotos). */
@@ -751,6 +782,12 @@ function reg_progress(array $kg): array
     $exp = array_filter(array_column($groups, 'expected'), fn($e) => $e !== null);
     $expected = $exp ? array_sum($exp) : (($kg['expected'] ?? null) === null ? null : (int)$kg['expected']);
     $noGroup = (int)val('SELECT COUNT(*) FROM children c WHERE c.kg_id = ? AND c.group_id IS NULL AND ' . SQL_REGISTERED, [$kg['id']]);
+    if ($exp) { // gesamt passend zu den Gruppen: ein Kind zu viel in einer Gruppe gleicht kein fehlendes in einer anderen aus
+        $n = 0;
+        foreach ($groups as $g) {
+            $n += $g['expected'] === null ? $g['n'] : min($g['n'], $g['expected']);
+        }
+    }
     return ['groups' => $groups, 'n' => $n, 'expected' => $expected, 'no_group' => $noGroup];
 }
 
@@ -792,13 +829,17 @@ function kg_process(array $kg): array
     $n = row("SELECT
         (SELECT COUNT(*) FROM groups_ WHERE kg_id = :k) AS groups,
         (SELECT COUNT(*) FROM packages p JOIN groups_ g ON g.id = p.group_id WHERE g.kg_id = :k AND p.active = 1) AS packages,
-        (SELECT COUNT(*) FROM children WHERE kg_id = :k) AS cards,
+        (SELECT COUNT(*) FROM children c WHERE c.kg_id = :k AND " . card_needed_sql('c') . ") AS cards,
         (SELECT COUNT(*) FROM children WHERE kg_id = :k AND (registered_at IS NOT NULL OR claimed_at IS NOT NULL OR card_type = 'named')) AS reg,
         (SELECT COUNT(*) FROM photos WHERE kg_id = :k) AS photos,
         (SELECT COUNT(*) FROM orders WHERE kg_id = :k AND status <> 'storniert') AS orders,
         (SELECT COUNT(*) FROM deliveries d JOIN orders o ON o.id = d.order_id WHERE o.kg_id = :k AND d.sent_at IS NOT NULL) AS sent", ['k' => $id]);
     $fs = function_exists('finals_status') ? finals_status($id) : ['ordered' => 0, 'missing' => []];
     $closed = !empty($kg['closed_at']) || (!empty($kg['order_deadline']) && time() > strtotime($kg['order_deadline'] . ' 23:59:59'));
+    // Bearbeiten: Dateien für den Download plus Zuschnitte fürs Labor (wie Schritt 3 unter Bestellungen)
+    $cc = $n['orders'] && function_exists('crop_check') ? crop_check($id) : ['folders' => []];
+    $edTotal = (int)$fs['ordered'] + (int)array_sum(array_column($cc['folders'], 'need'));
+    $edDone = (int)($fs['done'] ?? 0) + (int)array_sum(array_column($cc['folders'], 'have'));
     $steps = [
         ['Gruppen & Pakete', 'groups', $n['groups'] > 0 && $n['packages'] > 0, $n['groups'] ? $n['groups'] . ' Gruppen' : 'noch keine'],
         ['Anmeldung', 'reg', $n['reg'] > 0, $n['reg'] . ' angemeldet'],
@@ -806,7 +847,7 @@ function kg_process(array $kg): array
         ['Fototag & Import', 'import', $n['photos'] > 0, $n['photos'] ? $n['photos'] . ' Fotos' : (shoot_dates($kg) ?: 'Datum offen')],
         ['Galerie freigeben', 'overview', !empty($kg['published_at']), !empty($kg['published_at']) ? 'online' : 'offline'],
         ['Bestellungen', 'orders', $closed, $n['orders'] . ' · bis ' . (date_de($kg['order_deadline']) ?: 'offen')],
-        ['Bearbeiten', 'orders', $closed && $fs['ordered'] > 0 && !$fs['missing'], $fs['ordered'] ? ($fs['ordered'] - count($fs['missing'])) . ' von ' . $fs['ordered'] . ' fertig' : '–'],
+        ['Bearbeiten', 'orders', $closed && $edTotal > 0 && $edDone >= $edTotal, $edTotal ? $edDone . ' von ' . $edTotal . ' fertig' : '–'],
         ['Dateien & Download', 'orders', !empty($kg['downloads_released_at']), n_de((int)$n['sent'], 'Link', 'Links') . ' verschickt'],
     ];
     $out = [];
@@ -937,7 +978,7 @@ function registration_group_kids(int $kgId): array
 {
     return rows("SELECT c.*, g.name AS gname, pk.name AS pkg_name, pk.price_cents, pk.group_product_id, pk.group_qty, pr.lab_code AS group_code, pr.name AS group_product
         FROM children c JOIN packages pk ON pk.id = c.package_id LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN products pr ON pr.id = pk.group_product_id
-        WHERE c.kg_id = ? AND pk.n_photos = 0 AND pk.with_group = 1
+        WHERE c.kg_id = ? AND pk.n_photos = 0 AND pk.with_group = 1 AND c.group_absent = 0
           AND NOT EXISTS (SELECT 1 FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.child_id = c.id AND o.status <> 'storniert' AND i.kind = 'package')
         ORDER BY g.name, c.last_name COLLATE NOCASE, c.first_name COLLATE NOCASE", [$kgId]);
 }
@@ -1030,4 +1071,86 @@ function delete_photo_files(array $p): void
 function n_de(int $n, string $one, string $many): string
 {
     return $n . ' ' . ($n === 1 ? $one : $many);
+}
+
+/**
+ * SQL-Bedingung: braucht dieses Kind eine QR-Karte? Nicht bei „Keine Bestellung“ und nicht bei „nur Gruppenfoto“
+ * (Paket ohne Wunschfotos) – außer du hast beim Kind „Karte erstellen“ gewählt.
+ */
+function card_needed_sql(string $a = 'c'): string
+{
+    return "({$a}.card_forced = 1 OR (COALESCE({$a}.no_order, 0) = 0 AND NOT EXISTS (SELECT 1 FROM packages pq WHERE pq.id = {$a}.package_id AND pq.n_photos = 0)))";
+}
+
+function card_needed(array $c): bool
+{
+    if (!empty($c['card_forced'])) {
+        return true;
+    }
+    if (!empty($c['no_order'])) {
+        return false;
+    }
+    return !$c['package_id'] || (int)val('SELECT n_photos FROM packages WHERE id = ?', [(int)$c['package_id']]) !== 0;
+}
+
+/**
+ * 2.8: Bestellstand eines Kunden. Basis sind Kinder, die eine QR-Karte brauchen (also nicht „Keine Bestellung“ und nicht
+ * „nur Gruppenfoto“) und eingetragen sind. Automatische Gruppenfoto-Bestellungen zählen beim Umsatz mit, nicht im Balken.
+ */
+function order_progress(int $kgId): array
+{
+    $kids = rows("SELECT c.*, g.name AS gname, " . SQL_PKG_NAME . " AS pkg_name,
+            (SELECT COUNT(*) FROM favorites f WHERE f.child_id = c.id) AS n_fav,
+            (SELECT COUNT(*) FROM photos p WHERE p.child_id = c.id AND p.hidden = 0) AS n_photos,
+            (SELECT MAX(sent_at) FROM reminders r WHERE r.child_id = c.id) AS reminded_at,
+            (SELECT COUNT(*) FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert') AS n_orders,
+            (SELECT IFNULL(SUM(total_cents), 0) FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert') AS cents
+        FROM children c LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN packages pk ON pk.id = c.package_id
+        WHERE c.kg_id = ? AND (c.card_type <> 'anon' OR c.claimed_at IS NOT NULL) AND " . card_needed_sql('c') . "
+        ORDER BY g.name COLLATE NOCASE, c.last_name COLLATE NOCASE, c.first_name COLLATE NOCASE", [$kgId]);
+    $res = ['base' => count($kids), 'ordered' => 0, 'groups' => [], 'pending' => [], 'done' => []];
+    foreach (rows('SELECT name FROM groups_ WHERE kg_id = ? ORDER BY name COLLATE NOCASE', [$kgId]) as $g) {
+        $res['groups'][$g['name']] = ['base' => 0, 'ordered' => 0];
+    }
+    foreach ($kids as $c) {
+        $gn = $c['gname'] ?: 'ohne Gruppe';
+        $res['groups'][$gn] ??= ['base' => 0, 'ordered' => 0];
+        $res['groups'][$gn]['base']++;
+        if ((int)$c['n_orders'] > 0) {
+            $res['ordered']++;
+            $res['groups'][$gn]['ordered']++;
+            $res['done'][] = $c;
+            continue;
+        }
+        $cart = json_decode((string)$c['cart_json'], true);
+        $hasCart = is_array($cart) && (!empty($cart['add']) || array_filter((array)($cart['pkg']['fill'] ?? []), fn($v) => $v !== null) || !empty($cart['dig']));
+        if (!(int)$c['n_photos']) {
+            $c['state'] = 'noch keine Fotos';
+        } elseif ($hasCart) {
+            $c['state'] = 'Warenkorb gefüllt, nicht bestellt';
+        } elseif ((int)$c['n_fav']) {
+            $c['state'] = n_de((int)$c['n_fav'], 'Lieblingsfoto', 'Lieblingsfotos') . ' markiert';
+        } elseif ($c['gallery_seen_at']) {
+            $c['state'] = 'Galerie angesehen';
+        } else {
+            $c['state'] = 'Galerie noch nicht geöffnet';
+        }
+        $res['pending'][] = $c;
+    }
+    usort($res['done'], fn($a, $b) => (int)$b['cents'] <=> (int)$a['cents']);
+    $o = row("SELECT COUNT(*) AS n, IFNULL(SUM(total_cents), 0) AS cents, IFNULL(SUM(CASE WHEN status = 'offen' THEN total_cents END), 0) AS open,
+            IFNULL(SUM(CASE WHEN status <> 'offen' THEN total_cents END), 0) AS paid, COUNT(DISTINCT child_id) AS kids,
+            SUM(auto_group) AS auto, IFNULL(SUM(CASE WHEN auto_group = 0 THEN total_cents END), 0) AS cents_own, SUM(CASE WHEN auto_group = 0 THEN 1 ELSE 0 END) AS n_own
+        FROM orders WHERE kg_id = ? AND status <> 'storniert'", [$kgId]);
+    $res += ['orders' => (int)$o['n'], 'revenue' => (int)$o['cents'], 'open' => (int)$o['open'], 'paid' => (int)$o['paid'], 'auto' => (int)$o['auto'],
+        'avg_order' => (int)$o['n_own'] ? (int)round($o['cents_own'] / $o['n_own']) : 0,
+        'avg_kid' => $res['ordered'] ? (int)round(array_sum(array_column($res['done'], 'cents')) / $res['ordered']) : 0];
+    $res['pct'] = $res['base'] ? (int)round($res['ordered'] / $res['base'] * 100) : 0;
+    return $res;
+}
+
+function pct_bar(int $n, int $of, string $label = ''): string
+{
+    $p = $of ? (int)round($n / $of * 100) : 0;
+    return '<div class="obar" title="' . $n . ' von ' . $of . '"><div class="obar-in" style="width:' . min(100, $p) . '%"></div></div><span class="small">' . ($label !== '' ? h($label) . ' ' : '') . '<b>' . $p . ' %</b> · ' . $n . ' von ' . $of . '</span>';
 }

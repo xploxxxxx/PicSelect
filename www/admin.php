@@ -30,7 +30,7 @@ if (!$hasAdmin) {
 }
 
 // ---- PDF: Chromium auf diesem Server holt die Druckansicht mit einem einmaligen Schlüssel ----
-const PDF_ROUTES = ['cards', 'print_shoot', 'print_compare', 'reg_poster', 'print_orders', 'print_parts', 'logo', 'child_info', 'positions'];
+const PDF_ROUTES = ['cards', 'print_shoot', 'print_compare', 'reg_poster', 'print_orders', 'print_parts', 'logo', 'child_info', 'positions', 'lab_sort'];
 if (!is_admin() && isset($_GET['pdftoken']) && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
     $tf = DATA_DIR . '/pdf-tokens/' . preg_replace('/[^a-f0-9]/', '', (string)$_GET['pdftoken']);
     if (is_file($tf) && filemtime($tf) > time() - 120) {
@@ -87,7 +87,7 @@ const LOG_NAMES = [
     'upload' => 'Fotos hochgeladen', 'photos_action' => 'Fotos bearbeitet', 'order_note' => 'Bestellnotiz geändert', 'product_save' => 'Produkt gespeichert',
     'product_delete' => 'Produkt gelöscht', 'password' => 'Passwort geändert', 'import_job_save' => 'Import geprüft', 'import_job_delete' => 'Import gelöscht',
     'import_rescan' => 'Import neu eingelesen', 'auto_save' => 'Automatik geändert', 'mail_tpl_save' => 'Mailvorlage geändert', 'mail_test' => 'Testmail', 'kg_run' => 'Schritt ausgelöst',
-    'system_update' => 'Update angestoßen', 'dl_resend' => 'Download-Link erneut gesendet', 'dl_extend' => 'Download-Link verlängert', 'calc_save' => 'Preiskalkulation geändert', 'final_done' => 'Fertige Dateien im Browser hochgeladen',
+    'system_update' => 'Update angestoßen', 'dl_resend' => 'Download-Link erneut gesendet', 'child_card' => 'Karte nachträglich erstellt', 'dl_extend' => 'Download-Link verlängert', 'calc_save' => 'Preiskalkulation geändert', 'final_done' => 'Fertige Dateien im Browser hochgeladen',
     'export_lab' => 'Stückliste exportiert', 'export_edit' => 'Bearbeitungsliste exportiert', 'pdf' => 'PDF erstellt', 'child_info' => 'Auskunft zu einem Kind erstellt',
 ];
 $logSkip = ['order_status', 'order_mail', 'settings_save']; // protokollieren selbst genauer
@@ -496,6 +496,14 @@ case 'expected_save':
     redirect('admin.php?a=kg&id=' . $id . '#stand');
 
 // ---- QR-Karten ---------------------------------------------------------------
+case 'child_card': // Karte nachträglich erstellen (Keine Bestellung / nur Gruppenfoto)
+    $c = row('SELECT * FROM children WHERE id = ?', [$id]);
+    if ($c && $post) {
+        q('UPDATE children SET card_forced = 1 WHERE id = ?', [$id]);
+        flash('Karte erstellt. Du kannst sie jetzt drucken; die Eltern können damit selbst bestellen.');
+    }
+    redirect('admin.php?a=child&id=' . $id);
+
 case 'cards':
     view_cards(kg_or_404($id));
     break;
@@ -600,15 +608,15 @@ case 'final_upload': // fertig bearbeitete Datei im Browser hochladen (statt Aus
     array_pop($dirs);
     if ($dirs) {
         $plan = crop_plan(positions($id));
-        $productFolders = array_map(fn($p) => mb_strtolower(folder_name($p['name'])), rows('SELECT name FROM products'));
+        $productFolders = array_map(fn($p) => folder_key(folder_name($p['name'])), rows('SELECT name FROM products'));
         foreach (array_reverse($dirs) as $d) {
             if (is_file_folder($d)) {
                 break;
             }
-            $isPlan = (bool)array_filter(array_keys($plan), fn($k) => mb_strtolower($k) === mb_strtolower($d));
-            if ($isPlan || in_array(mb_strtolower($d), $productFolders, true)) {
+            $isPlan = (bool)array_filter(array_keys($plan), fn($k) => folder_key($k) === folder_key($d));
+            if ($isPlan || in_array(folder_key($d), $productFolders, true)) {
                 $err = crop_store($id, $d, $f['tmp_name'], basename(str_replace('\\', '/', (string)$f['name'])), time(), $plan, photos_by_base($id));
-                json_out($err === '' ? ['ok' => true, 'matched' => 1, 'crop' => $d, 'ordered' => true] : ['ok' => true, 'matched' => 0, 'crop' => $d, 'issue' => $err]);
+                json_out($err === '' ? ['ok' => true, 'matched' => 1, 'crop' => folder_canonical($d), 'ordered' => true, 'warn' => $GLOBALS['last_quality'] ?? []] : ['ok' => true, 'matched' => 0, 'crop' => $d, 'issue' => $err]);
             }
         }
     }
@@ -629,7 +637,10 @@ case 'final_upload': // fertig bearbeitete Datei im Browser hochladen (statt Aus
         }
     }
     $ordered = array_map('intval', array_column(ordered_photos($id), 'photo_id'));
-    json_out(['ok' => true, 'matched' => $n, 'ordered' => (bool)array_intersect($ordered, array_column($matches, 'id'))]);
+    $fname = basename(str_replace('\\', '/', (string)$f['name']));
+    $warn = quality_issues($f['tmp_name'], $fname, 'file');
+    quality_note($id, 'file|' . mb_strtolower($fname), $warn);
+    json_out(['ok' => true, 'matched' => $n, 'ordered' => (bool)array_intersect($ordered, array_column($matches, 'id')), 'warn' => $warn]);
 
 case 'final_done': // nach dem Hochladen: Stand zurückmelden und fertige Download-Links verschicken
     $kg = kg_or_404($id);
@@ -832,6 +843,17 @@ case 'positions': // Bestellpositionen: Foto × Produkt × Stück, mit Filter un
     view_positions($kg, $_GET);
     break;
 
+case 'lab_sort': // Sortierliste einer Labor-Ausgabe zum Drucken
+    $b = row('SELECT * FROM lab_batches WHERE id = ?', [$id]);
+    $kg = $b ? kg_or_404((int)$b['kg_id']) : null;
+    $f = $b ? $b['dir'] . '/sortierliste.csv' : '';
+    if (!$b || !is_file($f)) {
+        flash('Für diese Labor-Ausgabe gibt es keine Sortierliste (erst ab Version 2.8 erstellt).', 'warn');
+        redirect('admin.php?a=kg&tab=orders&id=' . (int)($b['kg_id'] ?? 0));
+    }
+    view_lab_sort($kg, $b, $f);
+    exit;
+
 case 'lab_zip': // Labor-Ordner als ZIP herunterladen
     $b = row('SELECT * FROM lab_batches WHERE id = ?', [$id]);
     $kg = $b ? kg_or_404((int)$b['kg_id']) : null;
@@ -908,7 +930,7 @@ case 'pdf': // Druckansicht als PDF (headless Chromium im Container)
         flash('PDF konnte nicht erstellt werden – bitte die Druckansicht verwenden.', 'err');
         redirect($printUrl);
     }
-    $names = ['cards' => 'QR-Karten', 'print_shoot' => 'Shooting-Liste', 'print_compare' => 'Abgleichsliste', 'reg_poster' => 'Elternzettel', 'print_orders' => 'Bestellungen', 'print_parts' => 'Fotoliste', 'child_info' => 'Auskunft', 'positions' => 'Bestellpositionen'];
+    $names = ['cards' => 'QR-Karten', 'print_shoot' => 'Shooting-Liste', 'print_compare' => 'Abgleichsliste', 'reg_poster' => 'Elternzettel', 'print_orders' => 'Bestellungen', 'print_parts' => 'Fotoliste', 'child_info' => 'Auskunft', 'positions' => 'Bestellpositionen', 'lab_sort' => 'Sortierliste'];
     $kgName = $id ? (string)val('SELECT name FROM kindergartens WHERE id = ?', [$id]) : '';
     $fn = $names[$of] . ($kgName !== '' ? ' ' . preg_replace('/[^\p{L}\p{N} _-]+/u', '', $kgName) : '') . '.pdf';
     header('Content-Type: application/pdf');
@@ -948,23 +970,30 @@ case 'product_save': // Name, Laborcode, Häkchen gelten für alle Sets; der Pre
     }
     if ($name !== '' && print_codes(['lab_code' => (string)($_POST['lab_code'] ?? '')])) { // gleicher Ordnername bei einem anderen Produkt?
         foreach (rows('SELECT id, name, lab_code FROM products WHERE id <> ?', [$id]) as $o) {
-            if (mb_strtolower(folder_name($o['name'])) === mb_strtolower(folder_name($name))) {
+            if (folder_key(folder_name($o['name'])) === folder_key(folder_name($name))) {
                 flash('Achtung: „' . $o['name'] . '“ hat denselben Export-Ordner „' . folder_name($name) . '“. Bitte die Namen unterscheiden, sonst lassen sich die Zuschnitte nicht zuordnen.', 'warn');
             }
+        }
+    }
+    if ($name !== '' && $id && ($old = (string)val('SELECT name FROM products WHERE id = ?', [$id])) !== '' && folder_key(folder_name($old)) !== folder_key(folder_name($name))) {
+        $nOpen = (int)val("SELECT COUNT(DISTINCT o.id) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+            WHERE oi.crop_folder = ? AND o.status IN ('offen', 'bezahlt', 'in_produktion')", [folder_name($old)]);
+        if ($nOpen) {
+            flash('Hinweis: ' . n_de($nOpen, 'offene Bestellung behält', 'offene Bestellungen behalten') . ' den alten Namen. Zuschnitte dafür weiter in den Ordner „' . folder_name($old) . '“ legen, für neue Bestellungen in „' . folder_name($name) . '“.', 'warn');
         }
     }
     if ($name === '') {
         flash('Name fehlt.', 'err');
     } elseif ($id) {
-        q('UPDATE products SET name=?, description=?, lab_code=?, active=?, group_ok=?, ratio=?, file_suffix=?, preview_bw=? WHERE id=?',
+        q('UPDATE products SET name=?, description=?, lab_code=?, active=?, group_ok=?, ratio=?, file_suffix=?, preview_bw=?, color_profile=? WHERE id=?',
             [$name, trim($_POST['description'] ?? ''), trim($_POST['lab_code'] ?? ''), isset($_POST['active']) ? 1 : 0, isset($_POST['group_ok']) ? 1 : 0,
-             trim($_POST['ratio'] ?? ''), file_suffix_clean((string)($_POST['file_suffix'] ?? '')), isset($_POST['preview_bw']) ? 1 : 0, $id]);
+             trim($_POST['ratio'] ?? ''), file_suffix_clean((string)($_POST['file_suffix'] ?? '')), isset($_POST['preview_bw']) ? 1 : 0, profile_post(), $id]);
         q('INSERT INTO product_prices (product_id, set_id, price_cents) VALUES (?, ?, ?) ON CONFLICT(product_id, set_id) DO UPDATE SET price_cents = excluded.price_cents', [$id, $set, $price]);
         flash('Produkt gespeichert.');
     } else {
-        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort, group_ok, ratio, file_suffix, preview_bw) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        q('INSERT INTO products (name, description, lab_code, price_cents, active, sort, group_ok, ratio, file_suffix, preview_bw, color_profile) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
             [$name, trim($_POST['description'] ?? ''), trim($_POST['lab_code'] ?? ''), $price, isset($_POST['active']) ? 1 : 0, 1 + (int)val('SELECT MAX(sort) FROM products'), isset($_POST['group_ok']) ? 1 : 0,
-             trim($_POST['ratio'] ?? ''), file_suffix_clean((string)($_POST['file_suffix'] ?? '')), isset($_POST['preview_bw']) ? 1 : 0]);
+             trim($_POST['ratio'] ?? ''), file_suffix_clean((string)($_POST['file_suffix'] ?? '')), isset($_POST['preview_bw']) ? 1 : 0, profile_post()]);
         flash('Produkt angelegt.');
     }
     redirect('admin.php?a=products&set=' . $set);
@@ -1200,6 +1229,12 @@ case 'settings_save':
     set_setting('base_url', rtrim(trim((string)($_POST['base_url'] ?? '')), '/'));
     set_setting('gallery_offline_days', (string)max(0, min(365, (int)($_POST['gallery_offline_days'] ?? 14))));
     set_setting('delete_unordered_months', (string)max(0, min(60, (int)($_POST['delete_unordered_months'] ?? 6))));
+    foreach (['profile_files' => 'srgb', 'profile_lab' => 'adobergb'] as $k => $def) {
+        $v = (string)($_POST[$k] ?? $def);
+        set_setting($k, isset(PROFILE_NAMES[$v]) || $v === 'egal' ? $v : $def);
+    }
+    set_setting('lab_min_dpi', (string)max(100, min(600, (int)($_POST['lab_min_dpi'] ?? 250))));
+    set_setting('file_min_px', (string)max(800, min(20000, (int)($_POST['file_min_px'] ?? 3000))));
     $wmChanged = $oldWm !== trim((string)($_POST['watermark_text'] ?? ''));
     if (!empty($_FILES['logo']['tmp_name']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {
         $li = @getimagesize($_FILES['logo']['tmp_name']);
@@ -1395,9 +1430,19 @@ case 'kg_run': // Schritte nach dem Bestellschluss von Hand auslösen
         $st = finals_status($id);
         flash($st['done'] . ' von ' . $st['ordered'] . ' bestellten Fotos liegen fertig bearbeitet vor.');
     } elseif ($step === 'publish' || $step === 'unpublish') { // Online-Galerie freigeben
+        if ($step === 'publish' && isset($_POST['present_list'])) { // „Gruppenbild-Kinder: war dabei?“
+            $present = array_map('intval', (array)($_POST['present'] ?? []));
+            foreach (array_map('intval', explode(',', (string)$_POST['present_list'])) as $cidP) {
+                if ($cidP) {
+                    q('UPDATE children SET group_absent = ? WHERE id = ? AND kg_id = ?', [in_array($cidP, $present, true) ? 0 : 1, $cidP, $id]);
+                }
+            }
+        }
         q('UPDATE kindergartens SET published_at = ' . ($step === 'publish' ? 'CURRENT_TIMESTAMP' : 'NULL') . ' WHERE id = ?', [$id]);
         $noGroup = $step === 'publish' ? groups_missing_group_photo($id) : [];
+        $nAuto = $step === 'publish' ? auto_group_orders(kg_or_404($id)) : 0;
         flash($step === 'publish' ? 'Galerie ist online. Eltern mit E-Mail-Adresse bekommen beim nächsten Durchlauf die Nachricht „Fotos sind online“.'
+            . ($nAuto ? ' ' . n_de($nAuto, 'Gruppenfoto-Bestellung', 'Gruppenfoto-Bestellungen') . ' aus der Anmeldung angelegt.' : '')
             . ($noGroup ? ' Achtung: noch kein Gruppenfoto in ' . implode(', ', $noGroup) . '.' : '') : 'Galerie ist offline.', $noGroup ? 'warn' : 'ok');
         kg_tab($id, $_POST['tab'] ?? '', '');
     } elseif ($step === 'release' || $step === 'unrelease') { // Download-Bereich für Kunden freigeben

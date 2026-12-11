@@ -305,3 +305,9 @@ html.lbopen,html.lbopen body{overflow:hidden}
 
 /* Gemischte Texte bei Arabisch & Co.: jeder Absatz nimmt die Richtung seines Inhalts (deutsche Paketbeschreibungen bleiben lesbar) */
 [dir=rtl] .eltern p,[dir=rtl] .eltern .pkg-name,[dir=rtl] .eltern .xname,[dir=rtl] .eltern .xprod,[dir=rtl] .eltern .slot span,[dir=rtl] .eltern .sumtab td{unicode-bidi:plaintext}
+
+/* 2.8 */
+.nw{white-space:nowrap}
+.lightbox.rtl .prev{left:auto;right:16px}.lightbox.rtl .next{right:auto;left:16px}
+#wizard,#wizard:focus,#wizard:target{outline:none}
+.cartbar .btn,.cartbar button{white-space:nowrap}

@@ -244,5 +244,12 @@ function send_mail_html(string $to, string $subject, string $text, string $html,
 function send_template(string $kind, string $to, array $vars, string $ref = '', ?string $lang = null, array $attach = []): bool
 {
     [$subj, $body] = mail_template($kind, $vars, $lang);
+    $lines = function_exists('studio_contact_lines') ? studio_contact_lines() : [];
+    if ($lines && in_array($kind, ['delivery', 'registration', 'deregistration', 'reminder'], true)) { // Kontakt am Ende, falls die Vorlage ihn nicht schon enthält
+        $missing = array_filter($lines, fn($l) => !str_contains($body, $l));
+        if ($missing && count($missing) === count($lines)) {
+            $body = rtrim($body) . "\n\n-- \n" . setting('studio_name') . "\n" . implode("\n", $lines) . "\n";
+        }
+    }
     return send_mail($to, $subj, $body, $kind, $ref, $attach);
 }

@@ -85,7 +85,7 @@ function summary_from_order(int $oid): ?array
         } elseif ($i['kind'] === 'pkg_photo') {
             $isGroup = !empty($names[$pid]['group_id']);
             $bw = (bool)item_bw($i);
-            $rk = $pid . ($bw ? '|bw' : ''); // Farbe und SW desselben Fotos als eigene Zeilen
+            $rk = $pid . '|' . ($i['product_id'] ?: item_label($i)); // je Foto und Produkt eine eigene Zeile
             $pkgRows[$rk]['photo'] = $pid;
             $pkgRows[$rk]['bw'] = $bw;
             $pkgRows[$rk]['file'] = $i['photo_orig_name'];
@@ -236,7 +236,8 @@ function order_mail_parts(array $orderIds, bool $forAdmin = false): array
     $nos = implode(', ', array_column($sums, 'order_no'));
     $hasFiles = (bool)val("SELECT 1 FROM order_items WHERE order_id IN (" . implode(',', array_map('intval', $orderIds)) . ") AND lab_code LIKE '%digital%' LIMIT 1");
     $pay = t(kg_card_cfg($kg)['pay'] ?: 'Bezahlung bei Abholung');
-    $subject = $forAdmin ? 'Neue Bestellung ' . $nos . ' (' . $o0['parent_name'] . ')' : t('Deine Fotobestellung bei {studio}', ['studio' => $studio]) . ' – ' . $nos;
+    $auto = !empty($o0['auto_group']);
+    $subject = $forAdmin ? 'Neue Bestellung ' . $nos . ' (' . $o0['parent_name'] . ')' : ($auto ? t('Das Gruppenfoto ist bestellt') . ' – ' . $studio : t('Deine Fotobestellung bei {studio}', ['studio' => $studio]) . ' – ' . $nos);
     $dir = lang_dir();
     $h = '<!doctype html><html lang="' . h(lang()) . '" dir="' . $dir . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>' . summary_css() . '</style></head>' .
         '<body style="margin:0;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2328">' .
@@ -245,6 +246,9 @@ function order_mail_parts(array $orderIds, bool $forAdmin = false): array
     if ($forAdmin) {
         $h .= '<p style="margin-top:0"><b>' . h($o0['parent_name']) . '</b>' . ($o0['email'] ? ' · ' . h($o0['email']) : '') . ($o0['phone'] ? ' · ' . h($o0['phone']) : '') .
             ($o0['lang'] && $o0['lang'] !== 'de' && isset(LANGS[$o0['lang']]) ? '<br>Sprache der Eltern: ' . h(LANGS[$o0['lang']][1]) : '') . '</p>';
+    } elseif ($auto) {
+        $h .= '<h1 style="font-size:22px;margin:0 0 6px">' . h(t('Das Gruppenfoto ist bestellt')) . '</h1><p style="margin:0 0 14px">' . h(t('Hallo {eltern},', ['eltern' => $o0['parent_name']])) . ' ' .
+            h(t('bei der Anmeldung hast du das Gruppenfoto gewählt. Damit ist es verbindlich bestellt:')) . '</p>';
     } else {
         $h .= '<h1 style="font-size:22px;margin:0 0 6px">' . h(t('Danke für deine Bestellung!')) . '</h1><p style="margin:0 0 14px">' . h(t('Hallo {eltern},', ['eltern' => $o0['parent_name']])) . ' ' .
             h(t('wir haben deine Bestellung erhalten.')) . '</p>';
@@ -259,13 +263,15 @@ function order_mail_parts(array $orderIds, bool $forAdmin = false): array
     if (count($sums) > 1) {
         $h .= '<p style="font-size:17px;font-weight:800;text-align:end;margin:14px 0 0">' . h(t('Gesamt (inkl. MwSt.):')) . ' ' . money($grand) . '</p>';
     }
-    $h .= '<p style="margin-top:18px">' . h($pay) . '.' . ($kg['order_deadline'] ? ' ' . h(t('Bis {datum} kannst du mit derselben Karte nachbestellen.', ['datum' => date_de($kg['order_deadline'])])) : '') . '</p>';
+    $h .= '<p style="margin-top:18px">' . h($pay) . '.' . ($kg['order_deadline'] && !$auto ? ' ' . h(t('Bis {datum} kannst du mit derselben Karte nachbestellen.', ['datum' => date_de($kg['order_deadline'])])) : '') . '</p>';
     if ($hasFiles) {
         $h .= '<p>' . h(t('Deine Dateien bekommst du per E-Mail an {adresse}, sobald sie bearbeitet und bezahlt sind.', ['adresse' => $o0['email']])) . ' ' .
             h(t('Alternativ findest du sie später über den QR-Code deiner Karte.')) . '</p>';
     }
     if ($forAdmin) {
         $h .= '<p><a href="' . h(base_url() . '/admin.php?a=order&id=' . (int)$orderIds[0]) . '">Bestellung im Admin öffnen</a></p>';
+    } elseif ($auto) {
+        $h .= '<p style="font-size:13px;color:#6b6f76">' . h(t('Fragen oder doch etwas anderes gewünscht? Melde dich einfach bei uns.')) . '</p>';
     } else {
         $h .= '<p><a href="' . h(base_url() . '/?c=' . $o0['code'] . '&lang=' . lang()) . '" style="display:inline-block;background:#2f6f5e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700;line-height:20px">' . h(t('Zur Galerie')) . '</a></p>';
     }
@@ -280,7 +286,7 @@ function order_mail_parts(array $orderIds, bool $forAdmin = false): array
     }, studio_contact_lines())) .
         (setting('contact') !== '' ? '<br>' . h(setting('contact')) : '') . '<br><a href="' . h(base_url() . '/index.php?p=datenschutz') . '" style="color:#6b6f76">' . h(t('Datenschutz')) . '</a> · <a href="' . h(base_url() . '/index.php?p=impressum') . '" style="color:#6b6f76">' . h(t('Impressum')) . '</a></div></div></body></html>';
     // Textfassung für Mail-Programme ohne HTML
-    $txt = ($forAdmin ? '' : t('Danke für deine Bestellung!') . "\n\n");
+    $txt = ($forAdmin ? '' : ($auto ? t('Das Gruppenfoto ist bestellt') : t('Danke für deine Bestellung!')) . "\n\n");
     foreach ($sums as $s) {
         $txt .= t('Bestellung {nr} für {kind}', ['nr' => $s['order_no'], 'kind' => $s['child']]) . "\n";
         if ($s['pkg']) {
@@ -328,7 +334,7 @@ function thumb_small(string $file): string
 }
 
 /** Bestätigung an die Eltern (in ihrer Sprache) und Kopie an das Studio (deutsch). */
-function order_mails(array $orderIds): void
+function order_mails(array $orderIds, bool $adminCopy = true): void
 {
     if (!$orderIds) {
         return;
@@ -338,7 +344,7 @@ function order_mails(array $orderIds): void
         [$subj, $html, $txt, $imgs] = order_mail_parts($orderIds);
         send_mail_html($o0['email'], $subj, $txt, $html, $imgs, 'order', 'order:' . $orderIds[0]);
     }
-    if (setting('admin_email') !== '') {
+    if ($adminCopy && setting('admin_email') !== '') {
         $prev = lang_set('de');
         [$subj, $html, $txt, $imgs] = order_mail_parts($orderIds, true);
         lang_set($prev);

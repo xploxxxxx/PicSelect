@@ -2,6 +2,28 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.8.0
+Neu:
+- Bestellstand beim Kunden: Balken wer bestellt hat (auch je Gruppe), Umsatz, Ø je Bestellung und je Kind, bezahlt/offen; Listen „Noch nicht bestellt“ (mit Stand: Galerie nicht geöffnet, Lieblingsfotos markiert, Warenkorb gefüllt, Erinnerung) und „Hat bestellt“; auf der Startseite je Kunde ein Balken mit Ø Bestellwert
+- „Nur Gruppenfoto“: keine QR-Karte mehr; beim Freigeben der Galerie wird das Gruppenfoto automatisch bestellt (vorher Liste „war dabei?“), Mail an die Eltern, Preis aus der Anmeldung; im Fragebogen der Hinweis „wird damit verbindlich bestellt“
+- „Keine Bestellung“: keine QR-Karte, zählt in keiner Statistik; Vermerk in der Shooting-Liste; beim Kind „Karte erstellen“, falls die Eltern doch bestellen wollen
+- Datei-Upgrade mit weniger Fotos als im Paket: je Foto der Überhang-Preis, aber nie mehr als das ganze Upgrade
+- Upload der bearbeiteten Bilder prüft Auflösung (Abzüge in dpi beim Format, Dateien in Pixel) und Farbprofil (Standard: Dateien sRGB, Labor Adobe RGB, je Produkt änderbar) – Hinweise bei Schritt 3 und in der Labor-Ausgabe
+- Ordnernamen tolerant: „Foto 13x18 SW“ = „Foto 13×18 SW“ (x/×, Groß/klein, Leerzeichen); Hinweis beim Umbenennen eines Produkts mit offenen Bestellungen
+- Labor-Ausgabe: Sortierliste je Format nach Dateiname (welcher Abzug in welches Kuvert), als CSV und zum Drucken; erster Ordner heißt „Abzüge“
+- Kunde löschen: Warnung, wer seine Dateien noch nicht heruntergeladen hat und welche Bestellungen noch offen sind
+- Übersicht, Danke-Seite und Bestellmail: jedes Produkt eines Pakets in eigener Zeile
+
+Behoben:
+- Vorschaubilder: eine alte Vorschau kann nicht mehr bei einem neuen Foto mit derselben Nummer erscheinen; verwaiste Vorschauen werden nachts aufgeräumt
+- Warenkorb auf zwei Geräten wird abgeglichen – keine doppelte Bestellung mehr
+- Upgrade-Hinweis „mindestens …“ rechnet mit dem günstigsten Einzelabzug
+- Arabisch/Farsi: Mengen und Formate in der richtigen Reihenfolge, Lightbox blättert in Leserichtung
+- Türkisch durchgehend in der Sie-Form, auch auf den Knöpfen
+- Admin-Menü passt bei 1280 px; „Bearbeiten“ zählt alle zu bearbeitenden Fotos und Zuschnitte
+- Anmeldestand je Gruppe und gesamt stimmen überein; Reiter Anmeldung zeigt das angemeldete Paket
+- Kleinigkeiten: Platzleiste mit Randabstand, Texte beim Gruppenbild-Paket, „Ohne Paket weiter“ mit Hinweis, keine reine Datei, wenn sie schon dabei ist, Extras behalten die Auswahl beim Nachladen, Bestellnummer bricht im PDF nicht um, leerer Filter bei Download-Zugängen, zu lange Namen werden gemeldet statt abgeschnitten, „1 Foto“, kein „Datei-Upgrade: nein“ bei Nachbestellungen, Kontakt in der Mail „Dateien fertig“, Hinweis auf die Bestätigungsmail nach der Anmeldung
+
 ## 2.7.1
 - Bearbeitete Bilder hochladen: Kundenordner aus dem Finder einfach auf die neue Ablagefläche ziehen – mit allen Unterordnern
 - Safari: „Ordner wählen“ nimmt wieder den ganzen Ordner (vorher ging der Dialog nur bis zu den einzelnen Dateien)

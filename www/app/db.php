@@ -529,6 +529,18 @@ SQL);
         $pdo->exec('PRAGMA user_version = 16');
         $pdo->commit();
     }
+    if ($v < 17) {
+        // 2.8: Farbprofil je Produkt, Karte nur bei Bedarf, Gruppenfoto automatisch bestellt (Preis aus der Anmeldung, war dabei?)
+        $pdo->beginTransaction();
+        $pdo->exec("ALTER TABLE products ADD COLUMN color_profile TEXT NOT NULL DEFAULT ''");
+        $pdo->exec('ALTER TABLE children ADD COLUMN card_forced INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('ALTER TABLE children ADD COLUMN reg_price_cents INTEGER');
+        $pdo->exec('ALTER TABLE children ADD COLUMN group_absent INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('ALTER TABLE orders ADD COLUMN auto_group INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('ALTER TABLE children ADD COLUMN gallery_seen_at TEXT');
+        $pdo->exec('PRAGMA user_version = 17');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

@@ -87,7 +87,7 @@ const LOG_NAMES = [
     'upload' => 'Fotos hochgeladen', 'photos_action' => 'Fotos bearbeitet', 'order_note' => 'Bestellnotiz geändert', 'product_save' => 'Produkt gespeichert',
     'product_delete' => 'Produkt gelöscht', 'password' => 'Passwort geändert', 'import_job_save' => 'Import geprüft', 'import_job_delete' => 'Import gelöscht',
     'import_rescan' => 'Import neu eingelesen', 'auto_save' => 'Automatik geändert', 'mail_tpl_save' => 'Mailvorlage geändert', 'mail_test' => 'Testmail', 'kg_run' => 'Schritt ausgelöst',
-    'system_update' => 'Update angestoßen', 'calc_save' => 'Preiskalkulation geändert', 'final_done' => 'Fertige Dateien im Browser hochgeladen',
+    'system_update' => 'Update angestoßen', 'dl_resend' => 'Download-Link erneut gesendet', 'dl_extend' => 'Download-Link verlängert', 'calc_save' => 'Preiskalkulation geändert', 'final_done' => 'Fertige Dateien im Browser hochgeladen',
     'export_lab' => 'Stückliste exportiert', 'export_edit' => 'Bearbeitungsliste exportiert', 'pdf' => 'PDF erstellt', 'child_info' => 'Auskunft zu einem Kind erstellt',
 ];
 $logSkip = ['order_status', 'order_mail', 'settings_save']; // protokollieren selbst genauer
@@ -737,6 +737,10 @@ case 'order':
 case 'order_status':
     $ids = array_map('intval', (array)($_POST['order'] ?? [$id]));
     $st = $_POST['status'] ?? '';
+    if (!empty($_GET['paid']) && $id) { // ein Klick „Als bezahlt markieren“
+        $ids = [$id];
+        $st = 'bezahlt';
+    }
     if (isset(ORDER_STATUS[$st]) && $ids) {
         $ph = implode(',', array_fill(0, count($ids), '?'));
         q("UPDATE orders SET status = ?, paid_at = CASE WHEN ? IN ('bezahlt', 'in_produktion', 'ausgeliefert') AND paid_at IS NULL THEN CURRENT_TIMESTAMP ELSE paid_at END WHERE id IN ($ph)",
@@ -756,6 +760,25 @@ case 'order_status':
             }
         }
         flash($msg);
+    }
+    redirect($_POST['back'] ?? 'admin.php');
+
+case 'dl_resend': // Download-Link (erneut) per Mail schicken
+    $o = row('SELECT * FROM orders WHERE id = ?', [$id]);
+    if ($o) {
+        q('UPDATE deliveries SET sent_at = NULL WHERE order_id = ?', [$id]);
+        $r = deliveries_run(row('SELECT * FROM kindergartens WHERE id = ?', [$o['kg_id']]));
+        $d = delivery_for($id);
+        flash($d && $d['sent_at'] ? 'Download-Link an ' . $o['email'] . ' verschickt.' : 'Konnte nicht verschickt werden (bezahlt? alle Dateien fertig? E-Mail gültig?).', $d && $d['sent_at'] ? 'ok' : 'warn');
+    }
+    redirect($_POST['back'] ?? 'admin.php');
+
+case 'dl_extend': // Gültigkeit des Download-Links um 30 Tage verlängern (ab heute bzw. ab Ablauf, je nachdem, was später ist)
+    $d = delivery_for($id);
+    if ($d) {
+        $base = max(time(), $d['expires_at'] ? strtotime($d['expires_at']) : 0);
+        q('UPDATE deliveries SET expires_at = ? WHERE id = ?', [date('Y-m-d', strtotime('+30 days', $base)), $d['id']]);
+        flash('Download-Link gültig bis ' . date_de(date('Y-m-d', strtotime('+30 days', $base))) . '.');
     }
     redirect($_POST['back'] ?? 'admin.php');
 
@@ -808,7 +831,7 @@ case 'lab_zip': // Labor-Ordner als ZIP herunterladen
     $kg = $b ? kg_or_404((int)$b['kg_id']) : null;
     $zip = $b ? lab_zip($b, $kg) : null;
     if (!$zip) {
-        flash('Der Labor-Ordner ist nicht mehr vorhanden.', 'err');
+        flash('Die Labor-Ausgabe ist nicht mehr vorhanden.', 'err');
         redirect($kg ? 'admin.php?a=kg&tab=orders&id=' . $kg['id'] . '#ablauf' : 'admin.php');
     }
     header('Content-Type: application/zip');
@@ -1384,7 +1407,7 @@ case 'kg_run': // Schritte nach dem Bestellschluss von Hand auslösen
     } elseif ($step === 'lab' || $step === 'lab_force') {
         finals_scan($id);
         $r = lab_build($kg, $step === 'lab_force');
-        flash(($r['ok'] ? 'Labor-Ordner erstellt – ' : '') . $r['msg'], $r['ok'] ? 'ok' : 'warn');
+        flash(($r['ok'] ? 'Labor-Ausgabe erstellt – ' : '') . $r['msg'], $r['ok'] ? 'ok' : 'warn');
     } elseif ($step === 'reopen') {
         q('UPDATE kindergartens SET closed_at = NULL WHERE id = ?', [$id]);
         flash('Abschluss zurückgesetzt.');

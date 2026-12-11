@@ -2,6 +2,31 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.7.0
+Eltern:
+- Galerie: Bestellschluss und Bezahlung klein unter dem Namen, Fotos beginnen weiter oben; Herz reagiert sofort
+- Lightbox: wischen, gut sichtbare Pfeile, Seite dahinter bleibt stehen, sanftes Einblenden
+- Paket wählen: das gewählte Paket hat einen kräftigen Knopf „Mit … weiter →“; Upgrade-Hinweis ruhiger
+- Paket füllen: die Plätze rücken nach, der nächste freie Platz steht vorne; „✓ Gewählt“ als Etikett
+- Extras: kein Produkt vorausgewählt, Hinzufügen erst nach der Auswahl, kein doppeltes Hinzufügen; großes Bild SW bzw. halb Farbe / halb SW; am Handy übersichtliche Zeilen; Hinweis, wie man weitere Fotos dazunimmt
+- Übersicht: „Verbindlich bestellen“ mit Ladeanzeige und gegen Doppelklick gesperrt; ohne Paket kein „Paket: keines“ / „Datei-Upgrade: nein“
+- Produktnamen überall gleich, Einzahl richtig („1 Lieblingsfoto“), „€“ bricht nicht mehr allein um
+- Arabisch/Farsi: Formate wie 13×18 richtig herum; Türkisch einheitlich in der Sie-Form
+- Abgelaufener Download-Link: eigene Seite mit Erklärung und Kontakt; Mail mit klickbarer Telefonnummer und E-Mail
+- Handy: größere Tippflächen, Notch, Code-Eingabe ohne Autokorrektur, Hauptknöpfe in voller Breite, bessere Kontraste
+- Anmeldung: Längenbegrenzung der Felder, Danke-Seite am Handy lesbar
+
+Admin:
+- Ein Upload für alle bearbeiteten Bilder: Datei-Download und Zuschnitte gemeinsam, der Server verteilt sie
+- „Labor-Ordner“ heißt jetzt „Labor-Ausgabe“ (Austausch/Labor-Ausgabe)
+- Die Galerie behält die Import-Vorschau; fertige Dateien sind nur für den Download-Link
+- Datei-Download zählt nur Fotos, die als Datei bestellt sind
+- Neu: Download-Zugänge – je Bestellung Stand, gültig bis, zuletzt heruntergeladen, Link kopieren, erneut senden, verlängern (auch in der Bestellung)
+- Bestellungen: Liste oben, „✓ bezahlt“ mit einem Klick, offener Betrag farbig
+- „% der Karten“ zählt Kinder; Einzahl („1 Karte“, „1 Abzug“)
+- PDFs und Drucke in A4 ohne abgeschnittene Spalten
+- Kunde löschen im roten Gefahrenbereich unten; Menü bricht nicht mehr um
+
 ## 2.6.2
 - Bestellpositionen: PDF funktioniert wieder
 - CSV der Ansicht „Je Foto“: je Produkt eine Überschrift, darunter die Fotos dieses Produkts, dann das nächste Produkt (Reihenfolge wie Vorlagen & Produkte)

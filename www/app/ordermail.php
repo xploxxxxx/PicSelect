@@ -133,22 +133,22 @@ function summary_html(array $s, callable $img, array $edit = [], bool $mail = fa
     if ($s['pkg']) {
         $h .= $sec(t('Paket') . ': ' . $s['pkg']['name'], 'pkg', money($s['pkg']['price']));
         foreach ($s['pkg']['rows'] as $r) {
-            $h .= '<tr>' . $th((int)$r['photo'], (string)$r['file'], !empty($r['bw'])) . '<td colspan="2">' . ($r['group'] ? '<b>' . h(t('Gruppenfoto')) . '</b> · ' : '') . h(implode(', ', $r['what'])) . bw_tag(!empty($r['bw'])) . '</td><td class="sn"></td></tr>';
+            $h .= '<tr>' . $th((int)$r['photo'], (string)$r['file'], !empty($r['bw'])) . '<td colspan="2">' . ($r['group'] ? '<b>' . h(t('Gruppenfoto')) . '</b> · ' : '') . h(implode(', ', $r['what'])) . bw_tag(!empty($r['bw']) && !preg_match('/\bSW\b/u', implode(' ', $r['what']))) . '</td><td class="sn"></td></tr>';
         }
         if (!empty($s['pkg']['group_pending'])) {
             $h .= '<tr>' . $th(null, '') . '<td colspan="2"><b>' . h(t('Gruppenfoto')) . '</b> · ' . h($s['pkg']['group_pending']) . ' · <span class="smuted">' . h(t('folgt')) . '</span></td><td class="sn"></td></tr>';
         }
-    } else {
-        $h .= $sec(t('Paket'), 'pkg') . '<tr><td colspan="5" class="snone">' . h(t('keines')) . '</td></tr>';
     }
-    // Datei-Upgrade
-    $h .= $sec(t('Datei-Upgrade'), 'dig', $s['dig'] ? money($s['dig']['price']) : '');
-    $h .= '<tr><td colspan="5" class="snone">' . h($s['dig'] ? dig_text($s['dig']) : t('nein')) . '</td></tr>';
+    // Datei-Upgrade: nur, wenn gewählt oder (vor dem Bestellen) angeboten
+    if ($s['dig'] || !empty($s['digOffer'])) {
+        $h .= $sec(t('Datei-Upgrade'), 'dig', $s['dig'] ? money($s['dig']['price']) : '');
+        $h .= '<tr><td colspan="5" class="snone">' . h($s['dig'] ? dig_text($s['dig']) : t('nein')) . '</td></tr>';
+    }
     // Einzeln
     $h .= $sec(t('Einzeln dazu'), 'items');
     if ($s['items']) {
         foreach ($s['items'] as $i) {
-            $h .= '<tr>' . $th((int)$i['photo'], (string)$i['file'], !empty($i['bw'])) . '<td>' . h($i['label']) . bw_tag(!empty($i['bw'])) . ($i['note'] !== '' ? ' <span class="smuted">(' . h($i['note']) . ')</span>' : '') . '</td>' .
+            $h .= '<tr>' . $th((int)$i['photo'], (string)$i['file'], !empty($i['bw'])) . '<td>' . h($i['label']) . bw_tag(!empty($i['bw']) && !preg_match('/\bSW\b/u', (string)$i['label'])) . ($i['note'] !== '' ? ' <span class="smuted">(' . h($i['note']) . ')</span>' : '') . '</td>' .
                 '<td class="sq">' . (int)$i['qty'] . '×</td><td class="sn">' . money($i['unit'] * $i['qty']) . '</td></tr>';
         }
     } else {
@@ -171,25 +171,23 @@ function summary_mail_html(array $s, callable $img): string
     if ($s['pkg']) {
         $h .= $sec(t('Paket') . ': ' . $s['pkg']['name'], money($s['pkg']['price']));
         foreach ($s['pkg']['rows'] as $r) {
-            $h .= '<tr>' . $pic((int)$r['photo'], !empty($r['bw'])) . '<td colspan="2" style="' . $td . '">' . ($r['group'] ? '<b>' . h(t('Gruppenfoto')) . '</b> · ' : '') . h(implode(', ', $r['what'])) . bw_tag(!empty($r['bw']), true) .
+            $h .= '<tr>' . $pic((int)$r['photo'], !empty($r['bw'])) . '<td colspan="2" style="' . $td . '">' . ($r['group'] ? '<b>' . h(t('Gruppenfoto')) . '</b> · ' : '') . h(implode(', ', $r['what'])) . bw_tag(!empty($r['bw']) && !preg_match('/\bSW\b/u', implode(' ', $r['what'])), true) .
                 $small('<span dir="ltr">' . h((string)$r['file']) . '</span>') . '</td></tr>';
         }
         if (!empty($s['pkg']['group_pending'])) {
             $h .= '<tr>' . $pic(null) . '<td colspan="2" style="' . $td . '"><b>' . h(t('Gruppenfoto')) . '</b> · ' . h($s['pkg']['group_pending']) . $small(h(t('folgt'))) . '</td></tr>';
         }
-    } else {
-        $h .= $sec(t('Paket')) . $plain(t('keines'));
     }
-    $h .= $sec(t('Datei-Upgrade'), $s['dig'] ? money($s['dig']['price']) : '') . $plain($s['dig'] ? dig_text($s['dig']) : t('nein'));
-    $h .= $sec(t('Einzeln dazu'));
+    if ($s['dig']) {
+        $h .= $sec(t('Datei-Upgrade'), money($s['dig']['price'])) . $plain(dig_text($s['dig']));
+    }
     if ($s['items']) {
+        $h .= $sec($s['pkg'] ? t('Einzeln dazu') : t('Einzeln'));
         foreach ($s['items'] as $i) {
-            $h .= '<tr>' . $pic((int)$i['photo'], !empty($i['bw'])) . '<td style="' . $td . '">' . h($i['label']) . bw_tag(!empty($i['bw']), true) . ($i['note'] !== '' ? ' <span style="font-size:12px;color:#6e6e73">(' . h($i['note']) . ')</span>' : '') .
+            $h .= '<tr>' . $pic((int)$i['photo'], !empty($i['bw'])) . '<td style="' . $td . '">' . h($i['label']) . bw_tag(!empty($i['bw']) && !preg_match('/\bSW\b/u', (string)$i['label']), true) . ($i['note'] !== '' ? ' <span style="font-size:12px;color:#6e6e73">(' . h($i['note']) . ')</span>' : '') .
                 $small('<span dir="ltr">' . h((string)$i['file']) . '</span> · ' . (int)$i['qty'] . '×') . '</td>' .
                 '<td style="' . $td . 'text-align:right;white-space:nowrap;font-weight:600">' . money($i['unit'] * $i['qty']) . '</td></tr>';
         }
-    } else {
-        $h .= $plain(t('keine'));
     }
     $h .= '<tr><td colspan="2" style="padding:14px 6px 4px;font-weight:800;font-size:16px">' . h(t('Gesamt (inkl. MwSt.):')) . '</td>' .
         '<td style="padding:14px 6px 4px;font-weight:800;font-size:16px;text-align:right;white-space:nowrap">' . money($s['total']) . '</td></tr>';
@@ -241,8 +239,8 @@ function order_mail_parts(array $orderIds, bool $forAdmin = false): array
     $subject = $forAdmin ? 'Neue Bestellung ' . $nos . ' (' . $o0['parent_name'] . ')' : t('Deine Fotobestellung bei {studio}', ['studio' => $studio]) . ' – ' . $nos;
     $dir = lang_dir();
     $h = '<!doctype html><html lang="' . h(lang()) . '" dir="' . $dir . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>' . summary_css() . '</style></head>' .
-        '<body style="margin:0;background:#f6f4f0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2328">' .
-        '<div style="max-width:640px;margin:0 auto;padding:20px 12px"><div style="background:#fff;border:1px solid #e4e0d8;border-radius:10px;padding:22px">' .
+        '<body style="margin:0;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2328">' .
+        '<div style="max-width:640px;margin:0 auto;padding:20px 12px"><div style="background:#fff;border:1px solid #e5e5ea;border-radius:10px;padding:22px">' .
         '<div style="border-bottom:2px solid #2f6f5e;padding-bottom:12px;margin-bottom:16px">' . ($logo ?: '<div style="font-size:20px;font-weight:700">' . h($studio) . '</div>') . '</div>';
     if ($forAdmin) {
         $h .= '<p style="margin-top:0"><b>' . h($o0['parent_name']) . '</b>' . ($o0['email'] ? ' · ' . h($o0['email']) : '') . ($o0['phone'] ? ' · ' . h($o0['phone']) : '') .
@@ -269,9 +267,17 @@ function order_mail_parts(array $orderIds, bool $forAdmin = false): array
     if ($forAdmin) {
         $h .= '<p><a href="' . h(base_url() . '/admin.php?a=order&id=' . (int)$orderIds[0]) . '">Bestellung im Admin öffnen</a></p>';
     } else {
-        $h .= '<p><a href="' . h(base_url() . '/?c=' . $o0['code'] . '&lang=' . lang()) . '" style="display:inline-block;background:#2f6f5e;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px">' . h(t('Zur Galerie')) . '</a></p>';
+        $h .= '<p><a href="' . h(base_url() . '/?c=' . $o0['code'] . '&lang=' . lang()) . '" style="display:inline-block;background:#2f6f5e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700;line-height:20px">' . h(t('Zur Galerie')) . '</a></p>';
     }
-    $h .= '</div><div style="font-size:12px;color:#6b6f76;padding:14px 6px;line-height:1.6"><b>' . h($studio) . '</b><br>' . h(implode(' · ', studio_contact_lines())) .
+    $h .= '</div><div style="font-size:12px;color:#6b6f76;padding:14px 6px;line-height:1.6"><b>' . h($studio) . '</b><br>' . implode(' · ', array_map(function ($l) {
+        if (filter_var($l, FILTER_VALIDATE_EMAIL)) {
+            return '<a href="mailto:' . h($l) . '" style="color:#6b6f76">' . h($l) . '</a>';
+        }
+        if (preg_match('/^\+?[\d\s\/()-]{6,}$/', $l)) {
+            return '<a href="tel:' . h(preg_replace('/[^0-9+]/', '', $l)) . '" style="color:#6b6f76">' . h($l) . '</a>';
+        }
+        return h($l);
+    }, studio_contact_lines())) .
         (setting('contact') !== '' ? '<br>' . h(setting('contact')) : '') . '<br><a href="' . h(base_url() . '/index.php?p=datenschutz') . '" style="color:#6b6f76">' . h(t('Datenschutz')) . '</a> · <a href="' . h(base_url() . '/index.php?p=impressum') . '" style="color:#6b6f76">' . h(t('Impressum')) . '</a></div></div></body></html>';
     // Textfassung für Mail-Programme ohne HTML
     $txt = ($forAdmin ? '' : t('Danke für deine Bestellung!') . "\n\n");

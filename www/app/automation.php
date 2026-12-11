@@ -589,10 +589,10 @@ function export_edit(array $kg): array
     file_put_contents($dir . '/LIESMICH.txt', "Bestellte Fotos: " . count($list) . " (Stand " . date('d.m.Y H:i') . ")\n\n" .
         "1. Am Mac „PicSelect Bearbeitung holen“ starten: holt die Originale (RAW) dieser Fotos in einen lokalen Ordner.\n" .
         "2. Bearbeiten und als JPG mit unverändertem Dateinamen exportieren nach:\n   Austausch/Fertig/" . kg_folder($kg) . "/" . FILE_FOLDER . "/\n" .
-        "   (ungeschnitten – für die Galerie und die Downloads der Eltern)\n" .
+        "   (ohne Zuschnitt – nur für den Download-Link der Eltern)\n" .
         "3. Je Produkt zuschneiden und exportieren nach:\n   Austausch/Fertig/" . kg_folder($kg) . "/<Produktname>/   (siehe zuschnitt.csv)\n" .
         "   SW-Produkte mit Zusatz im Dateinamen, z. B. 1234_SW.jpg.\n" .
-        "4. Der Server prüft alles, ersetzt die Vorschauen, verschickt die Download-Links und erstellt auf Knopfdruck den Labor-Ordner.\n\n" .
+        "4. Der Server prüft alles, verschickt die Download-Links und erstellt auf Knopfdruck die Labor-Ausgabe.\n\n" .
         "bearbeitung.csv = alle ausgewählten Fotos (jedes einmal), stueckliste.csv = welches Foto in welchem Produkt wie oft,\n" .
         "zuschnitt.csv = welche Fotos je Produkt zuzuschneiden sind.\n");
     // Zielordner gleich anlegen: „Datei-Download“ (ohne Zuschnitt) und je bestelltem Produkt ein Ordner für die Zuschnitte
@@ -601,7 +601,7 @@ function export_edit(array $kg): array
         @mkdir($fertig . '/' . $folder, 0775, true);
     }
     file_put_contents($fertig . '/LIESMICH.txt', "Fertige Fotos von „{$kg['name']}“ (JPG, Dateiname wie beim Import):\n\n" .
-        FILE_FOLDER . "/   fertig bearbeitet für den Datei-Download (ohne Zuschnitt) – ersetzt auch die Vorschau in der Galerie\n" .
+        FILE_FOLDER . "/   fertig bearbeitet für den Datei-Download (ohne Zuschnitt), nur für den Download-Link der Eltern\n" .
         "<Produktname>/    deine Zuschnitte für dieses Produkt (z. B. „Foto 13×18 SW/1234_SW.jpg“)\n\n" .
         "Welche Fotos in welches Produkt gehören: Austausch/Bearbeitung/" . kg_folder($kg) . "/zuschnitt.csv\n");
     q('UPDATE kindergartens SET edit_exported_at = CURRENT_TIMESTAMP WHERE id = ?', [$kg['id']]);
@@ -638,7 +638,9 @@ function close_due(): int
 /** Bestellte Fotos eines Kunden, die als fertige Datei vorliegen bzw. noch fehlen. */
 function finals_status(int $kgId): array
 {
-    $ids = array_values(array_filter(array_map(fn($r) => (int)$r['photo_id'], ordered_photos($kgId))));
+    // nur Fotos, die als Datei bestellt sind (Datei-Upgrade, Datei, Abzug + Datei) – für den Download-Link
+    $ids = array_map('intval', array_column(rows("SELECT DISTINCT i.photo_id FROM order_items i JOIN orders o ON o.id = i.order_id
+        WHERE o.kg_id = ? AND o.status <> 'storniert' AND i.photo_id IS NOT NULL AND lower(IFNULL(i.lab_code, '')) LIKE '%digital%'", [$kgId]), 'photo_id'));
     if (!$ids) {
         return ['ordered' => 0, 'done' => 0, 'missing' => []];
     }

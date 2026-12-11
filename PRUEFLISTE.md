@@ -233,3 +233,28 @@ Zum Abhaken in dieser Reihenfolge. Der Abschnitt „Testlauf“ ist der wichtigs
 - [ ] „Labor-Ordner erstellen“: Austausch/Labor/<Kunde>/Labor/13x18/… eine Datei je Abzug, labor.csv stimmt mit der Stückliste überein
 - [ ] Ordner in die Saal-Software ziehen, Anzahl vergleichen
 - [ ] Kuvert-Zettel: ein A5-Zettel pro Kind, Druck auf A5 (C5-Kuvert)
+
+## Neu in 2.7.0
+
+Eltern-Ansicht (am besten am Handy):
+- [ ] Galerie: Name, darunter klein Bestellschluss und Bezahlung – die Fotos beginnen weiter oben
+- [ ] Herz tippen → sofort rot; Lightbox: wischen, Pfeile gut sichtbar, Seite dahinter scrollt nicht
+- [ ] Paket wählen: gewähltes Paket mit Knopf „Mit … weiter →“, die anderen umrandet; Upgrade-Hinweis oben, ruhiger
+- [ ] Paket füllen: die Platzleiste rückt nach, der nächste freie Platz steht vorne; „✓ Gewählt“ als grünes Etikett
+- [ ] Extras: kein Produkt vorausgewählt, „+ Hinzufügen“ erst nach der Auswahl; Doppeltipp fügt nur eins hinzu
+- [ ] Extras: nur SW gewählt → großes Bild SW; Farbe und SW → Bild halb Farbe, halb SW; am Handy Name links, Preis rechts, − 1 + darunter
+- [ ] Extras: Hinweis „Ein anderes Foto dazunehmen? …“ mit Link zur Galerie
+- [ ] Übersicht: „Verbindlich bestellen“ volle Breite, zeigt „Wird gesendet …“, zweimal tippen bestellt nur einmal
+- [ ] Gruppenbild-Bestellung ohne Paket: kein „Paket: keines“ / „Datei-Upgrade: nein“ in Übersicht und Mail
+- [ ] Arabisch: „13×18“ in der richtigen Reihenfolge; Türkisch durchgehend in der Sie-Form
+- [ ] Abgelaufener Download-Link → Seite mit Erklärung, Telefon und E-Mail
+
+Admin:
+- [ ] Bestellungen: die Liste steht oben, „✓ bezahlt“ je Zeile, offener Betrag farbig
+- [ ] Nach dem Bestellschluss: Schritt 3 „Bearbeitete Bilder hochladen“ – Datei-Download und Zuschnitte in einem Upload; Datei-Download zählt nur als Datei bestellte Fotos
+- [ ] Schritt 4 „Labor-Ausgabe erstellen“ → Austausch/Labor-Ausgabe/<Kunde>/Labor-Ausgabe/…
+- [ ] Galerie zeigt nach dem Upload weiter die Import-Vorschau
+- [ ] Download-Zugänge: Filter, Link kopieren, erneut senden, verlängern, zuletzt heruntergeladen; auch in der Bestellung
+- [ ] Übersicht: „% der Karten“ zählt Kinder, nicht Bestellungen; „1 Karte“ statt „1 Karten“
+- [ ] Kassaliste/PDF in A4 ohne abgeschnittene Spalten
+- [ ] Kunde löschen steht unten im roten Gefahrenbereich; Menü bricht bei 1280 px nicht um

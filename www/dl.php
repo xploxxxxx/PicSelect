@@ -8,8 +8,13 @@ header('X-Robots-Tag: noindex, nofollow');
 $token = preg_replace('/[^a-f0-9]/', '', (string)($_GET['t'] ?? ''));
 $d = $token ? row('SELECT d.*, o.order_no, o.child_id, o.kg_id FROM deliveries d JOIN orders o ON o.id = d.order_id WHERE d.token = ?', [$token]) : null;
 if (!$d || ($d['expires_at'] && time() > strtotime($d['expires_at'] . ' 23:59:59'))) {
-    http_response_code(404);
-    exit('Link ungültig oder abgelaufen.');
+    if (($_GET['s'] ?? '') === 't') {
+        http_response_code(404);
+        exit;
+    }
+    // verständliche Seite im Eltern-Layout statt nackter Fehlermeldung
+    header('Location: index.php?p=download&d=' . $token, true, 302);
+    exit;
 }
 $ids = order_digital_photos((int)$d['order_id']);
 $ph = $ids ? implode(',', array_fill(0, count($ids), '?')) : '0';
@@ -38,7 +43,7 @@ if (!empty($_GET['zip'])) {
         $zip->close();
         rename($zipPath . '.part', $zipPath);
     }
-    q('UPDATE deliveries SET downloads = downloads + 1 WHERE id = ?', [$d['id']]);
+    q('UPDATE deliveries SET downloads = downloads + 1, last_download_at = CURRENT_TIMESTAMP WHERE id = ?', [$d['id']]);
     $name = slug(($kg['name'] ?? 'Fotos') . ' ' . ($child ? trim($child['first_name'] . ' ' . $child['last_name']) : $d['order_no'])) . '.zip';
     header('Content-Type: application/zip');
     header('Content-Disposition: attachment; filename="' . $name . '"');
@@ -64,7 +69,7 @@ if (($_GET['s'] ?? '') === 't') { // kleine Vorschau
     readfile($thumb);
     exit;
 }
-q('UPDATE deliveries SET downloads = downloads + 1 WHERE id = ?', [$d['id']]);
+q('UPDATE deliveries SET downloads = downloads + 1, last_download_at = CURRENT_TIMESTAMP WHERE id = ?', [$d['id']]);
 header('Content-Type: image/jpeg');
 header('Content-Disposition: attachment; filename="' . $fileName($p) . '"');
 header('Content-Length: ' . filesize($src));

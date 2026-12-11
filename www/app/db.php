@@ -522,6 +522,13 @@ SQL);
         $pdo->exec('PRAGMA user_version = 15');
         $pdo->commit();
     }
+    if ($v < 16) {
+        // 2.7: Download-Zugänge (zuletzt heruntergeladen)
+        $pdo->beginTransaction();
+        $pdo->exec('ALTER TABLE deliveries ADD COLUMN last_download_at TEXT');
+        $pdo->exec('PRAGMA user_version = 16');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

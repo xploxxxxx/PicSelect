@@ -189,3 +189,119 @@ html:has(body.eltern){background:#f5f5f7;scroll-padding:72px 0 110px}
 .bwnote{font-size:12px;color:var(--muted,#6b6f76);margin:6px 0 0}
 .bwprev img{filter:grayscale(1)}
 .xline .xbw{width:28px;height:34px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-inline-end:6px}
+
+/* ---- 2.7: Feinschliff nach Test- und Design-Prüfung ---- */
+/* Handy-Grundlagen: kein grauer Blitz beim Antippen, keine Verzögerung */
+html:has(body.eltern){-webkit-tap-highlight-color:transparent}
+.eltern button,.eltern a,.eltern .btn,.eltern select,.eltern label{touch-action:manipulation}
+.eltern main{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+
+/* Knöpfe: kräftig = Hauptweg, umrandet = Alternative, Textlink = zurück */
+.eltern .btn.big{min-height:50px;padding:13px 22px;font-size:1.02rem;justify-content:center}
+.eltern .btn.outline{background:#fff;color:var(--accent);border:1.5px solid var(--accent)}
+@media (hover:hover) and (pointer:fine){.eltern .btn.outline:hover{background:var(--accent-soft)}}
+.eltern .linkbtn{background:none;border:0;padding:10px 4px;min-height:44px;color:var(--accent);font:inherit;font-size:.9rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.eltern .btn.loading{opacity:.8;cursor:progress}
+.eltern .btn.loading::before{content:"";width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;margin-inline-end:8px;
+  display:inline-block;vertical-align:-3px;animation:spin 700ms linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.eltern .btn[disabled]{opacity:.45;cursor:default}
+@media (max-width:560px){
+  .eltern .mainact{flex-direction:column;align-items:stretch}
+  .eltern .mainact .btn,.eltern .nextend .btn,.eltern .nextend form{width:100%;justify-content:center}
+}
+
+/* Upgrade-Hinweis: bleibt oben, aber ruhiger */
+.eltern .upbar{border:0;background:var(--card);box-shadow:0 0 0 1px var(--line),var(--shadow)}
+.eltern .upbar-btns{align-items:center}
+.eltern .upbar .btn.small{min-height:44px}
+
+/* Kontraste: Feldrahmen und Fortschritt mindestens 3:1 */
+.eltern input[type=text],.eltern input[type=email],.eltern input[type=tel],.eltern input[type=password],.eltern select,.eltern textarea{border:1px solid #8e8e93}
+.eltern input:focus,.eltern select:focus,.eltern textarea:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.stepbar li{background:#c7c7cc}
+.stepbar li.done{background:color-mix(in srgb,var(--accent) 60%,#c7c7cc)}
+.stepbar li a{inset:-20px 0}
+
+/* Galerie-Einstieg kompakt: Fotos gleich sichtbar */
+.eltern .galh1{margin:.2em 0 .1em}
+.eltern .galsub{margin:0 0 12px;line-height:1.5}
+.eltern .galsub a{white-space:nowrap}
+.eltern .galh2{font-size:1.1rem;margin:.6em 0 .2em}
+
+/* Paket füllen: „Gewählt“ als klares Abzeichen statt ausgegrautem Knopf */
+.eltern .chosen{display:flex;flex:1;align-items:center;justify-content:center;min-height:44px;border-radius:12px;background:var(--accent);color:#fff;font-weight:600}
+
+/* Lightbox: Einblenden, dunklere Pfeile, Seite dahinter steht still */
+html.lbopen,html.lbopen body{overflow:hidden}
+.eltern .lightbox{touch-action:pan-y}
+.eltern .lightbox img{max-height:92vh;max-height:92dvh}
+.eltern .lightbox .prev,.eltern .lightbox .next,.eltern .lightbox .x{background:rgba(0,0,0,.45);box-shadow:0 0 0 1px rgba(255,255,255,.15)}
+.eltern .lightbox .lbheart{min-height:44px}
+@media (prefers-reduced-motion:no-preference){.eltern .lightbox.on{animation:lbin 180ms cubic-bezier(.23,1,.32,1)}.eltern .lightbox.on img{animation:lbimg 180ms cubic-bezier(.23,1,.32,1)}}
+@media (prefers-reduced-motion:reduce){.eltern .lightbox.on{animation:lbin 120ms linear}}
+@keyframes lbin{from{opacity:0}}
+@keyframes lbimg{from{transform:scale(.98)}}
+
+/* Häkchen mit hängendem Einzug (Bestellen, Fragebogen) */
+.eltern label.agree{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:12px}
+.eltern label.agree input{flex:0 0 22px;width:22px;height:22px;margin:1px 0 0}
+.eltern label.agree[hidden]{display:none}
+
+/* Extras: großes Bild farbig, SW oder geteilt; Hinweis unter der Liste */
+.xsplit{position:relative;display:block;width:76px;height:95px;border-radius:8px;overflow:hidden}
+.xsplit img{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:cover;border-radius:0!important}
+.xsplit img.r{clip-path:inset(0 0 0 50%)}
+.xsplit::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff}
+.eltern .xnote{display:block;font-size:.8rem;color:var(--muted);font-weight:400}
+.eltern .xfile{color:var(--muted);font-size:.82rem}
+.eltern .xadd select{min-width:0;flex:1 1 200px}
+.eltern .xadd .btn{min-height:44px}
+.eltern .xmore{margin:10px 4px 0}
+
+/* Extras am Handy: Bild und Dateiname oben, darunter jede Produktzeile über die volle Breite */
+@media (max-width:640px){
+  .eltern .xtab,.eltern .xtab tbody{display:block}
+  .eltern .xtab tr{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .eltern .xtab tr:last-child{border-bottom:0}
+  .eltern .xtab td{display:block;padding:0;border:0}
+  .eltern .xtab td.xmain{display:contents}
+  .eltern .xth img,.eltern .xsplit{width:96px;height:120px}
+  .eltern .xname{grid-column:2;align-self:center;margin:0}
+  .eltern .xline,.eltern .xadd{grid-column:1 / -1}
+  .eltern .xline{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name preis" "menge menge";gap:6px 12px;padding:10px 0 4px;margin-top:8px}
+  .eltern .xline .xprod{grid-area:name;word-break:normal;overflow-wrap:anywhere;font-weight:500}
+  .eltern .xline .xprice{grid-area:preis;align-self:start}
+  .eltern .xline form.qty{grid-area:menge;justify-self:end}
+  .eltern .xline form.qty button{width:40px;height:40px}
+  .eltern .xadd{margin-top:10px}
+  .eltern .xadd select,.eltern .xadd .btn{flex:1 1 100%;width:100%;justify-content:center}
+}
+
+/* Danke-Seite der Anmeldung am Handy: Liste statt enger Tabelle */
+@media (max-width:640px){
+  .eltern table.regdone,.eltern table.regdone tbody{display:block}
+  .eltern table.regdone tr:first-child{display:none}
+  .eltern table.regdone tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}
+  .eltern table.regdone td{display:block;border:0;padding:0;word-break:normal;overflow-wrap:anywhere}
+  .eltern table.regdone td:nth-child(2){color:var(--muted);font-size:.9rem}
+}
+
+/* Tippflächen mindestens 44 px */
+.eltern .langsw select{min-height:40px}
+.cartbtn{width:44px;height:44px}
+.eltern .sedit{display:inline-block;padding:12px 6px;margin:-12px 0}
+.eltern footer.foot a{display:inline-block;padding:10px 2px}
+.tip summary{width:32px;height:32px}
+
+/* Kleine Handys: Studioname nicht abschneiden */
+@media (max-width:380px){
+  .eltern header.top .brand{font-size:.82rem}
+  .eltern .langsw select{max-width:5.6rem;padding-left:10px;padding-right:22px}
+}
+
+/* Code-Eingabe auf der Startseite groß */
+.eltern .codebox input{font-size:1.4rem;letter-spacing:.15em;text-align:center}
+
+/* Gemischte Texte bei Arabisch & Co.: jeder Absatz nimmt die Richtung seines Inhalts (deutsche Paketbeschreibungen bleiben lesbar) */
+[dir=rtl] .eltern p,[dir=rtl] .eltern .pkg-name,[dir=rtl] .eltern .xname,[dir=rtl] .eltern .xprod,[dir=rtl] .eltern .slot span,[dir=rtl] .eltern .sumtab td{unicode-bidi:plaintext}

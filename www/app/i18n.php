@@ -89,7 +89,16 @@ function t(string $de, array $vars = []): string
         }
         $s = strtr($s, $r);
     }
-    return $s;
+    return bidi_formats($s);
+}
+
+/** Von rechts nach links (Arabisch …): Formate wie 13×18 als Einheit von links nach rechts, sonst erscheint „18×13“. */
+function bidi_formats(string $s): string
+{
+    if (lang_dir() !== 'rtl' || !preg_match('/\d\s*[x×]\s*\d/u', $s)) {
+        return $s;
+    }
+    return (string)preg_replace('/(?<!\x{2066})(\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?)/u', "\u{2066}$1\u{2069}", $s);
 }
 
 /** Wie t(), aber als HTML: der Text wird maskiert, die Werte in $vars werden unverändert (als HTML) eingesetzt. */
@@ -104,7 +113,7 @@ function th(string $de, array $vars = []): string
         }
         $s = strtr($s, $r);
     }
-    return $s;
+    return bidi_formats($s);
 }
 
 /** Übersetzte Mailvorlage [Betreff, Text] oder null (dann gilt die deutsche aus dem Admin). */

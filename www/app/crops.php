@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 const FILE_FOLDER = 'Datei-Download';
 const FILE_FOLDER_OLD = 'Datei'; // bis 2.6.1, wird weiter erkannt
+const LAB_FOLDER = 'Labor-Ausgabe'; // Austausch-Ordner für das Labor (bis 2.6: „Labor“)
 
 function is_file_folder(string $d): bool
 {
@@ -401,7 +402,7 @@ function photos_by_base(int $kgId): array
 /** Wo der Labor-Ordner eines Kunden liegt: im Austausch-Ordner (Syncthing), sonst im Datenordner (Download als ZIP). */
 function lab_root(array $kg): string
 {
-    $ex = exchange_dir('Labor', $kg);
+    $ex = exchange_dir(LAB_FOLDER, $kg);
     if ($ex) {
         return $ex;
     }
@@ -449,11 +450,11 @@ function lab_build(array $kg, bool $force = false): array
         }
     }
     if (!$todo) {
-        return ['ok' => false, 'msg' => 'Nichts Neues für das Labor – alles ist schon in einem Labor-Ordner.'];
+        return ['ok' => false, 'msg' => 'Nichts Neues für das Labor – alles ist schon in einer Labor-Ausgabe.'];
     }
     $no = 1 + (int)val('SELECT MAX(no) FROM lab_batches WHERE kg_id = ?', [$kgId]);
     $root = lab_root($kg);
-    $dir = $root . '/' . ($no === 1 ? 'Labor' : 'Nachbestellung-' . ($no - 1));
+    $dir = $root . '/' . ($no === 1 ? 'Labor-Ausgabe' : 'Nachbestellung-' . ($no - 1));
     if (is_dir($dir)) {
         $dir .= '_' . date('Ymd-His');
     }
@@ -490,7 +491,7 @@ function lab_build(array $kg, bool $force = false): array
     }
     $t .= 'Gesamt;;;' . array_sum($sum) . "\n";
     file_put_contents($dir . '/labor.csv', $t);
-    $readme = "Labor-Ordner " . $kg['name'] . ($no > 1 ? ' – Nachbestellung ' . ($no - 1) : '') . "\nStand " . date('d.m.Y H:i') . "\n\n";
+    $readme = "Labor-Ausgabe " . $kg['name'] . ($no > 1 ? ' – Nachbestellung ' . ($no - 1) : '') . "\nStand " . date('d.m.Y H:i') . "\n\n";
     foreach ($sum as $f => $n) {
         $readme .= str_pad($f, 24) . $n . " Abzüge\n";
     }

@@ -51,7 +51,7 @@ function base_url(): string
 
 function money(int $cents): string
 {
-    return bidi_ltr(number_format($cents / 100, 2, ',', '.') . ' €');
+    return bidi_ltr(number_format($cents / 100, 2, ',', '.') . "\u{00A0}€"); // geschütztes Leerzeichen: „€“ bricht nicht allein um
 }
 
 function parse_money(string $s): int
@@ -241,9 +241,12 @@ function photo_variant_bw(array $p, string $size): ?string
 
 function photo_variant(array $p, string $size): ?string
 {
-    // Ist das Foto fertig bearbeitet, ersetzt die fertige Datei das Original (auch in der Galerie)
-    $final = !empty($p['final_file']) ? MEDIA_DIR . '/finals/' . $p['final_file'] : '';
-    $src = $final !== '' && is_file($final) ? $final : photo_path($p);
+    // Seit 2.7 bleibt die Vorschau vom Import: fertige Dateien (Datei-Download) sind nur für den Download-Link der Eltern
+    $final = '';
+    $src = photo_path($p);
+    if (!is_file($src) && !empty($p['final_file']) && is_file(MEDIA_DIR . '/finals/' . $p['final_file'])) {
+        $src = $final = MEDIA_DIR . '/finals/' . $p['final_file']; // nur falls das Original fehlt
+    }
     if (!is_file($src)) {
         return null;
     }
@@ -710,21 +713,14 @@ function overflow_products(): array
     return array_values($out) ?: rows('SELECT * FROM products WHERE active = 1 ORDER BY sort, id LIMIT 3');
 }
 
-/** Kurzer Name eines Produkts für Knöpfe ("Foto 13×18" → "Abzug 13×18"); SW-Produkte mit „SW“ dahinter (in der Sprache der Eltern). */
+/** Name eines Produkts in den Extras – seit 2.7 überall derselbe Name wie in Übersicht, Mail und Admin (übersetzt). */
 function product_short(array $pr, bool $withBw = true): string
 {
-    $bw = $withBw && (int)($pr['preview_bw'] ?? 0) === 1 ? ' ' . t('SW') : '';
-    $codes = product_codes($pr);
-    if ($codes === ['digital']) {
-        return t('Datei');
+    $n = t((string)$pr['name']);
+    if ($withBw && (int)($pr['preview_bw'] ?? 0) === 1 && !preg_match('/\bSW\b/u', (string)$pr['name'])) {
+        $n .= ' ' . t('SW');
     }
-    if (count($codes) === 2 && in_array('digital', $codes, true)) {
-        return t('Abzug + Datei') . $bw;
-    }
-    if (count($codes) === 1 && preg_match('/^\d+x\d+$/', $codes[0])) {
-        return t('Abzug {format}', ['format' => bidi_ltr(str_replace('x', '×', $codes[0]))]) . $bw;
-    }
-    return t($pr['name']);
+    return $n;
 }
 
 function worker_log(string $msg, string $level = 'info'): void
@@ -806,12 +802,12 @@ function kg_process(array $kg): array
     $steps = [
         ['Gruppen & Pakete', 'groups', $n['groups'] > 0 && $n['packages'] > 0, $n['groups'] ? $n['groups'] . ' Gruppen' : 'noch keine'],
         ['Anmeldung', 'reg', $n['reg'] > 0, $n['reg'] . ' angemeldet'],
-        ['QR-Karten', 'cards', $n['cards'] > 0, $n['cards'] . ' Karten'],
+        ['QR-Karten', 'cards', $n['cards'] > 0, n_de((int)$n['cards'], 'Karte', 'Karten')],
         ['Fototag & Import', 'import', $n['photos'] > 0, $n['photos'] ? $n['photos'] . ' Fotos' : (shoot_dates($kg) ?: 'Datum offen')],
         ['Galerie freigeben', 'overview', !empty($kg['published_at']), !empty($kg['published_at']) ? 'online' : 'offline'],
         ['Bestellungen', 'orders', $closed, $n['orders'] . ' · bis ' . (date_de($kg['order_deadline']) ?: 'offen')],
         ['Bearbeiten', 'orders', $closed && $fs['ordered'] > 0 && !$fs['missing'], $fs['ordered'] ? ($fs['ordered'] - count($fs['missing'])) . ' von ' . $fs['ordered'] . ' fertig' : '–'],
-        ['Dateien & Download', 'orders', !empty($kg['downloads_released_at']), $n['sent'] . ' Links verschickt'],
+        ['Dateien & Download', 'orders', !empty($kg['downloads_released_at']), n_de((int)$n['sent'], 'Link', 'Links') . ' verschickt'],
     ];
     $out = [];
     $cur = null;
@@ -1028,4 +1024,10 @@ function delete_photo_files(array $p): void
     foreach (glob(MEDIA_DIR . '/crops/' . (int)$p['kg_id'] . '/' . (int)$p['id'] . '_*.jpg') ?: [] as $f) {
         @unlink($f);
     }
+}
+
+/** Zahl mit Einzahl/Mehrzahl (Admin, deutsch): n_de(1, 'Karte', 'Karten') = "1 Karte". */
+function n_de(int $n, string $one, string $many): string
+{
+    return $n . ' ' . ($n === 1 ? $one : $many);
 }

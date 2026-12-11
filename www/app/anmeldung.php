@@ -36,8 +36,12 @@ if ($post) {
     check_csrf();
 }
 if ($post && $isOpen) {
+    $maxLen = ['first_name' => 40, 'last_name' => 40, 'parent_name' => 80, 'parent_email' => 120, 'parent_phone' => 30];
     foreach ($f as $k => $_) {
         $f[$k] = trim((string)($_POST[$k] ?? ''));
+        if (isset($maxLen[$k])) {
+            $f[$k] = trim(mb_substr(preg_replace('/\s+/u', ' ', $f[$k]), 0, $maxLen[$k]));
+        }
     }
     if (trim((string)($_POST['website'] ?? '')) !== '') { // Honeypot gegen Bots
         redirect($self);
@@ -136,7 +140,7 @@ if (isset($_GET['ok']) && $done) {
     <div class="card" style="max-width:640px;margin:20px auto">
       <?php $allOff = !array_filter($list, fn($c) => !((int)$c['no_order'] && !(int)$c['consent_group'])); ?>
       <h1><?= h($allOff ? t('Danke, wir haben es vermerkt: Dein Kind wird nicht fotografiert.') : t('Danke, die Anmeldung ist bei uns!')) ?></h1>
-      <table>
+      <table class="regdone">
         <tr><th><?= h(t('Kind')) ?></th><th><?= h(t('Gruppe')) ?></th><th><?= h(t('Paket')) ?></th></tr>
         <?php foreach ($list as $c): ?>
         <tr><td><b><?= h(child_name($c)) ?></b></td><td><?= h($c['gname']) ?></td>
@@ -179,8 +183,8 @@ if (!$isOpen) {
     <div class="card">
       <h2 style="margin-top:0"><?= h(t('Dein Kind')) ?></h2>
       <div class="row">
-        <div><label for="fn"><?= h(t('Vorname')) ?></label><input type="text" id="fn" name="first_name" required value="<?= h($f['first_name']) ?>"></div>
-        <div><label for="ln"><?= h(t('Nachname')) ?></label><input type="text" id="ln" name="last_name" required value="<?= h($f['last_name']) ?>"></div>
+        <div><label for="fn"><?= h(t('Vorname')) ?></label><input type="text" id="fn" name="first_name" required maxlength="40" autocomplete="off" value="<?= h($f['first_name']) ?>"></div>
+        <div><label for="ln"><?= h(t('Nachname')) ?></label><input type="text" id="ln" name="last_name" required maxlength="40" autocomplete="off" value="<?= h($f['last_name']) ?>"></div>
       </div>
       <p class="small muted" style="margin-top:4px"><?= h(t('Bitte den Namen in lateinischer Schrift eintragen, so wie er im Kindergarten bekannt ist.')) ?></p>
       <?php if ($groups): ?>
@@ -256,10 +260,10 @@ if (!$isOpen) {
 
     <div class="card">
       <h2 style="margin-top:0"><?= h(t('Erziehungsberechtigte Person')) ?></h2>
-      <label for="pn"><?= h(t('Dein Name')) ?></label><input type="text" id="pn" name="parent_name" required autocomplete="name" value="<?= h($f['parent_name']) ?>">
+      <label for="pn"><?= h(t('Dein Name')) ?></label><input type="text" id="pn" name="parent_name" required maxlength="80" autocomplete="name" value="<?= h($f['parent_name']) ?>">
       <div class="row">
-        <div><label for="pe"><?= h(t('E-Mail (empfohlen: Bestätigung und Nachricht, wenn die Fotos online sind)')) ?></label><input type="email" id="pe" name="parent_email" autocomplete="email" dir="ltr" value="<?= h($f['parent_email']) ?>"></div>
-        <div><label for="pp"><?= h(t('Telefon (optional)')) ?></label><input type="tel" id="pp" name="parent_phone" autocomplete="tel" dir="ltr" value="<?= h($f['parent_phone']) ?>"></div>
+        <div><label for="pe"><?= h(t('E-Mail (empfohlen: Bestätigung und Nachricht, wenn die Fotos online sind)')) ?></label><input type="email" id="pe" name="parent_email" maxlength="120" autocomplete="email" dir="ltr" value="<?= h($f['parent_email']) ?>"></div>
+        <div><label for="pp"><?= h(t('Telefon (optional)')) ?></label><input type="tel" id="pp" name="parent_phone" maxlength="30" autocomplete="tel" dir="ltr" value="<?= h($f['parent_phone']) ?>"></div>
       </div>
     </div>
 
@@ -267,8 +271,8 @@ if (!$isOpen) {
       <h2 style="margin-top:0"><?= h(t('AGB und Einwilligung')) ?></h2>
       <?= lang_legal_note() ?>
       <div class="terms" lang="de" dir="ltr"><?= nl2br(h(setting('terms_text'))) ?></div>
-      <label style="font-weight:400"><input type="checkbox" name="agree_terms" required <?= isset($_POST['agree_terms']) ? 'checked' : '' ?>> <?= h(t('Ich habe die AGB gelesen und akzeptiere sie.')) ?></label>
-      <label style="font-weight:400" class="consentline"><input type="checkbox" name="agree_consent" required <?= isset($_POST['agree_consent']) ? 'checked' : '' ?>> <?= h(t(setting('consent_text'))) ?></label>
+      <label class="agree"><input type="checkbox" name="agree_terms" required <?= isset($_POST['agree_terms']) ? 'checked' : '' ?>><span><?= h(t('Ich habe die AGB gelesen und akzeptiere sie.')) ?></span></label>
+      <label class="agree consentline"><input type="checkbox" name="agree_consent" required <?= isset($_POST['agree_consent']) ? 'checked' : '' ?>><span><?= h(t(setting('consent_text'))) ?></span></label>
       <p class="small muted"><?= h(t('Die Fotos werden nicht für Werbung verwendet und nicht an Dritte weitergegeben, außer an das Fotolabor für die Abzüge.')) ?>
         <a href="index.php?p=datenschutz" target="_blank"><?= h(t('Datenschutzerklärung')) ?></a></p>
       <div class="actions"><button class="btn" id="regbtn" data-off="<?= h(t('Abmeldung senden')) ?>"><?= h(t('Verbindlich anmelden')) ?></button></div>

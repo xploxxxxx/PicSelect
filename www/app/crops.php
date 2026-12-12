@@ -27,7 +27,8 @@ function folder_key(string $d): string
         $d = strtr($d, ["a\u{0308}" => 'ä', "o\u{0308}" => 'ö', "u\u{0308}" => 'ü', "A\u{0308}" => 'Ä', "O\u{0308}" => 'Ö', "U\u{0308}" => 'Ü']);
     }
     $d = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $d)));
-    return str_replace(['×', '✕', '*'], 'x', $d);
+    $d = str_replace(['×', '✕', '*'], 'x', $d);
+    return (string)preg_replace('/(\d)\s*x\s*(\d)/u', '$1x$2', $d); // „20 x 30“ = „20x30“
 }
 
 /** Einheitlicher Ordnername: gibt es ein aktuelles Produkt mit gleichem Schlüssel, gilt dessen Ordnername. */
@@ -292,7 +293,8 @@ function crop_plan(array $positions): array
 function lab_format(array $p): string
 {
     $f = trim((string)$p['format']);
-    return folder_name($f !== '' ? $f : $p['folder']);
+    // nur echte Maße („13x18“, „20 x 30“) als Format, sonst der Ordner (z. B. „16x Fotosticker“ statt „16x“)
+    return folder_name(preg_match('/\d\s*[x×]\s*\d/u', $f) ? $f : $p['folder']);
 }
 
 /**
@@ -529,7 +531,7 @@ function lab_build(array $kg, bool $force = false): array
     file_put_contents($dir . '/labor.csv', $t);
     $readme = "Labor-Ausgabe " . $kg['name'] . ($no > 1 ? ' – Nachbestellung ' . ($no - 1) : '') . "\nStand " . date('d.m.Y H:i') . "\n\n";
     foreach ($sum as $f => $n) {
-        $readme .= str_pad($f, 24) . $n . " Abzüge\n";
+        $readme .= str_pad($f, 24) . $n . ($n === 1 ? " Abzug\n" : " Abzüge\n");
     }
     $readme .= "\nJede Datei ist ein Abzug (1234_2von3.jpg = zweiter von drei). In der Saal-Software das Format wählen,\n" .
         "den Ordner hineinziehen und die Anzahl mit der Summe oben vergleichen.\n";
@@ -558,7 +560,7 @@ function lab_build(array $kg, bool $force = false): array
         $st .= implode(';', array_map($clean, [lab_format($p), $p['base'] . $p['suffix'], $p['q'], implode(' | ', $list)])) . "\n";
     }
     file_put_contents($dir . '/sortierliste.csv', $st);
-    $ql = quality_list($kgId);
+    $ql = quality_list($kgId, 'lab|');
     if ($ql) {
         $readme .= "\nHINWEISE zu Auflösung oder Farbprofil (vor dem Bestellen prüfen):\n- " . implode("\n- ", $ql) . "\n";
     }
@@ -831,10 +833,13 @@ function quality_note(int $kgId, string $key, array $issues): void
     q('INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', ['quality_' . $kgId, json_encode($all, JSON_UNESCAPED_UNICODE)]);
 }
 
-function quality_list(int $kgId): array
+function quality_list(int $kgId, string $prefix = ''): array
 {
     $out = [];
-    foreach ((json_decode((string)val('SELECT v FROM settings WHERE k = ?', ['quality_' . $kgId]), true) ?: []) as $list) {
+    foreach ((json_decode((string)val('SELECT v FROM settings WHERE k = ?', ['quality_' . $kgId]), true) ?: []) as $key => $list) {
+        if ($prefix !== '' && !str_starts_with((string)$key, $prefix)) {
+            continue;
+        }
         foreach ((array)$list as $t) {
             $out[] = (string)$t;
         }
@@ -855,4 +860,41 @@ function profile_select(string $cur): string
         $o .= '<option value="' . $k . '"' . ($cur === $k ? ' selected' : '') . '>' . h($l) . '</option>';
     }
     return '<select name="color_profile" title="Farbprofil, das die Zuschnitte für dieses Produkt haben sollen">' . $o . '</select>';
+}
+
+/**
+ * Hinweise zu Auflösung und Farbprofil neu berechnen (z. B. nach geänderten Einstellungen):
+ * geht alle gespeicherten Zuschnitte und fertigen Dateien eines Kunden noch einmal durch.
+ */
+function quality_recheck(int $kgId): void
+{
+    $all = [];
+    $plan = crop_plan(positions($kgId));
+    $fmt = [];
+    foreach ($plan as $f => $pl) {
+        $fmt[folder_key($f)] = [$f, (string)($pl['format'] ?? '')];
+    }
+    foreach (rows('SELECT folder, file, src_name FROM crop_files WHERE kg_id = ?', [$kgId]) as $cf) {
+        $path = MEDIA_DIR . '/crops/' . $cf['file'];
+        $k = folder_key((string)$cf['folder']);
+        if (!is_file($path) || !isset($fmt[$k])) {
+            continue;
+        }
+        $iss = quality_issues($path, (string)$cf['src_name'], 'lab', $fmt[$k][0], $fmt[$k][1]);
+        if ($iss) {
+            $all['lab|' . $k . '|' . mb_strtolower((string)$cf['src_name'])] = $iss;
+        }
+    }
+    foreach (rows('SELECT orig_name, final_file FROM photos WHERE kg_id = ? AND final_file IS NOT NULL', [$kgId]) as $p) {
+        $path = MEDIA_DIR . '/finals/' . $p['final_file'];
+        if (!is_file($path)) {
+            continue;
+        }
+        $name = basename((string)$p['orig_name']);
+        $iss = quality_issues($path, $name, 'file');
+        if ($iss) {
+            $all['file|' . mb_strtolower($name)] = $iss;
+        }
+    }
+    q('INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', ['quality_' . $kgId, json_encode($all, JSON_UNESCAPED_UNICODE)]);
 }

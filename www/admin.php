@@ -87,7 +87,7 @@ const LOG_NAMES = [
     'upload' => 'Fotos hochgeladen', 'photos_action' => 'Fotos bearbeitet', 'order_note' => 'Bestellnotiz geändert', 'product_save' => 'Produkt gespeichert',
     'product_delete' => 'Produkt gelöscht', 'password' => 'Passwort geändert', 'import_job_save' => 'Import geprüft', 'import_job_delete' => 'Import gelöscht',
     'import_rescan' => 'Import neu eingelesen', 'auto_save' => 'Automatik geändert', 'mail_tpl_save' => 'Mailvorlage geändert', 'mail_test' => 'Testmail', 'kg_run' => 'Schritt ausgelöst',
-    'system_update' => 'Update angestoßen', 'dl_resend' => 'Download-Link erneut gesendet', 'child_card' => 'Karte nachträglich erstellt', 'dl_extend' => 'Download-Link verlängert', 'calc_save' => 'Preiskalkulation geändert', 'final_done' => 'Fertige Dateien im Browser hochgeladen',
+    'system_update' => 'Update angestoßen', 'dl_resend' => 'Download-Link erneut gesendet', 'child_card' => 'Karte nachträglich erstellt', 'child_absent' => '„War nicht da“ geändert', 'dl_extend' => 'Download-Link verlängert', 'calc_save' => 'Preiskalkulation geändert', 'final_done' => 'Fertige Dateien im Browser hochgeladen',
     'export_lab' => 'Stückliste exportiert', 'export_edit' => 'Bearbeitungsliste exportiert', 'pdf' => 'PDF erstellt', 'child_info' => 'Auskunft zu einem Kind erstellt',
 ];
 $logSkip = ['order_status', 'order_mail', 'settings_save']; // protokollieren selbst genauer
@@ -496,6 +496,18 @@ case 'expected_save':
     redirect('admin.php?a=kg&id=' . $id . '#stand');
 
 // ---- QR-Karten ---------------------------------------------------------------
+case 'child_absent': // Stand „war nicht da“ setzen oder aufheben
+    $c = row('SELECT * FROM children WHERE id = ?', [$id]);
+    if ($c && $post) {
+        $on = !empty($_POST['on']);
+        q('UPDATE children SET group_absent = ? WHERE id = ?', [$on ? 1 : 0, $id]);
+        if ($on) {
+            absent_mail($id);
+        }
+        flash($on ? 'Als „war nicht da“ vermerkt: keine Bestellung, keine Erinnerung, zählt nicht in der Statistik.' : '„War nicht da“ aufgehoben.');
+    }
+    redirect('admin.php?a=child&id=' . $id);
+
 case 'child_card': // Karte nachträglich erstellen (Keine Bestellung / nur Gruppenfoto)
     $c = row('SELECT * FROM children WHERE id = ?', [$id]);
     if ($c && $post) {
@@ -620,6 +632,11 @@ case 'final_upload': // fertig bearbeitete Datei im Browser hochladen (statt Aus
             }
         }
     }
+    // Datei in einem Unterordner, der weder Datei-Download noch ein Produkt ist: melden statt still als Datei übernehmen
+    $last = $dirs ? end($dirs) : '';
+    if ($last !== '' && count($dirs) > 1 && !is_file_folder($last) && !preg_match('/_k\d+$/', $last)) { // oberster gewählter Ordner = Kundenordner
+        json_out(['ok' => true, 'matched' => 0, 'issue' => 'Ordner „' . $last . '“ gehört zu keinem Produkt und ist nicht „' . FILE_FOLDER . '“ – Datei nicht übernommen']);
+    }
     $base = mb_strtolower(pathinfo(basename(str_replace('\\', '/', (string)$f['name'])), PATHINFO_FILENAME));
     $all = rows('SELECT id, orig_name FROM photos WHERE kg_id = ?', [$id]);
     $find = fn(string $b) => array_values(array_filter($all, fn($p) => mb_strtolower(pathinfo($p['orig_name'], PATHINFO_FILENAME)) === $b));
@@ -707,6 +724,9 @@ case 'upload':
         q('INSERT INTO photos (kg_id, child_id, group_id, orig_name, file, width, height, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [$id, $childId, $groupId, $orig, $file, $info[0], $info[1], (int)($_POST['seq'] ?? 0)]);
         $newIds[] = (int)db()->lastInsertId();
+        if ($childId) {
+            q('UPDATE children SET group_absent = 0 WHERE id = ? AND group_absent = 1', [$childId]); // nachfotografiert
+        }
     }
     json_out(['ok' => true, 'id' => $newIds[0], 'ids' => $newIds]);
 
@@ -1234,6 +1254,7 @@ case 'settings_save':
         set_setting($k, isset(PROFILE_NAMES[$v]) || $v === 'egal' ? $v : $def);
     }
     set_setting('lab_min_dpi', (string)max(100, min(600, (int)($_POST['lab_min_dpi'] ?? 250))));
+    set_setting('absent_mail', isset($_POST['absent_mail']) ? '1' : '0');
     set_setting('file_min_px', (string)max(800, min(20000, (int)($_POST['file_min_px'] ?? 3000))));
     $wmChanged = $oldWm !== trim((string)($_POST['watermark_text'] ?? ''));
     if (!empty($_FILES['logo']['tmp_name']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {
@@ -1427,6 +1448,7 @@ case 'kg_run': // Schritte nach dem Bestellschluss von Hand auslösen
         flash($r['msg'], $r['ok'] ? 'ok' : 'err');
     } elseif ($step === 'finals') {
         finals_scan($id);
+        quality_recheck($id);
         $st = finals_status($id);
         flash($st['done'] . ' von ' . $st['ordered'] . ' bestellten Fotos liegen fertig bearbeitet vor.');
     } elseif ($step === 'publish' || $step === 'unpublish') { // Online-Galerie freigeben
@@ -1434,7 +1456,11 @@ case 'kg_run': // Schritte nach dem Bestellschluss von Hand auslösen
             $present = array_map('intval', (array)($_POST['present'] ?? []));
             foreach (array_map('intval', explode(',', (string)$_POST['present_list'])) as $cidP) {
                 if ($cidP) {
-                    q('UPDATE children SET group_absent = ? WHERE id = ? AND kg_id = ?', [in_array($cidP, $present, true) ? 0 : 1, $cidP, $id]);
+                    $isAbsent = !in_array($cidP, $present, true);
+                    q('UPDATE children SET group_absent = ? WHERE id = ? AND kg_id = ?', [$isAbsent ? 1 : 0, $cidP, $id]);
+                    if ($isAbsent) {
+                        absent_mail($cidP); // „Dein Kind war am Fototag nicht da …“ (einmal, wenn eingeschaltet)
+                    }
                 }
             }
         }

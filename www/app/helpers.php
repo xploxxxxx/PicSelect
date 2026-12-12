@@ -825,38 +825,44 @@ function shoot_dates(array $kg): string
 /** Wo steht der Auftrag? Schritte mit Zustand done/now/todo für die Ablauf-Leiste im Admin. */
 function kg_process(array $kg): array
 {
+    // 2.9: eine Leiste für Reiter und Ablauf – jeder Schritt ist ein Reiter und zeigt seinen echten Stand
     $id = (int)$kg['id'];
     $n = row("SELECT
         (SELECT COUNT(*) FROM groups_ WHERE kg_id = :k) AS groups,
         (SELECT COUNT(*) FROM packages p JOIN groups_ g ON g.id = p.group_id WHERE g.kg_id = :k AND p.active = 1) AS packages,
         (SELECT COUNT(*) FROM children c WHERE c.kg_id = :k AND " . card_needed_sql('c') . ") AS cards,
-        (SELECT COUNT(*) FROM children WHERE kg_id = :k AND (registered_at IS NOT NULL OR claimed_at IS NOT NULL OR card_type = 'named')) AS reg,
         (SELECT COUNT(*) FROM photos WHERE kg_id = :k) AS photos,
-        (SELECT COUNT(*) FROM orders WHERE kg_id = :k AND status <> 'storniert') AS orders,
-        (SELECT COUNT(*) FROM deliveries d JOIN orders o ON o.id = d.order_id WHERE o.kg_id = :k AND d.sent_at IS NOT NULL) AS sent", ['k' => $id]);
-    $fs = function_exists('finals_status') ? finals_status($id) : ['ordered' => 0, 'missing' => []];
+        (SELECT COUNT(*) FROM orders WHERE kg_id = :k AND status <> 'storniert') AS orders", ['k' => $id]);
+    $rp = reg_progress($kg);
+    $fs = function_exists('finals_status') ? finals_status($id) : ['ordered' => 0, 'missing' => [], 'done' => 0];
     $closed = !empty($kg['closed_at']) || (!empty($kg['order_deadline']) && time() > strtotime($kg['order_deadline'] . ' 23:59:59'));
-    // Bearbeiten: Dateien für den Download plus Zuschnitte fürs Labor (wie Schritt 3 unter Bestellungen)
     $cc = $n['orders'] && function_exists('crop_check') ? crop_check($id) : ['folders' => []];
     $edTotal = (int)$fs['ordered'] + (int)array_sum(array_column($cc['folders'], 'need'));
     $edDone = (int)($fs['done'] ?? 0) + (int)array_sum(array_column($cc['folders'], 'have'));
+    $dl = function_exists('download_access_rows') ? download_access_rows($id) : [];
+    $dlSent = count(array_filter($dl, fn($r) => !empty($r['sent_at'])));
+    $op = $n['orders'] ? order_progress($id) : null;
+    $regInfo = $rp['expected'] ? $rp['n'] . ' / ' . $rp['expected'] . ' angemeldet' : $rp['n'] . ' angemeldet';
     $steps = [
-        ['Gruppen & Pakete', 'groups', $n['groups'] > 0 && $n['packages'] > 0, $n['groups'] ? $n['groups'] . ' Gruppen' : 'noch keine'],
-        ['Anmeldung', 'reg', $n['reg'] > 0, $n['reg'] . ' angemeldet'],
+        ['Übersicht', 'overview', null, $op ? $op['pct'] . ' % bestellt' : ($kg['order_deadline'] ? 'bis ' . date_de($kg['order_deadline']) : 'Stammdaten')],
+        ['Gruppen & Pakete', 'groups', $n['groups'] > 0 && $n['packages'] > 0, $n['groups'] ? n_de((int)$n['groups'], 'Gruppe', 'Gruppen') : 'noch keine'],
+        ['Anmeldung', 'reg', $rp['n'] > 0 && (!$rp['expected'] || $rp['n'] >= $rp['expected']), $regInfo],
         ['QR-Karten', 'cards', $n['cards'] > 0, n_de((int)$n['cards'], 'Karte', 'Karten')],
-        ['Fototag & Import', 'import', $n['photos'] > 0, $n['photos'] ? $n['photos'] . ' Fotos' : (shoot_dates($kg) ?: 'Datum offen')],
-        ['Galerie freigeben', 'overview', !empty($kg['published_at']), !empty($kg['published_at']) ? 'online' : 'offline'],
-        ['Bestellungen', 'orders', $closed, $n['orders'] . ' · bis ' . (date_de($kg['order_deadline']) ?: 'offen')],
-        ['Bearbeiten', 'orders', $closed && $edTotal > 0 && $edDone >= $edTotal, $edTotal ? $edDone . ' von ' . $edTotal . ' fertig' : '–'],
-        ['Dateien & Download', 'orders', !empty($kg['downloads_released_at']), n_de((int)$n['sent'], 'Link', 'Links') . ' verschickt'],
+        ['Fototag & Fotos', 'import', $n['photos'] > 0 && !empty($kg['published_at']), $n['photos'] ? $n['photos'] . ' Fotos · ' . (!empty($kg['published_at']) ? 'online' : 'offline') : (shoot_dates($kg) ?: 'Datum offen')],
+        ['Bestellungen', 'orders', $closed && $n['orders'] > 0, $n['orders'] . ' bestellt · ' . ($closed ? 'Bestellschluss vorbei' : 'läuft bis ' . (date_de($kg['order_deadline']) ?: 'offen'))],
+        ['Bearbeiten & Labor', 'orders#ablauf', $edTotal > 0 && $edDone >= $edTotal, $edTotal ? $edDone . ' von ' . $edTotal . ' Dateien fertig' . (!$closed && $edDone >= $edTotal ? ' (Stand jetzt)' : '') : '–'],
+        ['Dateien', 'orders#zugaenge', $dl && $dlSent >= count($dl), $dl ? $dlSent . ' von ' . count($dl) . ' Links verschickt' : 'keine Dateien bestellt'],
     ];
     $out = [];
-    $cur = null;
+    $firstOpen = null;
     foreach ($steps as $i => [$label, $tab, $done, $info]) {
-        if (!$done && $cur === null) {
-            $cur = $i;
+        if ($done === false && $firstOpen === null) {
+            $firstOpen = $i;
         }
-        $out[] = ['label' => $label, 'tab' => $tab, 'state' => $done ? 'done' : ($cur === $i ? 'now' : 'todo'), 'info' => $info];
+    }
+    foreach ($steps as $i => [$label, $tab, $done, $info]) {
+        $state = $done === null ? 'home' : ($done ? ($firstOpen !== null && $i > $firstOpen ? 'early' : 'done') : ($i === $firstOpen ? 'now' : 'todo'));
+        $out[] = ['label' => $label, 'tab' => $tab, 'state' => $state, 'info' => $info];
     }
     return $out;
 }
@@ -1106,7 +1112,7 @@ function order_progress(int $kgId): array
             (SELECT COUNT(*) FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert') AS n_orders,
             (SELECT IFNULL(SUM(total_cents), 0) FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert') AS cents
         FROM children c LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN packages pk ON pk.id = c.package_id
-        WHERE c.kg_id = ? AND (c.card_type <> 'anon' OR c.claimed_at IS NOT NULL) AND " . card_needed_sql('c') . "
+        WHERE c.kg_id = ? AND (c.card_type <> 'anon' OR c.claimed_at IS NOT NULL) AND c.group_absent = 0 AND " . card_needed_sql('c') . "
         ORDER BY g.name COLLATE NOCASE, c.last_name COLLATE NOCASE, c.first_name COLLATE NOCASE", [$kgId]);
     $res = ['base' => count($kids), 'ordered' => 0, 'groups' => [], 'pending' => [], 'done' => []];
     foreach (rows('SELECT name FROM groups_ WHERE kg_id = ? ORDER BY name COLLATE NOCASE', [$kgId]) as $g) {

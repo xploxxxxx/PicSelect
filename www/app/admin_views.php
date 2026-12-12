@@ -146,26 +146,48 @@ function view_dashboard(): void
 
 function kg_tabs(array $kg, string $tab): void
 {
-    $tabs = [
-        'overview' => 'Übersicht', 'groups' => 'Gruppen & Pakete', 'cards' => 'QR-Karten', 'import' => 'Import',
-        'photos' => 'Fotos', 'children' => 'Kinder & Karten', 'reg' => 'Anmeldung', 'orders' => 'Bestellungen',
-    ];
-    echo '<nav class="crumbs" aria-label="Pfad"><a href="admin.php">Kunden</a><span aria-hidden="true">›</span><b>' . h($kg['name']) . '</b><span class="badge">' . h($kg['kind']) . '</span></nav><div class="tabs">';
-    foreach ($tabs as $k => $label) {
-        echo '<a href="admin.php?a=kg&id=' . $kg['id'] . '&tab=' . $k . '" class="' . ($tab === $k ? 'on' : '') . '">' . h($label) . '</a>';
-    }
-    echo '</div>';
-    echo '<ol class="process" aria-label="Ablauf">';
-    foreach (kg_process($kg) as $i => $s) {
-        echo '<li class="' . $s['state'] . '"' . ($s['state'] === 'now' ? ' aria-current="step"' : '') . '><a href="admin.php?a=kg&id=' . $kg['id'] . '&tab=' . $s['tab'] . '"><span class="dot">' . ($s['state'] === 'done' ? '✓' : $i + 1) . '</span><b>' . h($s['label']) . '</b><small>' . h($s['info']) . '</small></a></li>';
+    echo '<nav class="crumbs" aria-label="Pfad"><a href="admin.php">Kunden</a><span aria-hidden="true">›</span><b>' . h($kg['name']) . '</b><span class="badge">' . h($kg['kind']) . '</span></nav>';
+    // eine Leiste: Schritt = Reiter, mit Stand darunter; Unterseiten (Kinder & Karten, Fotos) gehören zu ihrem Schritt
+    $belongs = ['children' => 'reg', 'photos' => 'import'];
+    $active = $belongs[$tab] ?? $tab;
+    echo '<ol class="process tabsteps" aria-label="Ablauf">';
+    $no = 0;
+    foreach (kg_process($kg) as $s) {
+        $base = strtok($s['tab'], '#');
+        $isCur = $base === $active && !str_contains($s['tab'], '#');
+        $dot = $s['state'] === 'home' ? '⌂' : (in_array($s['state'], ['done', 'early'], true) ? '✓' : (string)$no);
+        echo '<li class="' . $s['state'] . ($isCur ? ' cur' : '') . '"' . ($isCur ? ' aria-current="page"' : '') . '><a href="admin.php?a=kg&id=' . $kg['id'] . '&tab=' . str_replace('#', '#', $s['tab']) . '"' .
+            ($s['state'] === 'early' ? ' title="schon erledigt, obwohl ein früherer Schritt noch offen ist"' : '') . '><span class="dot">' . $dot . '</span><b>' . h($s['label']) . '</b><small>' . h($s['info']) . '</small></a></li>';
+        $no++;
     }
     echo '</ol>';
+    $subs = ['reg' => ['reg' => 'Anmeldungen', 'children' => 'Kinder & Karten'], 'import' => ['import' => 'Import', 'photos' => 'Fotos']];
+    if (isset($subs[$active])) {
+        echo '<div class="subtabs">';
+        foreach ($subs[$active] as $k => $l) {
+            echo '<a href="admin.php?a=kg&id=' . $kg['id'] . '&tab=' . $k . '" class="' . ($tab === $k ? 'on' : '') . '">' . h($l) . '</a>';
+        }
+        echo '</div>';
+    }
     $noGroup = groups_missing_group_photo((int)$kg['id']);
     $pubConfirm = $noGroup ? ' onsubmit="return confirm(' . h(json_encode('Achtung: In ' . (count($noGroup) === 1 ? 'der Gruppe ' : 'den Gruppen ') . implode(', ', $noGroup) . ' gibt es noch kein Gruppenfoto.' . "\n\n" . 'Bestellungen vor dem Hochladen bekommen das Gruppenfoto erst nachträglich in die Stückliste. Trotzdem freigeben?', JSON_UNESCAPED_UNICODE)) . ')"' : '';
     if (empty($kg['published_at']) && (int)val('SELECT COUNT(*) FROM photos WHERE kg_id = ?', [$kg['id']])) {
-        echo '<div class="flash flash-warn publishbar"><span>Die Fotos sind importiert, die Galerie ist aber noch <b>offline</b>. Eltern sehen erst etwas, wenn du sie freigibst.' .
-            ($noGroup ? '<br><b>Noch kein Gruppenfoto:</b> ' . h(implode(', ', $noGroup)) . '. Am besten zuerst importieren.' : '') . '</span>' .
-            '<form method="post" action="admin.php?a=kg_run&id=' . $kg['id'] . '"' . $pubConfirm . '>' . csrf_field() . '<input type="hidden" name="step" value="publish"><input type="hidden" name="tab" value="' . h($tab) . '"><button class="btn small">Galerie jetzt freigeben</button></form></div>';
+        // eine Freigabe mit der Liste „war dabei?“ – gilt für Gruppenbild-Kinder und Kinder ohne Einzelfotos
+        $cand = absent_candidates((int)$kg['id']);
+        $list = '';
+        if ($cand) {
+            $list = '<div class="absentlist"><b>War dabei?</b> <span class="small">Angehakt = war beim Fototag. Gruppenbild-Kinder bekommen das Gruppenfoto automatisch bestellt. Wer nicht da war, bekommt keine Bestellung, keine Erinnerung'
+                . (setting('absent_mail', '1') === '1' ? ' und eine kurze Mail' : '') . ' und zählt in keiner Statistik.</span><input type="hidden" name="present_list" value="' . h(implode(',', array_column($cand, 'id'))) . '"><div class="absentgrid">';
+            foreach ($cand as $c) {
+                $list .= '<label><input type="checkbox" name="present[]" value="' . (int)$c['id'] . '"' . ($c['default_present'] ? ' checked' : '') . '> ' . h(child_name($c)) .
+                    ' <span class="muted small">(' . h((string)$c['gname']) . ' · ' . h($c['why']) . ')</span></label>';
+            }
+            $list .= '</div></div>';
+        }
+        echo '<form id="publishbar" class="flash flash-warn publishbar" method="post" action="admin.php?a=kg_run&id=' . $kg['id'] . '"' . $pubConfirm . '>' . csrf_field() .
+            '<input type="hidden" name="step" value="publish"><input type="hidden" name="tab" value="' . h($tab) . '"><span>Die Fotos sind importiert, die Galerie ist aber noch <b>offline</b>. Eltern sehen erst etwas, wenn du sie freigibst.' .
+            ($noGroup ? '<br><b>Noch kein Gruppenfoto:</b> ' . h(implode(', ', $noGroup)) . '. Am besten zuerst importieren.' : '') . '</span>' . $list .
+            '<button class="btn small">Galerie jetzt freigeben</button></form>';
     }
 }
 
@@ -287,14 +309,7 @@ function view_kg(array $kg, string $tab): void
             </div>
             <p class="small muted" style="margin:.2em 0 .6em"><?= h(gallery_offline_info($kg)) ?>. Die Frist stellst du unter <a href="admin.php?a=settings">Einstellungen</a> ein.</p>
             <label style="font-weight:400"><input type="checkbox" name="active" <?= (int)$kg['active'] ? 'checked' : '' ?>> Kunde aktiv (Karten und Fragebogen funktionieren)</label>
-            <p class="small" style="margin:.4em 0">Online-Galerie: <?= !empty($kg['published_at']) ? '<span class="badge bezahlt">online seit ' . h(date('d.m.Y', strtotime($kg['published_at'] . ' UTC'))) . '</span> <button class="btn small ghost" form="unpub">offline nehmen</button>' : '<span class="badge">offline</span> <button class="btn small" form="pub">jetzt freigeben</button>' ?></p>
-          <?php $gk = empty($kg['published_at']) ? rows("SELECT c.id, c.first_name, c.last_name, c.group_absent, g.name AS gname FROM children c JOIN packages pk ON pk.id = c.package_id LEFT JOIN groups_ g ON g.id = c.group_id
-              WHERE c.kg_id = ? AND pk.n_photos = 0 AND pk.with_group = 1 AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert') ORDER BY g.name, c.last_name", [$id]) : [];
-            if ($gk): ?>
-          <div class="flash" style="margin:.4em 0"><b>Gruppenbild-Kinder: war dabei?</b> <span class="small">Beim Freigeben wird für jedes angehakte Kind das Gruppenfoto automatisch bestellt (Preis aus der Anmeldung, Mail an die Eltern). Fehlende abwählen.</span>
-            <input type="hidden" name="present_list" value="<?= h(implode(',', array_column($gk, 'id'))) ?>" form="pub">
-            <div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px"><?php foreach ($gk as $g): ?><label style="font-weight:400"><input type="checkbox" name="present[]" value="<?= (int)$g['id'] ?>" form="pub"<?= (int)$g['group_absent'] ? '' : ' checked' ?>> <?= h(child_name($g)) ?> <span class="muted small">(<?= h((string)$g['gname']) ?>)</span></label><?php endforeach; ?></div></div>
-          <?php endif; ?>
+            <p class="small" style="margin:.4em 0">Online-Galerie: <?= !empty($kg['published_at']) ? '<span class="badge bezahlt">online seit ' . h(date('d.m.Y', strtotime($kg['published_at'] . ' UTC'))) . '</span> <button class="btn small ghost" form="unpub">offline nehmen</button>' : '<span class="badge">offline</span> ' . ((int)val('SELECT COUNT(*) FROM photos WHERE kg_id = ?', [$id]) ? '<a class="btn small" href="#publishbar">zur Freigabe ↑</a>' : '<button class="btn small" form="pub">jetzt freigeben</button>') ?></p>
             <label>Interne Notizen (Ansprechperson, Ausgabetermin …)</label><textarea name="notes"><?= h($kg['notes']) ?></textarea>
             <div class="actions"><button class="btn">Speichern</button></div>
           </form>
@@ -308,7 +323,7 @@ function view_kg(array $kg, string $tab): void
             <li><a href="admin.php?a=kg&tab=groups&id=<?= $id ?>">Gruppen anlegen</a> und in jeder Gruppe die Pakete festlegen</li>
             <li>Fragebogen auf Papier oder <a href="admin.php?a=kg&tab=reg&id=<?= $id ?>">online</a>: Eltern wählen das Paket und stimmen den AGB und dem Fotografieren zu</li>
             <li><a href="admin.php?a=kg&tab=cards&id=<?= $id ?>">QR-Karten je Gruppe und Paket erzeugen</a> und drucken, dazu Gruppenkarten, Pause-Karte und Shooting-Liste</li>
-            <li>Am Fototag die passende Karte ausgeben: <b>erst die Karte fotografieren, dann das Kind</b>. Vor dem Gruppenfoto die Gruppenkarte. Gruppenbild-Kinder bekommen nur ihre Karte.</li>
+            <li>Am Fototag die passende Karte ausgeben: <b>erst die Karte fotografieren, dann das Kind</b>. Vor dem Gruppenfoto die Gruppenkarte. Kinder mit „nur Gruppenfoto“ oder „Keine Bestellung“ brauchen keine Karte – das Gruppenfoto wird bei der Freigabe automatisch bestellt.</li>
             <li>In Capture One mit der Vorgabe „PicSelect Import“ (längste Seite 2000 px) in den Import-Ordner exportieren. Der Server ordnet automatisch zu (<a href="admin.php?a=kg&tab=import&id=<?= $id ?>">Import</a>).</li>
             <li>Fotos prüfen, dann die <b>Galerie freigeben</b> – erst dann sehen die Eltern die Fotos und bekommen die Nachricht.</li>
             <li>Eltern scannen die Karte, tragen sich ein, markieren Lieblingsfotos und bestellen. Erinnerungen gehen automatisch raus.</li>
@@ -323,7 +338,7 @@ function view_kg(array $kg, string $tab): void
             $unpaid = rows("SELECT o.id, o.order_no, o.total_cents, c.first_name, c.last_name FROM orders o LEFT JOIN children c ON c.id = o.child_id WHERE o.kg_id = ? AND o.status = 'offen' ORDER BY o.id", [$id]);
             if ($notDl || $unpaid): ?>
           <div class="flash flash-warn">
-            <?php if ($notDl): ?><b>⚠️ <?= count($notDl) ?> von <?= count(download_access_rows((int)$id)) ?> Bestellungen mit Dateien wurden noch nie heruntergeladen:</b>
+            <?php if ($notDl): ?><b>⚠️ <?php $nAll = count(download_access_rows((int)$id)); ?><?= count($notDl) ?> von <?= $nAll ?> <?= $nAll === 1 ? 'Bestellung' : 'Bestellungen' ?> mit Dateien <?= count($notDl) === 1 ? 'wurde' : 'wurden' ?> noch nie heruntergeladen:</b>
             <ul style="margin:4px 0 8px 1.2em;padding:0"><?php foreach ($notDl as $r): ?><li><?= h(child_name($r)) ?> (<?= h((string)$r['order_no']) ?>, <?= $r['expires_at'] ? (strtotime($r['expires_at'] . ' 23:59:59') < time() ? 'Link abgelaufen' : 'Link gültig bis ' . h(date_de($r['expires_at']))) : 'noch kein Link' ?>)</li><?php endforeach; ?></ul>
             <a href="admin.php?a=kg&tab=orders&id=<?= $id ?>#zugaenge">Zu den Download-Zugängen</a> (erneut senden, verlängern)<?php endif; ?>
             <?php if ($unpaid): ?><?= $notDl ? '<br><br>' : '' ?><b>⚠️ <?= n_de(count($unpaid), 'offene, unbezahlte Bestellung', 'offene, unbezahlte Bestellungen') ?> (<?= money(array_sum(array_column($unpaid, 'total_cents'))) ?>):</b>
@@ -339,7 +354,7 @@ function view_kg(array $kg, string $tab): void
         </div>
         <?php
     } elseif ($tab === 'groups') {
-        $groups = rows('SELECT g.*, (SELECT COUNT(*) FROM children c WHERE c.group_id = g.id) AS n,
+        $groups = rows('SELECT g.*, (SELECT COUNT(*) FROM children c WHERE c.group_id = g.id AND ' . card_needed_sql('c') . ') AS n, (SELECT COUNT(*) FROM children c2 WHERE c2.group_id = g.id) AS n_all,
             (SELECT COUNT(*) FROM photos p WHERE p.group_id = g.id) AS np FROM groups_ g WHERE kg_id = ? ORDER BY name', [$id]);
         $allGroups = rows('SELECT g.id, g.name, k.name AS kname FROM groups_ g JOIN kindergartens k ON k.id = g.kg_id
             WHERE EXISTS (SELECT 1 FROM packages p WHERE p.group_id = g.id) ORDER BY k.created_at DESC, g.name');
@@ -362,7 +377,7 @@ function view_kg(array $kg, string $tab): void
         </div>
         <?php if (!$groups): ?><div class="card"><p class="muted" style="margin:0">Dieser Kunde hat noch keine Gruppe. Leg oben die erste an.</p></div><?php endif; ?>
         <?php foreach ($groups as $g):
-            $pks = rows('SELECT p.*, (SELECT COUNT(*) FROM children c WHERE c.package_id = p.id) AS n_cards FROM packages p WHERE group_id = ? ORDER BY sort, price_cents, id', [$g['id']]);
+            $pks = rows('SELECT p.*, (SELECT COUNT(*) FROM children c WHERE c.package_id = p.id AND ' . card_needed_sql('c') . ') AS n_cards FROM packages p WHERE group_id = ? ORDER BY sort, price_cents, id', [$g['id']]);
             $stc = ['frei' => 0, 'fotografiert' => 0, 'eingetragen' => 0, 'bestellt' => 0];
             foreach (rows('SELECT * FROM children WHERE group_id = ?', [$g['id']]) as $cc) {
                 $stc[card_status($cc)]++;
@@ -378,7 +393,7 @@ function view_kg(array $kg, string $tab): void
             <span class="small muted"><?= (int)$g['n'] ? n_de((int)$g['n'], 'Karte', 'Karten') . ' · ' . ($stc['eingetragen'] + $stc['bestellt']) . ' eingetragen · ' . $stc['bestellt'] . ' bestellt' : 'noch keine Karten' ?> · <?= n_de((int)$g['np'], 'Gruppenfoto', 'Gruppenfotos') ?></span>
             <span class="grpbtns">
               <a class="btn small" href="admin.php?a=kg&id=<?= $id ?>&tab=cards&g=<?= $g['id'] ?>">QR-Karten dieser Gruppe →</a>
-              <?php if (!(int)$g['n']): ?><form method="post" action="admin.php?a=group_delete" onsubmit="return confirm('Gruppe samt Paketen entfernen?')"><?= csrf_field() ?><input type="hidden" name="group_id" value="<?= $g['id'] ?>"><button class="btn small ghost danger">Gruppe entfernen</button></form><?php endif; ?>
+              <?php if (!(int)$g['n_all']): ?><form method="post" action="admin.php?a=group_delete" onsubmit="return confirm('Gruppe samt Paketen entfernen?')"><?= csrf_field() ?><input type="hidden" name="group_id" value="<?= $g['id'] ?>"><button class="btn small ghost danger">Gruppe entfernen</button></form><?php endif; ?>
             </span>
           </div>
           <?php if ($pks): ?>
@@ -412,7 +427,7 @@ function view_kg(array $kg, string $tab): void
         $link = base_url() . '/?a=' . $code;
         $isOpen = registration_open($kg);
         $regs = rows('SELECT c.*, g.name AS gname, ' . SQL_PKG_NAME . ' AS pkg_name, pn.name AS pkg_now FROM children c LEFT JOIN groups_ g ON g.id = c.group_id
-            LEFT JOIN packages pk ON pk.id = COALESCE(c.reg_package_id, c.package_id) LEFT JOIN packages pn ON pn.id = c.package_id
+            LEFT JOIN packages pk ON pk.id = c.reg_package_id LEFT JOIN packages pn ON pn.id = c.package_id
             WHERE c.kg_id = ? AND c.registered_at IS NOT NULL ORDER BY c.registered_at DESC', [$id]);
         $byPkg = rows('SELECT COALESCE(pk.name, CASE WHEN c.no_order = 1 THEN \'Keine Bestellung\' ELSE \'ohne Paket\' END) AS name, COUNT(*) AS n, SUM(CASE WHEN pk.n_photos > 0 OR (pk.id IS NULL AND c.no_order = 0) THEN 1 ELSE 0 END) AS solo
             FROM children c LEFT JOIN packages pk ON pk.id = c.package_id WHERE c.kg_id = ? GROUP BY 1 ORDER BY MIN(pk.sort), MIN(pk.id)', [$id]);
@@ -465,7 +480,7 @@ function view_kg(array $kg, string $tab): void
             <tr>
               <td><a href="admin.php?a=child&id=<?= $r['id'] ?>"><?= h(child_name($r)) ?></a></td>
               <td><?= h($r['gname']) ?></td>
-              <td><?= h($r['pkg_name'] ?? '–') ?><?= $r['pkg_now'] !== null && $r['pkg_now'] !== $r['pkg_name'] ? '<br><span class="small muted">jetzt: ' . h($r['pkg_now']) . '</span>' : '' ?></td>
+              <td><?= ($r['pkg_name'] !== null ? h($r['pkg_name']) : '<span class="muted">ohne Paket</span>') ?><?= $r['pkg_now'] !== null && $r['pkg_now'] !== $r['pkg_name'] ? '<br><span class="small muted">jetzt: ' . h($r['pkg_now']) . '</span>' : '' ?></td>
               <td><?= h($r['parent_name']) ?><?= !empty($r['lang']) && $r['lang'] !== 'de' && isset(LANGS[$r['lang']]) ? ' <span class="badge" title="Sprache der Eltern">' . h(LANGS[$r['lang']][1]) . '</span>' : '' ?></td>
               <td class="small"><?= h($r['parent_email']) ?><?= $r['parent_email'] && $r['parent_phone'] ? '<br>' : '' ?><?= h($r['parent_phone']) ?></td>
               <td class="small nowrap"><?= h(date('d.m. H:i', strtotime($r['registered_at'] . ' UTC'))) ?></td>
@@ -476,7 +491,7 @@ function view_kg(array $kg, string $tab): void
         </div>
         <?php
     } elseif ($tab === 'children') {
-        $groups = rows('SELECT g.*, (SELECT COUNT(*) FROM children c WHERE c.group_id = g.id) AS n,
+        $groups = rows('SELECT g.*, (SELECT COUNT(*) FROM children c WHERE c.group_id = g.id AND ' . card_needed_sql('c') . ') AS n,
             (SELECT COUNT(*) FROM photos p WHERE p.group_id = g.id) AS np FROM groups_ g WHERE kg_id = ? ORDER BY name', [$id]);
         $children = rows('SELECT c.*, g.name AS gname, ' . SQL_PKG_NAME . ' AS pkg_name,
             (SELECT COUNT(*) FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.child_id = c.id AND o.status <> \'storniert\' AND i.kind = \'package\') AS pkg_ordered,
@@ -541,7 +556,7 @@ function view_kg(array $kg, string $tab): void
             }
             $anonCount = fn(int $gid, ?int $pk = null) => (int)val("SELECT COUNT(*) FROM children WHERE group_id = ? AND card_type = 'anon'" . ($pk ? ' AND package_id = ' . $pk : ''), [$gid]);
             $pks = packages_for($sel);
-            $named = (int)val("SELECT COUNT(*) FROM children WHERE group_id = ? AND card_type = 'named'", [$sel]);
+            $named = (int)val("SELECT COUNT(*) FROM children c WHERE c.group_id = ? AND c.card_type = 'named' AND " . card_needed_sql('c'), [$sel]);
             ?>
             <div class="card">
               <div class="step">Schritt 1 · Gruppe wählen</div>
@@ -1024,6 +1039,12 @@ function view_child(array $c, array $kg): void
         <p class="small muted" style="margin-bottom:0">Beim Verschieben bekommt das Kind das gleichnamige Paket der neuen Gruppe. Einzelfotos bleiben beim Kind, das Gruppenfoto kommt aus der neuen Gruppe.</p>
       </div>
       <div class="card">
+        <?php if ((int)($c['group_absent'] ?? 0)): ?>
+        <div class="flash flash-warn" style="margin-top:0"><b>War am Fototag nicht da.</b> Keine Bestellung, keine Erinnerung, zählt in keiner Statistik.<?= !empty($c['absent_mail_at']) ? ' Mail an die Eltern am ' . h(date('d.m.Y', strtotime($c['absent_mail_at'] . ' UTC'))) . '.' : '' ?>
+          <form method="post" action="admin.php?a=child_absent&id=<?= $c['id'] ?>" style="margin-top:6px"><?= csrf_field() ?><button class="btn small ghost">„War nicht da“ aufheben</button></form></div>
+        <?php else: ?>
+        <form method="post" action="admin.php?a=child_absent&id=<?= $c['id'] ?>" style="margin:0 0 8px" onsubmit="return confirm('Als „war nicht da“ vermerken? Keine Bestellung, keine Erinnerung, zählt nicht in der Statistik<?= setting('absent_mail', '1') === '1' ? ', die Eltern bekommen eine kurze Mail' : '' ?>.')"><?= csrf_field() ?><input type="hidden" name="on" value="1"><button class="btn small ghost">War nicht da</button></form>
+        <?php endif; ?>
         <?php if (!card_needed($c)): ?>
         <div class="flash flash-warn" style="margin-top:0"><b>Keine QR-Karte.</b> <?= (int)$c['no_order'] ? 'Keine Bestellung' : 'Nur Gruppenfoto – wird beim Freigeben der Galerie automatisch bestellt' ?>, darum wird keine Karte gedruckt und das Kind zählt nicht bei den offenen Bestellungen.
           <form method="post" action="admin.php?a=child_card&id=<?= $c['id'] ?>" style="margin-top:6px"><?= csrf_field() ?><button class="btn small">Karte erstellen</button> <span class="small">falls die Eltern doch selbst bestellen wollen</span></form></div>
@@ -1046,7 +1067,8 @@ function view_child(array $c, array $kg): void
         <h3>Paketwahl</h3>
         <?php $orderedPkg = child_ordered_package((int)$c['id']); ?>
         <p class="small muted" style="margin-top:0"><?php if ($orderedPkg !== null): ?>Bestellt: <b><?= h($orderedPkg) ?></b>.
-          <?php elseif ($c['package_id']): ?>Verbindlich gewählt<?= $c['package_chosen_at'] ? ' am ' . h(date('d.m.Y H:i', strtotime($c['package_chosen_at'] . ' UTC'))) : '' ?>, noch nicht bestellt. Eltern können nur noch auf ein größeres Paket wechseln.
+          <?php elseif ($c['package_id'] && !empty($c['reg_package_id'])): ?>Bei der Anmeldung verbindlich gewählt<?= $c['package_chosen_at'] ? ' am ' . h(date('d.m.Y H:i', strtotime($c['package_chosen_at'] . ' UTC'))) : '' ?>, noch nicht bestellt. Eltern können nur noch auf ein größeres Paket wechseln.
+          <?php elseif ($c['package_id']): ?>In der Galerie gewählt, noch nicht bestellt. Verbindlich wird die Wahl erst mit der Bestellung – bis dahin können die Eltern frei wechseln.
           <?php elseif ((int)($c['no_order'] ?? 0)): ?>Keine Bestellung: Das Kind ist nur beim Gruppenfoto dabei. Die Eltern können später noch ein Paket wählen.
           <?php else: ?>Noch kein Paket gewählt.<?php endif; ?></p>
         <?php if ($orderedPkg === null): ?>
@@ -1705,6 +1727,9 @@ function view_settings(): void
         <h3>Online-Fragebogen</h3>
         <label>AGB (werden im Fragebogen angezeigt und müssen akzeptiert werden)</label><textarea name="terms_text" style="min-height:160px"><?= h(setting('terms_text')) ?></textarea>
         <label>Einwilligung zum Fotografieren (Text neben dem Häkchen)</label><textarea name="consent_text" style="min-height:80px"><?= h(setting('consent_text')) ?></textarea>
+        <h3>Kind war nicht da</h3>
+        <label style="font-weight:400"><input type="checkbox" name="absent_mail" <?= setting('absent_mail', '1') === '1' ? 'checked' : '' ?>> Mail an die Eltern: „Dein Kind war am Fototag nicht da, darum gibt es diesmal keine Fotos und es wird nichts verrechnet.“</label>
+        <p class="small muted" style="margin-top:2px">Geht einmal raus, wenn du ein Kind beim Freigeben oder beim Kind als „war nicht da“ vermerkst (nur mit E-Mail-Adresse).</p>
         <h3>Bearbeitete Bilder prüfen</h3>
         <p class="small muted" style="margin-top:0">Beim Hochladen prüft PicSelect Auflösung und eingebettetes Farbprofil und zeigt Hinweise unter Bestellungen → Schritt 3. Je Produkt kannst du unter Vorlagen &amp; Produkte ein anderes Farbprofil wählen.</p>
         <div class="row">
@@ -2015,7 +2040,7 @@ function view_print_shoot(array $kg): void
 <h1><?= h(setting('studio_name')) ?> – Shooting-Liste <?= h($kg['name']) ?></h1>
 <div class="muted"><?= $kg['shoot_date'] ? 'Fototag ' . h(shoot_dates($kg)) . ' · ' : '' ?><?= count($children) ?> Kinder · Stand <?= date('d.m.Y H:i') ?></div>
 <?php foreach ($byGroup as $gname => $list):
-    $solo = count(array_filter($list, fn($c) => $c['pkg_name'] === null || (int)$c['n_photos'] > 0)); ?>
+    $solo = count(array_filter($list, fn($c) => $c['pkg_name'] === null || (int)$c['n_photos'] > 0 || !empty($c['card_forced']))); ?>
 <?php $gid = (int)($list[0]['group_id'] ?? val('SELECT id FROM groups_ WHERE kg_id = ? AND name = ?', [$kg['id'], $gname]));
     $gexp = $gid ? val('SELECT expected FROM groups_ WHERE id = ?', [$gid]) : null; ?>
 <h2>Gruppe <?= h($gname) ?><?= $list ? ' <span class="muted" style="font-weight:400">· ' . $solo . ' von ' . count($list) . ' einzeln' . ($gexp !== null && $gexp !== false ? ' · ' . count($list) . ' von ' . (int)$gexp . ' angemeldet' : '') . '</span>' : '' ?>
@@ -2028,12 +2053,12 @@ function view_print_shoot(array $kg): void
 <table>
   <tr><th>Kind</th><th>Paket</th><th>Einzelfoto</th><th class="box">fotografiert</th><th>Notiz</th><th class="cl">QR-Karte</th></tr>
   <?php foreach ($list as $c):
-      $isSolo = $c['pkg_name'] === null || (int)$c['n_photos'] > 0; ?>
+      $isSolo = $c['pkg_name'] === null || (int)$c['n_photos'] > 0 || !empty($c['card_forced']); ?>
   <tr<?= $isSolo ? '' : ' class="no"' ?>>
     <td><b><?= h(child_name($c)) ?></b></td>
     <td><?= $c['pkg_name'] !== null ? h($c['pkg_name']) : '<span class="muted">noch nicht gewählt</span>' ?></td>
     <?php $noGrp = $c['consent_group'] !== null && (int)$c['consent_group'] === 0; ?>
-    <td><?= !$isSolo && $noGrp ? '<b style="color:#b42318">gar nicht fotografieren</b>' : ($isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : 'ja') : ((int)$c['no_order'] ? 'nein, nur aufs Gruppenfoto · nichts bestellt' : 'nein, nur Gruppenfoto (wird automatisch bestellt)') . (card_needed($c) ? '' : ' · keine Karte')) . ($noGrp ? '<br><b style="color:#b42318">nicht aufs Gruppenfoto!</b>' : '') ?></td>
+    <td><?= !$isSolo && $noGrp ? '<b style="color:#b42318">gar nicht fotografieren</b>' : ($isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : (!empty($c['card_forced']) && $c['pkg_name'] !== null ? 'ja · Karte von Hand erstellt, Eltern können ein Paket wählen' : 'ja')) : ((int)$c['no_order'] ? 'nein, nur aufs Gruppenfoto · nichts bestellt' : 'nein, nur Gruppenfoto (wird automatisch bestellt)') . (card_needed($c) ? '' : ' · keine Karte')) . ($noGrp ? '<br><b style="color:#b42318">nicht aufs Gruppenfoto!</b>' : '') ?></td>
     <td class="box"><?= $isSolo ? '☐' : '–' ?></td>
     <td></td>
     <td class="cl nowrap"><?php if (card_needed($c)): ?><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a6']) ?>">A6</a><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a4']) ?>">A4</a><?php else: ?><span class="muted">–</span><?php endif; ?></td>
@@ -3132,13 +3157,35 @@ function view_lab_sort(array $kg, array $b, string $file): void
 </style></head><body>
 <div class="bar"><button onclick="print()">Drucken</button> <a href="admin.php?a=pdf&of=lab_sort&id=<?= (int)$b['id'] ?>">Als PDF</a></div>
 <h1>Sortierliste · <?= h($kg['name']) ?></h1>
-<p class="muted"><?= h(basename($b['dir'])) ?> · <?= (int)$b['prints'] ?> Abzüge · je Format nach Dateiname, so wie die Abzüge vom Labor kommen</p>
+<p class="muted"><?= h(basename($b['dir'])) ?> · <?= n_de((int)$b['prints'], 'Abzug', 'Abzüge') ?> · je Format nach Dateiname, so wie die Abzüge vom Labor kommen</p>
 <?php foreach ($by as $fmt => $list): ?>
-<h2><?= h(str_replace('x', '×', $fmt)) ?> · <?= array_sum(array_map(fn($r) => (int)$r[2], $list)) ?> Abzüge</h2>
+<h2><?= h(preg_replace('/(\d)\s*x\s*(\d)/u', '$1×$2', $fmt)) ?> · <?= n_de(array_sum(array_map(fn($r) => (int)$r[2], $list)), 'Abzug', 'Abzüge') ?></h2>
 <table><tr><th class="box"></th><th>Datei</th><th>Stück</th><th>für</th></tr>
 <?php foreach ($list as $r): ?><tr><td class="box"></td><td class="f"><?= h($r[1]) ?></td><td class="n"><?= (int)$r[2] ?></td><td><?= nl2br(h(str_replace(' | ', "\n", (string)($r[3] ?? '')))) ?></td></tr><?php endforeach; ?>
 </table>
 <?php endforeach; ?>
 </body></html>
 <?php
+}
+
+/**
+ * Kinder für die Liste „war dabei?“ vor dem Freigeben: Gruppenbild-Kinder ohne Bestellung (vorab angehakt)
+ * und Kinder mit Karte, die keine Einzelfotos haben (vorab nicht angehakt = vermutlich nicht da).
+ */
+function absent_candidates(int $kgId): array
+{
+    $out = [];
+    foreach (rows("SELECT c.*, g.name AS gname, pk.n_photos, pk.with_group,
+            (SELECT COUNT(*) FROM photos p WHERE p.child_id = c.id AND p.hidden = 0) AS own
+        FROM children c LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN packages pk ON pk.id = c.package_id
+        WHERE c.kg_id = ? AND (c.card_type <> 'anon' OR c.claimed_at IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert')
+        ORDER BY g.name COLLATE NOCASE, c.last_name COLLATE NOCASE, c.first_name COLLATE NOCASE", [$kgId]) as $c) {
+        if ($c['package_id'] && (int)$c['n_photos'] === 0 && (int)$c['with_group'] && !(int)$c['card_forced']) {
+            $out[] = $c + ['why' => 'nur Gruppenfoto', 'default_present' => !(int)$c['group_absent']];
+        } elseif (card_needed($c) && !(int)$c['own']) {
+            $out[] = $c + ['why' => 'keine Einzelfotos', 'default_present' => false];
+        }
+    }
+    return $out;
 }

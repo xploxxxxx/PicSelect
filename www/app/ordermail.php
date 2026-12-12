@@ -299,7 +299,7 @@ function order_mail_parts(array $orderIds, bool $forAdmin = false): array
             }
         }
         if ($s['dig']) {
-            $txt .= '  ' . t('Datei-Upgrade') . ': ' . dig_text($s['dig']) . '  ' . money($s['dig']['price']) . "\n";
+            $txt .= '  ' . t('Datei-Upgrade') . ' – ' . dig_text($s['dig']) . '  ' . money($s['dig']['price']) . "\n";
         }
         foreach ($s['items'] as $i) {
             $txt .= '  ' . $i['qty'] . '× ' . $i['label'] . ' (' . $i['file'] . ')  ' . money($i['unit'] * $i['qty']) . "\n";

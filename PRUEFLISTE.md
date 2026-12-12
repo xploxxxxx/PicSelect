@@ -280,3 +280,18 @@ Admin:
 - [ ] Gefahrenbereich: Warnung bei nicht heruntergeladenen Dateien und offenen Bestellungen
 - [ ] Zwei Handys mit demselben Code: Bestellung auf dem einen → das andere zeigt einen leeren Warenkorb
 
+## Neu in 2.9.0
+
+- [ ] Kunde öffnen: eine Leiste mit 8 Schritten statt Reiter + Ablauf; Anmeldung hat Unterreiter „Anmeldungen | Kinder & Karten“, Fototag & Fotos „Import | Fotos“; am Handy wischbar
+- [ ] Galerie freigeben: Liste „War dabei?“ im gelben Balken; ein Kind abwählen → keine Bestellung, Mail „war am Fototag nicht da“, kein Mitzählen im Bestellstand
+- [ ] Beim Kind „War nicht da“ setzen und wieder aufheben; Galerie des Kindes zeigt den Hinweis
+- [ ] Einstellungen → „Kind war nicht da“: Mail abschalten → keine Mail mehr
+- [ ] Zwei Geräte: auf Gerät A die Übersicht öffnen, auf Gerät B den Warenkorb ändern, auf A bestellen → Hinweis „Warenkorb wurde inzwischen geändert“; nach Bestellung auf B zeigt A „Bereits bestellt: 26-…“
+- [ ] Ordner „Foto 20 x 30“ wird erkannt; Ordner „Irgendwas“ wird bei Schritt 3 gemeldet und nicht übernommen
+- [ ] Gruppen & Pakete / Kinder & Karten / QR-Karten: Kinder ohne Karte zählen nicht als Karten
+- [ ] Kind in der Galerie Paket wählen (ohne Anmeldung) → Admin zeigt „In der Galerie gewählt … erst mit der Bestellung verbindlich“
+- [ ] „Jetzt prüfen“ nach geändertem Mindest-dpi → Hinweise neu
+- [ ] Labor-Ausgabe: LIESMICH ohne Datei-Download-Hinweise, „1 Abzug“; Sortierliste zeigt „16x Fotosticker“
+- [ ] Türkisch: Knöpfe in Sie-Form; Arabisch: Übersichtszeilen rechtsbündig
+- [ ] Paketseite nach der Bestellung: nur „Für … ist … bestellt.“
+

@@ -2,6 +2,25 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.9.0
+Neu:
+- Eine Leiste statt Reiter und Schrittleiste: Übersicht · Gruppen & Pakete · Anmeldung · QR-Karten · Fototag & Fotos · Bestellungen · Bearbeiten & Labor · Dateien – jeder Schritt zeigt seinen echten Stand (früh erledigt = Haken mit Rand), am Handy wischbar; „Dateien“ ist fertig, wenn alle Links verschickt sind
+- „War nicht da“ für alle Kinder: Liste „War dabei?“ direkt beim Knopf „Galerie freigeben“ (Gruppenfoto-Kinder vorab angehakt, Kinder mit Karte ohne Einzelfotos nicht angehakt); beim Kind auch von Hand setzen oder aufheben
+- Kinder, die nicht da waren: keine Bestellung, keine Erinnerung, zählen in keiner Statistik, ehrlicher Text in der Galerie; Mail an die Eltern (abschaltbar unter Einstellungen); bekommt das Kind später doch Fotos, wird der Vermerk automatisch aufgehoben
+- Erinnerungen und „Fotos online“-Mail nur an Kinder mit Karte und eigenen Fotos (nicht „nur Gruppenfoto“, „Keine Bestellung“ oder „war nicht da“)
+- „Jetzt prüfen“ bei den fertigen Bildern berechnet die Hinweise zu Auflösung und Farbprofil neu (z. B. nach geänderten Einstellungen)
+
+Behoben:
+- „Galerie jetzt freigeben“ oben berücksichtigt die Liste „War dabei?“
+- Zwei Geräte: wurde der Warenkorb inzwischen woanders geändert, kommt ein Hinweis statt einer Bestellung mit anderem Betrag; nach einer Bestellung am anderen Gerät steht „Bereits bestellt: 26-…“
+- Ordner „Foto 20 x 30“ (mit Leerzeichen) wird erkannt; unbekannte Ordner werden gemeldet statt still als Datei-Download übernommen
+- Türkisch: alle Knöpfe in der Sie-Form, „Wunschfoto“ einheitlich übersetzt; Arabisch: Zeilen mit lateinischem Produktnamen rechtsbündig, kein falscher Plural mehr
+- Upgrade-Hinweis „mindestens …“ zählt nur die Lieblingsfotos, die nicht ins Paket passen
+- Gruppen- und Pakettabellen zählen nur Kinder mit Karte; Gruppe löschen nur, wenn wirklich kein Kind drin ist
+- Texte: Ablauf (Gruppenfoto-Kinder brauchen keine Karte), Paketwahl beim Kind (in der Galerie gewählt = erst mit Bestellung verbindlich), Hilfe zum Datei-Upgrade, Shooting-Liste nach „Karte erstellen“, Paketseite nach der Bestellung
+- Reiter Anmeldung zeigt „ohne Paket“, wenn ohne Paket angemeldet wurde
+- Kleinigkeiten: „1 Abzug“, „1 von 1 Bestellung“, Sortierliste behält „16x Fotosticker“, kein doppelter Doppelpunkt beim Datei-Upgrade in der Mail, „Paket ist fertig“ nur einmal, E-Mail-Hinweis am Handy unter dem E-Mail-Feld, LIESMICH im Labor-Ordner nur mit Labor-Hinweisen
+
 ## 2.8.0
 Neu:
 - Bestellstand beim Kunden: Balken wer bestellt hat (auch je Gruppe), Umsatz, Ø je Bestellung und je Kind, bezahlt/offen; Listen „Noch nicht bestellt“ (mit Stand: Galerie nicht geöffnet, Lieblingsfotos markiert, Warenkorb gefüllt, Erinnerung) und „Hat bestellt“; auf der Startseite je Kunde ein Balken mit Ø Bestellwert

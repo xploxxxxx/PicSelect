@@ -208,8 +208,8 @@ function owned_files(int $childId, ?int $exceptOrder = null): array
 /**
  * Preis des Datei-Upgrades.
  * $pkgPhotos: verschiedene Fotos im Paket, $extraPhotos: weitere bestellte Fotos (Überhang), $owned: schon gekaufte Dateien.
- * Regeln: Paketfotos kosten anteilig (Upgrade-Preis ÷ Wunschfotos je Foto, volles Paket = voller Preis), jedes weitere Foto
- * den Aufpreis für den Überhang. Schon gekaufte Dateien zählen nicht. Nie mehr als alle Dateien einzeln gekauft.
+ * Regeln: volles Paket = Upgrade-Preis; weniger Fotos = je Foto der Überhang-Preis, höchstens der Upgrade-Preis
+ * (ohne Überhang-Preis anteilig); jedes weitere Foto den Aufpreis für den Überhang. Schon gekaufte Dateien zählen nicht. Nie mehr als alle Dateien einzeln gekauft.
  * Gibt ['cents' => …, 'photos' => [IDs], 'pkg' => Anzahl, 'extra' => Anzahl] zurück.
  */
 function digital_quote(array $pkg, array $pkgPhotos, array $extraPhotos, array $owned, array $groupPhotos = []): array
@@ -312,7 +312,7 @@ function package_form_fields(?array $pk, bool $locked = false): string
         </div>
         <p class="small muted" style="margin:4px 0 0">Jedes Stück ist ein Platz, den die Eltern mit einem Lieblingsfoto füllen – das teuerste Produkt zuerst, dasselbe Foto darf mehrfach vorkommen.
           „Erst ab … Lieblingsfotos“: Eltern sehen das Paket erst, wenn sie so viele Lieblingsfotos markiert haben; in der Anmeldung kommt es nicht vor.
-          Datei-Upgrade: Paketfotos zum Upgrade-Preis (weniger verschiedene Fotos = anteilig), jedes weitere bestellte Foto zum Überhang-Preis (leer = normaler Preis der Datei). Schon gekaufte Dateien werden nicht noch einmal verrechnet, und das Upgrade kostet nie mehr als alle Dateien einzeln.<?= $pk ? '<br><b>Eltern sehen:</b> ' . h(package_contents($pk)) : '' ?></p>
+          Datei-Upgrade: alle Paketfotos zum Upgrade-Preis; bei weniger verschiedenen Fotos kostet jedes Foto den Überhang-Preis, zusammen aber nie mehr als das ganze Upgrade. Jedes weitere bestellte Foto kostet den Überhang-Preis (leer = normaler Preis der Datei). Schon gekaufte Dateien werden nicht noch einmal verrechnet, und das Upgrade kostet nie mehr als alle Dateien einzeln.<?= $pk ? '<br><b>Eltern sehen:</b> ' . h(package_contents($pk)) : '' ?></p>
     <?php
     return (string)ob_get_clean();
 }

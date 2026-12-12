@@ -541,6 +541,13 @@ SQL);
         $pdo->exec('PRAGMA user_version = 17');
         $pdo->commit();
     }
+    if ($v < 18) {
+        // 2.9: „war nicht da“ (Spalte group_absent gilt für alle Kinder) – Mail an die Eltern nur einmal
+        $pdo->beginTransaction();
+        $pdo->exec('ALTER TABLE children ADD COLUMN absent_mail_at TEXT');
+        $pdo->exec('PRAGMA user_version = 18');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

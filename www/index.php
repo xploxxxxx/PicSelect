@@ -741,6 +741,11 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
         if (!$plan) {
             redirect($backCart);
         }
+        // Betrag wie bestätigt? Sonst wurde der Warenkorb inzwischen (z. B. auf einem anderen Gerät) geändert
+        if (isset($_POST['confirmed_total']) && (int)$_POST['confirmed_total'] !== (int)array_sum(array_column($plan, 'total'))) {
+            flash(t('Der Warenkorb wurde inzwischen geändert (vielleicht auf einem anderen Gerät). Bitte prüfe die Übersicht noch einmal.'), 'warn');
+            redirect($backCart);
+        }
         if ($name === '' || !isset($_POST['agree'])) {
             flash(t('Bitte Namen angeben und die Bestellung bestätigen.'), 'err');
             redirect($backCart);
@@ -1219,11 +1224,11 @@ if ($p === 'claim' && !empty($_SESSION['claim'])) {
         <div class="card">
           <h2 style="margin-top:0"><?= h(t('Erziehungsberechtigte Person')) ?></h2>
           <label for="pn"><?= h(t('Dein Name')) ?></label><input type="text" id="pn" name="parent_name" required autocomplete="name" value="<?= h($f['parent_name']) ?>">
-          <div class="row">
-            <div><label for="pe"><?= h(t('E-Mail')) ?></label><input type="email" id="pe" name="parent_email" autocomplete="email" dir="ltr" value="<?= h($f['parent_email']) ?>"></div>
+          <div class="row" style="align-items:flex-start">
+            <div><label for="pe"><?= h(t('E-Mail')) ?></label><input type="email" id="pe" name="parent_email" autocomplete="email" dir="ltr" value="<?= h($f['parent_email']) ?>">
+              <p class="small muted" style="margin:.3em 0 0"><?= h(t('An die E-Mail gehen die Bestellbestätigung, eine Erinnerung vor dem Bestellschluss und bestellte Dateien.')) ?></p></div>
             <div><label for="pp"><?= h(t('Telefon (optional)')) ?></label><input type="tel" id="pp" name="parent_phone" autocomplete="tel" dir="ltr" value="<?= h($f['parent_phone']) ?>"></div>
           </div>
-          <p class="small muted" style="margin-bottom:0"><?= h(t('An die E-Mail gehen die Bestellbestätigung, eine Erinnerung vor dem Bestellschluss und bestellte Dateien.')) ?></p>
         </div>
         <div class="card">
           <h2 style="margin-top:0"><?= h(t('AGB')) ?></h2>
@@ -1305,7 +1310,9 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             '<input type="hidden" name="package" value="' . $pk['id'] . '"><input type="hidden" name="back" value="' . h($back) . '"><button class="' . ($cls === 'link' ? 'linkbtn' : 'btn small' . ($ghost ? ' outline' : '')) . '">' . h($label) . '</button></form>';
         $h = '<div class="card upbar" id="upgrade"><div class="upbar-text">';
         if ($up) {
-            $left = count(array_diff(array_intersect($favs, array_map('intval', array_column($portraits, 'id'))), $st['photos']));
+            // übrige Lieblingsfotos = nicht im Paket, abzüglich der noch freien Wunschfoto-Plätze
+            $favOut = count(array_diff(array_intersect($favs, array_map('intval', array_column($portraits, 'id'))), $st['photos']));
+            $left = max(0, $favOut - max(0, (int)$st['pkg']['n_photos'] - count(array_unique($st['photos']))));
             $print = null; // günstigster einzelner Abzug (Farbe, ohne Datei), damit „mindestens“ stimmt
             foreach ($prods as $pr) {
                 $pc = print_codes($pr);
@@ -1374,6 +1381,11 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
                 '<label for="em" style="margin-top:0">' . h(t('Erinnerung vor dem Bestellschluss per E-Mail?')) . '</label><div class="row"><div><input type="email" id="em" name="email" placeholder="name@beispiel.at" autocomplete="email" dir="ltr" required></div>' .
                 '<div class="shrink"><button class="btn ghost">' . h(t('Eintragen')) . '</button></div></div></form>';
         }
+        if (!$photos && (int)($c['group_absent'] ?? 0)) {
+            echo '<div class="card"><p style="margin:0">' . h(t('Dein Kind war am Fototag nicht da, darum gibt es diesmal keine Fotos und es wird nichts verrechnet.')) . ' ' . h(t('Fragen oder doch etwas anderes gewünscht? Melde dich einfach bei uns.')) . '</p></div>';
+            page_foot();
+            exit;
+        }
         if (!$photos) {
             echo '<div class="card"><p style="margin:0">' . h(t('Die Fotos sind noch nicht online.')) . ' ' .
                 h(!empty($c['parent_email']) ? t('Wir schicken dir eine E-Mail, sobald es so weit ist.') : t('Bitte schau in ein paar Tagen wieder vorbei.')) . '</p></div>';
@@ -1416,6 +1428,15 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         echo $steps();
         $floor = reg_floor($c);
         $rec = recommend_package($c, $allowedPk);
+        $ordPkg = child_ordered_package($cid);
+        if ($ordPkg !== null) { // schon bestellt: keine widersprüchlichen Hinweise, nur der Stand
+            echo '<h1>' . h(t('Dein Paket:')) . ' ' . h(t($ordPkg)) . '</h1>';
+            echo '<div class="card"><p style="margin:0">✓ ' . h(t('Für {kind} ist {paket} bestellt.', ['kind' => child_name($c), 'paket' => t($ordPkg)])) . '</p></div>';
+            echo '<div style="height:70px"></div>';
+            bar(h(t('Dein Paket:')) . ' <b>' . h(t($ordPkg)) . '</b>', next_form($cid, 'package', t('Weiter') . ' →'));
+            page_foot();
+            exit;
+        }
         echo '<h1>' . h(t('Wähle dein Paket')) . '</h1>';
         if ($floor) {
             $bigger = array_filter($allowedPk, fn($x) => (int)$x['id'] !== (int)$floor['id']);
@@ -1531,7 +1552,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             }
         }
         $filled = $single ? ($st['fill'][0] !== null ? 1 : 0) : count(array_filter($st['fill'], fn($v) => $v !== null));
-        bar($st['complete'] ? '✓ ' . h(t('Dein Paket ist fertig.')) : th('{x} von {y} belegt', ['x' => '<b>' . $filled . '</b>', 'y' => '<b>' . ($single ? 1 : $nSlots) . '</b>']), to_next_link());
+        bar(($st['complete'] ? '✓ ' : '') . th('{x} von {y} belegt', ['x' => '<b>' . $filled . '</b>', 'y' => '<b>' . ($single ? 1 : $nSlots) . '</b>']), to_next_link());
         // Platz-Reihe: der aktuelle (nächste leere) Platz rückt nach vorne, gefüllte wandern links hinaus
         echo '<script>(function(){const w=document.getElementById("wizard"),s=w&&w.querySelector(".slot.on");if(!s)return;const r=getComputedStyle(w).direction==="rtl";' .
             'const a=s.getBoundingClientRect(),b=w.getBoundingClientRect(),gap=18;w.scrollLeft+=r?(a.right-b.right+gap):(a.left-b.left-gap);})();</script>';
@@ -1552,7 +1573,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             $sf = single_file_cents();
             echo '<div class="card upsell" id="dateien"><div class="row" style="align-items:center"><div style="flex:3;min-width:0"><div class="step">' . h(t('Datei-Upgrade')) . '</div><b>' .
                 h(($nd === 1 ? t('1 Foto aus deinem Paket als Datei') : t('{n} Fotos aus deinem Paket als Datei', ['n' => $nd])) . ($dq['grp'] ? ' + ' . t('Gruppenfoto als Datei') : '')) . ' · ' . money((int)$dq['cents']) . '</b>' .
-                '<p class="small muted" style="margin:.3em 0 0">' . h(t('Hochauflösend, für den privaten Gebrauch.')) . ($sf && $sf * $nd > (int)$dq['cents'] ? ' ' . h(t('Einzeln würden die Dateien {betrag} kosten.', ['betrag' => money($sf * $nd)])) : '') .
+                '<p class="small muted" style="margin:.3em 0 0">' . h(t('Hochauflösend, für den privaten Gebrauch.')) . ($sf && $nd > 1 && $sf * $nd > (int)$dq['cents'] ? ' ' . h(t('Einzeln würden die Dateien {betrag} kosten.', ['betrag' => money($sf * $nd)])) : '') .
                 (digital_extra_cents($dq['pkg_row']) !== null ? ' ' . h(t('Mit dem Upgrade kostet jede weitere Datei nur {preis}.', ['preis' => money(digital_extra_cents($dq['pkg_row']))])) : '') . '</p></div>' .
                 '<form method="post" action="index.php?p=dig_set" class="shrink">' . csrf_field() . $hidden . '<input type="hidden" name="back" value="extras"><input type="hidden" name="on" value="' . ($on ? '' : '1') . '">' .
                 '<button class="btn' . ($on ? ' ghost' : '') . '">' . h($on ? '✓ ' . t('Dabei – entfernen') : t('Dazunehmen')) . '</button></form></div></div>';
@@ -1717,7 +1738,9 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         echo '<div class="flash flash-warn">' . h(t('Für {kind} sind die Fotos fürs Paket noch nicht gewählt.', ['kind' => child_name($kc)])) . ' <a href="index.php?p=fill&child=' . $kid . '">' . h(t('Zur Auswahl')) . ' →</a></div>';
     }
     if (!$any) {
-        echo '<div class="card"><p>' . h(t('Dein Warenkorb ist leer.')) . '</p><a class="btn ghost" href="index.php?p=gallery&child=' . $cid . '">← ' . h(t('Zur Galerie')) . '</a></div>';
+        $recent = row("SELECT order_no FROM orders WHERE child_id = ? AND status <> 'storniert' AND created_at > datetime('now', '-1 day') ORDER BY id DESC LIMIT 1", [$cid]);
+        echo '<div class="card">' . ($recent ? '<p><b>' . h(t('Bereits bestellt: {nr}', ['nr' => $recent['order_no']])) . '</b> ' . h(t('Die Bestellung wurde vielleicht auf einem anderen Gerät abgeschickt.')) . '</p>' : '') .
+            '<p>' . h(t('Dein Warenkorb ist leer.')) . '</p><a class="btn ghost" href="index.php?p=gallery&child=' . $cid . '">← ' . h(t('Zur Galerie')) . '</a></div>';
         page_foot();
         exit;
     }
@@ -1739,7 +1762,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
     <div class="card" style="max-width:640px">
       <h2 style="margin-top:0"><?= h(t('Bestellung abschicken')) ?></h2>
       <form method="post" action="index.php?p=order" id="orderform">
-        <?= csrf_field() ?><input type="hidden" name="child" value="<?= $cid ?>">
+        <?= csrf_field() ?><input type="hidden" name="child" value="<?= $cid ?>"><input type="hidden" name="confirmed_total" value="<?= (int)$total ?>">
         <label for="on"><?= h(t('Dein Name (Elternteil)')) ?></label><input type="text" id="on" name="parent_name" required autocomplete="name" value="<?= h($pre['name']) ?>">
         <div class="row">
           <div><label for="oe"><?= h($needMail ? t('E-Mail (Pflicht für deine Dateien)') : t('E-Mail (für Bestätigung und Dateien)')) ?></label><input type="email" id="oe" name="email" autocomplete="email" dir="ltr" value="<?= h($pre['email']) ?>"<?= $needMail ? ' required' : '' ?>></div>

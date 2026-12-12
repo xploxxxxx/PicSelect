@@ -413,6 +413,9 @@ function import_publish(int $jobId): int
             $info = @getimagesize(MEDIA_DIR . '/photos/' . $file) ?: [null, null];
             q('INSERT INTO photos (kg_id, child_id, group_id, orig_name, file, width, height, sort, taken_at, import_job) VALUES (?,?,?,?,?,?,?,?,?,?)',
                 [$kgId, $childId, $groupId, $orig, $file, $info[0], $info[1], (int)$f['seq'], $f['taken_at'], $jobId]);
+            if ($childId) { // nachfotografiert: „war nicht da“ fällt weg
+                q('UPDATE children SET group_absent = 0 WHERE id = ? AND group_absent = 1', [$childId]);
+            }
             $firstId = $firstId ?? (int)db()->lastInsertId();
             $n++;
         }
@@ -463,8 +466,8 @@ function notify_online(): int
     $list = rows("SELECT c.*, MIN(p.created_at) AS first_photo FROM children c
         JOIN kindergartens k ON k.id = c.kg_id
         LEFT JOIN packages pk ON pk.id = c.package_id
-        JOIN photos p ON p.hidden = 0 AND (p.child_id = c.id OR (p.group_id = c.group_id AND pk.n_photos = 0))
-        WHERE k.active = 1 AND IFNULL(c.parent_email, '') <> ''
+        JOIN photos p ON p.hidden = 0 AND p.child_id = c.id
+        WHERE k.active = 1 AND IFNULL(c.parent_email, '') <> '' AND c.group_absent = 0 AND " . card_needed_sql('c') . "
           AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.child_id = c.id AND r.kind = 'online')
           AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert')
         GROUP BY c.id HAVING c.claimed_at IS NULL OR c.claimed_at < MIN(p.created_at) OR c.registered_at IS NOT NULL");
@@ -511,10 +514,10 @@ function reminders_run(bool $ignoreHour = false): int
         }
         $kind = 'r' . $left;
         $list = rows("SELECT c.* FROM children c LEFT JOIN packages pk ON pk.id = c.package_id
-            WHERE c.kg_id = ? AND IFNULL(c.parent_email, '') <> ''
+            WHERE c.kg_id = ? AND IFNULL(c.parent_email, '') <> '' AND c.group_absent = 0 AND " . card_needed_sql('c') . "
               AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert')
               AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.child_id = c.id AND r.kind = ?)
-              AND EXISTS (SELECT 1 FROM photos p WHERE p.hidden = 0 AND (p.child_id = c.id OR (p.group_id = c.group_id AND pk.n_photos = 0)))",
+              AND EXISTS (SELECT 1 FROM photos p WHERE p.hidden = 0 AND p.child_id = c.id)",
             [$kg['id'], $kind]);
         foreach ($list as $c) {
             $fav = count(favorites_of((int)$c['id']));
@@ -711,6 +714,8 @@ function finals_scan(?int $onlyKg = null): array
                     }
                     continue;
                 }
+                $issues[] = 'Ordner „' . $sub . '“ gehört zu keinem Produkt und ist nicht „' . FILE_FOLDER . '“ – ' . basename($path) . ' nicht übernommen';
+                continue;
             }
             $base = mb_strtolower(pathinfo($path, PATHINFO_FILENAME));
             if (!isset($byBase[$base])) {
@@ -965,4 +970,29 @@ function auto_group_orders(array $kg, bool $mail = true): int
         }
     }
     return count($created);
+}
+
+/** Mail an die Eltern, wenn ihr Kind beim Fototag nicht da war (einmal, wenn in den Einstellungen eingeschaltet). */
+function absent_mail(int $childId): bool
+{
+    if (setting('absent_mail', '1') !== '1') {
+        return false;
+    }
+    $c = row('SELECT * FROM children WHERE id = ?', [$childId]);
+    if (!$c || !empty($c['absent_mail_at']) || !filter_var((string)$c['parent_email'], FILTER_VALIDATE_EMAIL)) {
+        return false;
+    }
+    $kg = row('SELECT * FROM kindergartens WHERE id = ?', [$c['kg_id']]);
+    $prev = lang_set($c['lang'] ?: 'de');
+    $studio = setting('studio_name');
+    $subj = t('Fototag') . ' ' . ($kg['name'] ?? '') . ' – ' . trim($c['first_name'] . ' ' . $c['last_name']);
+    $body = t('Hallo {eltern},', ['eltern' => (string)$c['parent_name']]) . "\n\n" .
+        t('Dein Kind war am Fototag nicht da, darum gibt es diesmal keine Fotos und es wird nichts verrechnet.') . "\n\n" .
+        t('Fragen oder doch etwas anderes gewünscht? Melde dich einfach bei uns.') . "\n\n" . $studio . "\n" . implode("\n", function_exists('studio_contact_lines') ? studio_contact_lines() : []) . "\n";
+    lang_set($prev);
+    $ok = send_mail((string)$c['parent_email'], $subj, $body, 'absent', 'child:' . $childId);
+    if ($ok) {
+        q('UPDATE children SET absent_mail_at = CURRENT_TIMESTAMP WHERE id = ?', [$childId]);
+    }
+    return $ok;
 }

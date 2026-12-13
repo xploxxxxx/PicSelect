@@ -269,7 +269,7 @@ if (!$isOpen) {
 
     <div class="card">
       <h2 style="margin-top:0"><?= h(t('Erziehungsberechtigte Person')) ?></h2>
-      <label for="pn"><?= h(t('Dein Name')) ?></label><input type="text" id="pn" name="parent_name" required maxlength="80" autocomplete="name" value="<?= h($f['parent_name']) ?>">
+      <?= parent_name_inputs((string)$f['parent_name']) ?>
       <div class="row">
         <div><label for="pe"><?= h(t('E-Mail (empfohlen: Bestätigung und Nachricht, wenn die Fotos online sind)')) ?></label><input type="email" id="pe" name="parent_email" maxlength="120" autocomplete="email" dir="ltr" value="<?= h($f['parent_email']) ?>"></div>
         <div><label for="pp"><?= h(t('Telefon (optional)')) ?></label><input type="tel" id="pp" name="parent_phone" maxlength="30" autocomplete="tel" dir="ltr" value="<?= h($f['parent_phone']) ?>"></div>

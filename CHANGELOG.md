@@ -2,6 +2,12 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.10.1
+- Erziehungsberechtigte Person: Vorname und Nachname getrennt (Fragebogen, Karte eintragen, Bestellung) – wie beim Kind
+- PDFs haben sprechende Dateinamen: was drin ist (Gruppe, Kind, Format, Druckbogen …), Kunde und Datum – nicht mehr alle „QR-Karten Kunde.pdf“; bei Auskunft und Sortierliste stimmt jetzt der Kundenname
+- „Einwilligung widerrufen“: Knopf „Abbrechen“ zurück zur Galerie
+- Bearbeitete Bilder: Stand je Ordner farbig – grün vollständig, rot fehlt (fehlende Dateien fett), orange Seitenverhältnis – nach dem Hochladen und bei Schritt 3
+
 ## 2.10.0
 Neu:
 - Gruppenfoto: gibt es mehrere, können die Eltern ihr Lieblings-Gruppenfoto mit ♥ markieren – es ist beim Paket füllen vorgewählt; bei genau einem markierten entfällt die Auswahl. Gruppenfoto-Herzen zählen nicht für Paket-Empfehlung und Upgrade-Hinweis

@@ -5,6 +5,11 @@ header('X-Robots-Tag: noindex, nofollow');
 
 $p = $_GET['p'] ?? '';
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
+if (isset($_POST['parent_first']) || isset($_POST['parent_last'])) { // Vor- und Nachname der Eltern → parent_name (beide nötig)
+    $pf = trim((string)preg_replace('/\s+/u', ' ', (string)($_POST['parent_first'] ?? '')));
+    $pl = trim((string)preg_replace('/\s+/u', ' ', (string)($_POST['parent_last'] ?? '')));
+    $_POST['parent_name'] = $pf !== '' && $pl !== '' ? $pf . ' ' . $pl : '';
+}
 $ajax = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
 foreach (['children', 'pkg', 'add', 'dig', 'loaded', 'cart_hash'] as $k) {
     $_SESSION[$k] = $_SESSION[$k] ?? [];
@@ -1225,7 +1230,7 @@ if ($p === 'revoke') {
     if (!$kids) {
         echo '<p class="muted">' . h(t('Bitte gib zuerst den Code von der Karte ein – oder melde dich einfach bei uns.')) . '</p><div class="actions"><a class="btn" href="index.php">' . h(t('Online-Galerie')) . ' →</a></div>';
     } elseif (!$open) {
-        echo '<p><b>' . h(t('Du hast die Einwilligung widerrufen. Wir löschen die Fotos und Daten deines Kindes.')) . '</b></p>';
+        echo '<p><b>' . h(t('Du hast die Einwilligung widerrufen. Wir löschen die Fotos und Daten deines Kindes.')) . '</b></p><div class="actions"><a class="btn ghost" href="index.php?p=gallery">← ' . h(t('Zurück')) . '</a></div>';
     } else {
         echo '<form method="post" action="index.php?p=revoke">' . csrf_field();
         $first = true;
@@ -1234,7 +1239,7 @@ if ($p === 'revoke') {
             $first = false;
         }
         echo '<label for="rvn">' . h(t('Anmerkung (optional)')) . '</label><textarea id="rvn" name="note" maxlength="1000" style="min-height:80px"></textarea>' .
-            '<div class="actions"><button class="btn danger" onclick="return confirm(this.dataset.q)" data-q="' . h(t('Einwilligung wirklich widerrufen?')) . '">' . h(t('Einwilligung widerrufen')) . '</button></div></form>';
+            '<div class="actions"><a class="btn ghost" href="index.php?p=gallery">' . h(t('Abbrechen')) . '</a> <button class="btn danger" onclick="return confirm(this.dataset.q)" data-q="' . h(t('Einwilligung wirklich widerrufen?')) . '">' . h(t('Einwilligung widerrufen')) . '</button></div></form>';
     }
     echo '</div>';
     page_foot();
@@ -1318,7 +1323,7 @@ if ($p === 'claim' && !empty($_SESSION['claim'])) {
         </div>
         <div class="card">
           <h2 style="margin-top:0"><?= h(t('Erziehungsberechtigte Person')) ?></h2>
-          <label for="pn"><?= h(t('Dein Name')) ?></label><input type="text" id="pn" name="parent_name" required autocomplete="name" value="<?= h($f['parent_name']) ?>">
+          <?= parent_name_inputs((string)$f['parent_name']) ?>
           <div class="row" style="align-items:flex-start">
             <div><label for="pe"><?= h(t('E-Mail')) ?></label><input type="email" id="pe" name="parent_email" autocomplete="email" dir="ltr" value="<?= h($f['parent_email']) ?>">
               <p class="small muted" style="margin:.3em 0 0"><?= h(t('An die E-Mail gehen die Bestellbestätigung, eine Erinnerung vor dem Bestellschluss und bestellte Dateien.')) ?></p></div>
@@ -1884,7 +1889,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
       <h2 style="margin-top:0"><?= h(t('Bestellung abschicken')) ?></h2>
       <form method="post" action="index.php?p=order" id="orderform">
         <?= csrf_field() ?><input type="hidden" name="child" value="<?= $cid ?>"><input type="hidden" name="confirmed_total" value="<?= (int)$total ?>">
-        <label for="on"><?= h(t('Dein Name (Elternteil)')) ?></label><input type="text" id="on" name="parent_name" required autocomplete="name" value="<?= h($pre['name']) ?>">
+        <?= parent_name_inputs((string)$pre['name'], 'on', t('Dein Name (Elternteil)')) ?>
         <div class="row">
           <div><label for="oe"><?= h($needMail ? t('E-Mail (Pflicht für deine Dateien)') : t('E-Mail (für Bestätigung und Dateien)')) ?></label><input type="email" id="oe" name="email" autocomplete="email" dir="ltr" value="<?= h($pre['email']) ?>"<?= $needMail ? ' required' : '' ?>></div>
           <div><label for="op"><?= h(t('Telefon (optional)')) ?></label><input type="tel" id="op" name="phone" autocomplete="tel" dir="ltr" value="<?= h($pre['phone']) ?>"></div>

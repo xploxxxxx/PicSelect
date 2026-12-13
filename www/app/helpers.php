@@ -1160,3 +1160,15 @@ function pct_bar(int $n, int $of, string $label = ''): string
     $p = $of ? (int)round($n / $of * 100) : 0;
     return '<div class="obar" title="' . $n . ' von ' . $of . '"><div class="obar-in" style="width:' . min(100, $p) . '%"></div></div><span class="small">' . ($label !== '' ? h($label) . ' ' : '') . '<b>' . $p . ' %</b> · ' . $n . ' von ' . $of . '</span>';
 }
+
+/** 2.10.1: Vor- und Nachname der erziehungsberechtigten Person getrennt abfragen (gespeichert bleibt „Vorname Nachname“ in parent_name). */
+function parent_name_inputs(string $full, string $id = 'pn', string $label = ''): string
+{
+    $full = trim($full);
+    $pos = mb_strrpos($full, ' ');
+    [$first, $last] = $pos === false ? [$full, ''] : [mb_substr($full, 0, $pos), mb_substr($full, $pos + 1)];
+    return ($label !== '' ? '<div class="small muted" style="margin-top:10px;font-weight:600">' . h($label) . '</div>' : '') .
+        '<div class="row"><div><label for="' . $id . 'f">' . h(t('Vorname')) . '</label><input type="text" id="' . $id . 'f" name="parent_first" required maxlength="39" autocomplete="given-name" value="' . h($first) . '"></div>' .
+        '<div><label for="' . $id . 'l">' . h(t('Nachname')) . '</label><input type="text" id="' . $id . 'l" name="parent_last" required maxlength="40" autocomplete="family-name" value="' . h($last) . '"></div></div>';
+}
+

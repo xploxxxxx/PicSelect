@@ -310,3 +310,10 @@ Admin:
 - [ ] Browser-Upload mit unbekanntem Ordner → Zusammenfassung „x in unbekanntem oder nicht bestelltem Ordner“
 - [ ] Labor-Ausgabe mit falschem Seitenverhältnis → LIESMICH „SEITENVERHÄLTNIS passt nicht“ statt „fehlten noch Zuschnitte“
 
+## Neu in 2.10.1
+
+- [ ] Fragebogen, Karte eintragen und Bestellung: Eltern-Vorname und -Nachname getrennt; nur einer ausgefüllt → Fehlermeldung
+- [ ] QR-Karten einer Gruppe als PDF → Dateiname „QR-Karten – Gruppe … – A6 – Kunde – Datum.pdf“; einzelne Karte, Sonderkarten, Kuvert-Zettel ebenso
+- [ ] „Einwilligung widerrufen“ → „Abbrechen“ führt zurück zur Galerie
+- [ ] Hochladen mit fehlender Datei → Zeile rot mit fett gedruckten Dateinamen; vollständige Ordner grün
+

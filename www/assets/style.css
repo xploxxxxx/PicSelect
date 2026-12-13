@@ -419,3 +419,9 @@ header.top nav a{padding:6px 8px;font-size:.93rem}
 .newfav{border:1px solid var(--accent);}
 .newfav .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .newfav .thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+/* 2.10.1: Stand je Ordner nach dem Hochladen – fehlt = rot, Seitenverhältnis = orange, vollständig = grün */
+.cropstat{margin-top:8px;display:flex;flex-direction:column;gap:4px}
+.cropstat>div{padding:5px 9px;border-radius:6px;border:1px solid transparent}
+.cs-ok{background:#e9f6ee;border-color:#b9e0c6;color:#1d5c33}
+.cs-miss{background:#fbeceb;border-color:#f0c4bf;color:#7a1a12}
+.cs-ratio{background:#fdf3e6;border-color:#f2d3a6;color:#8a4b0f}

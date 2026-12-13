@@ -739,8 +739,9 @@ case 'final_done': // nach dem Hochladen: Stand zurückmelden und fertige Downlo
     }
     $cc = crop_check($id);
     $cs = [];
-    foreach ($cc['folders'] as $f => $r) {
-        $cs[] = $f . ': ' . $r['have'] . ' von ' . $r['need'] . ($r['missing'] ? ' – fehlt ' . implode(', ', array_slice($r['missing'], 0, 8)) . (count($r['missing']) > 8 ? ' …' : '') : '') . ($r['ratio_bad'] ? ' – Seitenverhältnis passt nicht: ' . implode(', ', array_slice($r['ratio_bad'], 0, 5)) : '');
+    foreach ($cc['folders'] as $f => $r) { // 2.10.1: je Zeile ein Stand für die Farbe (ok / fehlt / Seitenverhältnis)
+        $cs[] = ['folder' => $f, 'have' => (int)$r['have'], 'need' => (int)$r['need'], 'missing' => array_slice($r['missing'], 0, 12), 'more' => max(0, count($r['missing']) - 12),
+            'ratio' => array_slice($r['ratio_bad'], 0, 5), 'state' => $r['missing'] ? 'miss' : ($r['ratio_bad'] ? 'ratio' : 'ok')];
     }
     json_out(['ok' => true, 'done' => $st['done'], 'ordered' => $st['ordered'], 'missing' => array_slice($st['missing'], 0, 20), 'sent' => $sent, 'crops' => $cs]);
 

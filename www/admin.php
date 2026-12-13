@@ -81,7 +81,7 @@ const LOG_NAMES = [
     'tr_key_save' => 'API-Schlüssel für Übersetzungen geändert', 'tr_run' => 'Übersetzungen gestartet', 'tr_save' => 'Übersetzung geändert',
     'kg_new' => 'Kunde angelegt', 'kg_save' => 'Kunde geändert', 'kg_delete' => 'Kunde gelöscht', 'group_add' => 'Gruppe angelegt', 'group_rename' => 'Gruppe umbenannt',
     'group_delete' => 'Gruppe gelöscht', 'children_add' => 'Kinder angelegt', 'child_save' => 'Kind geändert', 'child_group' => 'Kind in andere Gruppe verschoben',
-    'child_package' => 'Paket eines Kindes geändert', 'child_merge' => 'Karte einem Kind zugeordnet', 'child_delete' => 'Kind gelöscht', 'child_purge' => 'Kind vollständig gelöscht',
+    'child_package' => 'Paket eines Kindes geändert', 'child_merge' => 'Karte einem Kind zugeordnet', 'child_delete' => 'Kind gelöscht', 'child_purge' => 'Kind vollständig gelöscht', 'child_revoke_clear' => 'Widerruf-Vermerk aufgehoben',
     'kg_reg_save' => 'Anmeldung geändert', 'expected_save' => 'Kinderzahl gespeichert', 'cards_create' => 'Karten erzeugt', 'card_cfg_save' => 'Kartentext geändert',
     'package_new' => 'Paket angelegt', 'package_save' => 'Paket geändert', 'package_delete' => 'Paket gelöscht', 'package_setting' => 'Paket-Einstellung geändert',
     'upload' => 'Fotos hochgeladen', 'photos_action' => 'Fotos bearbeitet', 'order_note' => 'Bestellnotiz geändert', 'product_save' => 'Produkt gespeichert',
@@ -143,6 +143,11 @@ function kg_tab(int $id, string $tab, string $extra = ''): void
 }
 
 $id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
+
+if (($n0 = (int)setting('notice_extra0', '0')) > 0 && $_SERVER['REQUEST_METHOD'] === 'GET') { // einmaliger Hinweis nach dem Update auf 2.10
+    flash($n0 . ($n0 === 1 ? ' Paket hatte' : ' Pakete hatten') . ' beim Datei-Upgrade einen Überhang-Preis von 0,00 €. Das gilt jetzt als „leer“: es zählt der normale Preis der Datei. Bitte bei Bedarf unter Gruppen & Pakete bzw. Vorlagen einen Überhang-Preis eintragen.', 'warn');
+    q("DELETE FROM settings WHERE k = 'notice_extra0'");
+}
 
 switch ($a) {
 
@@ -428,6 +433,11 @@ case 'child_info': // Auskunft nach Art. 15 DSGVO
     view_child_info($c);
     exit;
 
+case 'child_revoke_clear': // Vermerk „Einwilligung widerrufen“ aufheben (z. B. versehentlich)
+    q('UPDATE children SET revoked_at = NULL, revoked_note = NULL WHERE id = ?', [$id]);
+    flash('Vermerk „Einwilligung widerrufen“ aufgehoben.');
+    redirect('admin.php?a=child&id=' . $id);
+
 case 'child_purge': // vollständig löschen (Art. 17 DSGVO); Bestellungen bleiben wegen der Aufbewahrungspflicht, ohne Verbindung zum Kind
     $c = row('SELECT * FROM children WHERE id = ?', [$id]);
     if (!$c || ($_POST['confirm'] ?? '') !== 'LÖSCHEN') {
@@ -628,14 +638,14 @@ case 'final_upload': // fertig bearbeitete Datei im Browser hochladen (statt Aus
             $isPlan = (bool)array_filter(array_keys($plan), fn($k) => folder_key($k) === folder_key($d));
             if ($isPlan || in_array(folder_key($d), $productFolders, true)) {
                 $err = crop_store($id, $d, $f['tmp_name'], basename(str_replace('\\', '/', (string)$f['name'])), time(), $plan, photos_by_base($id));
-                json_out($err === '' ? ['ok' => true, 'matched' => 1, 'crop' => folder_canonical($d), 'ordered' => true, 'warn' => $GLOBALS['last_quality'] ?? []] : ['ok' => true, 'matched' => 0, 'crop' => $d, 'issue' => $err]);
+                json_out($err === '' ? ['ok' => true, 'matched' => 1, 'crop' => folder_canonical($d), 'ordered' => true, 'warn' => $GLOBALS['last_quality'] ?? []] : ['ok' => true, 'matched' => 0, 'crop' => $d, 'issue' => $err, 'folder' => str_starts_with($err, 'Ordner')]);
             }
         }
     }
     // Datei in einem Unterordner, der weder Datei-Download noch ein Produkt ist: melden statt still als Datei übernehmen
     $last = $dirs ? end($dirs) : '';
     if ($last !== '' && count($dirs) > 1 && !is_file_folder($last) && !preg_match('/_k\d+$/', $last)) { // oberster gewählter Ordner = Kundenordner
-        json_out(['ok' => true, 'matched' => 0, 'issue' => 'Ordner „' . $last . '“ gehört zu keinem Produkt und ist nicht „' . FILE_FOLDER . '“ – Datei nicht übernommen']);
+        json_out(['ok' => true, 'matched' => 0, 'folder' => true, 'issue' => 'Ordner „' . $last . '“ gehört zu keinem Produkt und ist nicht „' . FILE_FOLDER . '“ – Datei nicht übernommen']);
     }
     $base = mb_strtolower(pathinfo(basename(str_replace('\\', '/', (string)$f['name'])), PATHINFO_FILENAME));
     $all = rows('SELECT id, orig_name FROM photos WHERE kg_id = ?', [$id]);
@@ -1131,6 +1141,10 @@ case 'package_save':
         }
         q('UPDATE packages SET ' . implode(', ', array_map(fn($c) => $c . ' = ?', PKG_COLUMNS)) . ' WHERE id = ?', array_merge(array_values($f), [$id]));
         flash('Paket gespeichert.');
+        if ($f['digital_price_cents'] > 0 && $f['digital_extra_cents'] === null) {
+            $sf = single_file_cents();
+            flash('Hinweis: Kein Überhang-Preis eingetragen – bei weniger Fotos und für jedes weitere Foto gilt der normale Preis der Datei' . ($sf !== null ? ' (' . money($sf) . ')' : '') . '.', 'warn');
+        }
     } else {
         $f['sort'] = 1 + (int)val('SELECT MAX(sort) FROM packages WHERE group_id IS NULL');
         q('INSERT INTO packages (' . implode(',', PKG_COLUMNS) . ', portrait_items, group_items, set_id) VALUES (' . implode(',', array_fill(0, count(PKG_COLUMNS), '?')) . ", '', '', ?)",
@@ -1255,6 +1269,9 @@ case 'settings_save':
     }
     set_setting('lab_min_dpi', (string)max(100, min(600, (int)($_POST['lab_min_dpi'] ?? 250))));
     set_setting('absent_mail', isset($_POST['absent_mail']) ? '1' : '0');
+    foreach (['admin_mail_deadline', 'admin_mail_order', 'admin_mail_reg'] as $k) {
+        set_setting($k, isset($_POST[$k]) ? '1' : '0');
+    }
     set_setting('file_min_px', (string)max(800, min(20000, (int)($_POST['file_min_px'] ?? 3000))));
     $wmChanged = $oldWm !== trim((string)($_POST['watermark_text'] ?? ''));
     if (!empty($_FILES['logo']['tmp_name']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {

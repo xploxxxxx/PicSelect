@@ -526,7 +526,7 @@ function view_kg(array $kg, string $tab): void
             <tr><th>Kind</th><th>Gruppe</th><th>Code</th><th>Paket</th><th class="right">Fotos</th><th class="right">Bestellungen</th></tr>
             <?php foreach ($children as $c): ?>
             <tr>
-              <td><a href="admin.php?a=child&id=<?= $c['id'] ?>"><?= card_unclaimed($c) ? '<span class="muted">noch nicht eingetragen</span>' : h(child_name($c)) ?></a><?= $c['registered_at'] ? ' <span class="badge" title="über den Online-Fragebogen angemeldet">Fragebogen</span>' : ($c['card_type'] === 'named' ? ' <span class="badge" title="Karte mit Namen">mit Namen</span>' : '') ?></td>
+              <td><a href="admin.php?a=child&id=<?= $c['id'] ?>"><?= card_unclaimed($c) ? '<span class="muted">noch nicht eingetragen</span>' : h(child_name($c)) ?></a><?= $c['registered_at'] ? ' <span class="badge" title="über den Online-Fragebogen angemeldet">Fragebogen</span>' : ($c['card_type'] === 'named' ? ' <span class="badge" title="Karte mit Namen">mit Namen</span>' : '') ?><?= !empty($c['revoked_at']) ? ' <span class="badge offen" title="Einwilligung von den Eltern widerrufen">widerrufen</span>' : '' ?></td>
               <td><form method="post" action="admin.php?a=child_group&id=<?= $c['id'] ?>" style="margin:0"><?= csrf_field() ?><input type="hidden" name="back" value="list">
                 <select name="group_id" onchange="this.form.submit()" aria-label="Gruppe" style="min-width:110px"><option value="">–</option><?php foreach ($kgGroups as $g): ?><option value="<?= $g['id'] ?>" <?= (int)$c['group_id'] === (int)$g['id'] ? 'selected' : '' ?>><?= h($g['name']) ?></option><?php endforeach; ?></select></form></td>
               <td class="mono"><?= fmt_code($c['code']) ?> <a href="index.php?p=preview&child=<?= $c['id'] ?>" target="_blank" title="Eltern-Ansicht ohne Code" style="text-decoration:none">↗</a></td>
@@ -905,13 +905,13 @@ function view_kg(array $kg, string $tab): void
             if (busy) return;
             if (!files.length) { st.innerHTML = '<div class="flash flash-warn">Keine JPG-Dateien gefunden.</div>'; return; }
             busy = true; document.getElementById('finList').innerHTML = ''; pr.style.display = ''; failed = [];
-            let ok = 0, none = 0, err = 0, notOrdered = 0, done = 0, next = 0, warnN = 0;
+            let ok = 0, none = 0, err = 0, notOrdered = 0, done = 0, next = 0, warnN = 0, folderN = 0;
             const worker = async () => {
               while (next < files.length) {
                 const x = files[next++];
                 const j = await send(x); let msg;
                 if (j.error) { err++; failed.push(x); msg = '❌ ' + j.error; }
-                else if (j.issue) { none++; msg = '⚠️ ' + j.issue; }
+                else if (j.issue) { if (j.folder) folderN++; else none++; msg = '⚠️ ' + j.issue; }
                 else if (!j.matched) { none++; msg = '⚠️ kein Foto mit diesem Namen'; }
                 else if (j.crop) { ok++; msg = '✓ Zuschnitt für „' + j.crop + '“'; }
                 else { ok++; if (!j.ordered) notOrdered++; msg = '✓ übernommen' + (j.ordered ? '' : ' (nicht bestellt)'); }
@@ -925,8 +925,8 @@ function view_kg(array $kg, string $tab): void
             await Promise.all([worker(), worker(), worker()]);
             const fd = new FormData(); fd.append('csrf', csrf);
             const d = await fetch('admin.php?a=final_done&id=' + kg, {method: 'POST', body: fd, credentials: 'same-origin'}).then(r => r.json()).catch(() => ({}));
-            st.innerHTML = '<div class="flash ' + (err || none ? 'flash-warn' : 'flash-ok') + '"><b>Fertig.</b> ' + ok + ' von ' + files.length + ' übernommen' + (notOrdered ? ' (davon ' + notOrdered + ' nicht bestellt)' : '') +
-              (none ? ', <b>' + none + ' ohne passendes Foto</b>' : '') + (warnN ? ', <b>' + warnN + ' mit Hinweis zu Auflösung oder Farbprofil</b>' : '') + (err ? ', <b>' + err + ' Fehler</b> <button type="button" class="btn small" id="finRetry">Fehlgeschlagene nochmal</button>' : '') +
+            st.innerHTML = '<div class="flash ' + (err || none || folderN ? 'flash-warn' : 'flash-ok') + '"><b>Fertig.</b> ' + ok + ' von ' + files.length + ' übernommen' + (notOrdered ? ' (davon ' + notOrdered + ' nicht bestellt)' : '') +
+              (none ? ', <b>' + none + ' ohne passendes Foto</b>' : '') + (folderN ? ', <b>' + folderN + ' in unbekanntem oder nicht bestelltem Ordner</b>' : '') + (warnN ? ', <b>' + warnN + ' mit Hinweis zu Auflösung oder Farbprofil</b>' : '') + (err ? ', <b>' + err + ' Fehler</b> <button type="button" class="btn small" id="finRetry">Fehlgeschlagene nochmal</button>' : '') +
               (d.ordered !== undefined ? '. Bestellte Fotos fertig: <b>' + d.done + ' von ' + d.ordered + '</b>' + (d.missing && d.missing.length ? ' · fehlt: ' + esc(d.missing.join(', ')) : '') : '') +
               (d.sent ? '. ' + d.sent + (d.sent === 1 ? ' Download-Link' : ' Download-Links') + ' verschickt' : '') + (d.crops && d.crops.length ? '<br>Zuschnitte: ' + d.crops.map(esc).join('<br>') : '') + '<br><a href="admin.php?a=kg&tab=orders&id=' + kg + '#ablauf">Seite neu laden</a></div>';
             busy = false;
@@ -1039,6 +1039,11 @@ function view_child(array $c, array $kg): void
         <p class="small muted" style="margin-bottom:0">Beim Verschieben bekommt das Kind das gleichnamige Paket der neuen Gruppe. Einzelfotos bleiben beim Kind, das Gruppenfoto kommt aus der neuen Gruppe.</p>
       </div>
       <div class="card">
+        <?php if (!empty($c['revoked_at'])): ?>
+        <div class="flash flash-err" style="margin-top:0"><b>Einwilligung widerrufen</b> am <?= h(date('d.m.Y H:i', strtotime($c['revoked_at'] . ' UTC'))) ?> (von den Eltern über die Galerie).<?= trim((string)$c['revoked_note']) !== '' ? '<br>Anmerkung: „' . h($c['revoked_note']) . '“' : '' ?>
+          <br>Keine Bestellung, keine Erinnerung, nicht fotografieren. Zum Löschen unten „Vollständig löschen“ bestätigen.
+          <form method="post" action="admin.php?a=child_revoke_clear&id=<?= $c['id'] ?>" style="margin-top:6px" onsubmit="return confirm('Vermerk „Einwilligung widerrufen“ aufheben?')"><?= csrf_field() ?><button class="btn small ghost">Vermerk aufheben</button></form></div>
+        <?php endif; ?>
         <?php if ((int)($c['group_absent'] ?? 0)): ?>
         <div class="flash flash-warn" style="margin-top:0"><b>War am Fototag nicht da.</b> Keine Bestellung, keine Erinnerung, zählt in keiner Statistik.<?= !empty($c['absent_mail_at']) ? ' Mail an die Eltern am ' . h(date('d.m.Y', strtotime($c['absent_mail_at'] . ' UTC'))) . '.' : '' ?>
           <form method="post" action="admin.php?a=child_absent&id=<?= $c['id'] ?>" style="margin-top:6px"><?= csrf_field() ?><button class="btn small ghost">„War nicht da“ aufheben</button></form></div>
@@ -1730,6 +1735,11 @@ function view_settings(): void
         <h3>Kind war nicht da</h3>
         <label style="font-weight:400"><input type="checkbox" name="absent_mail" <?= setting('absent_mail', '1') === '1' ? 'checked' : '' ?>> Mail an die Eltern: „Dein Kind war am Fototag nicht da, darum gibt es diesmal keine Fotos und es wird nichts verrechnet.“</label>
         <p class="small muted" style="margin-top:2px">Geht einmal raus, wenn du ein Kind beim Freigeben oder beim Kind als „war nicht da“ vermerkst (nur mit E-Mail-Adresse).</p>
+        <h3>Mails an mich</h3>
+        <label style="font-weight:400"><input type="checkbox" name="admin_mail_deadline" <?= setting('admin_mail_deadline', '1') === '1' ? 'checked' : '' ?>> Bestellschluss (einmal je Kunde: Listen liegen bereit)</label>
+        <label style="font-weight:400"><input type="checkbox" name="admin_mail_order" <?= setting('admin_mail_order', '1') === '1' ? 'checked' : '' ?>> Kopie jeder Bestellung</label>
+        <label style="font-weight:400"><input type="checkbox" name="admin_mail_reg" <?= setting('admin_mail_reg', '0') === '1' ? 'checked' : '' ?>> Neue Anmeldung / Abmeldung aus dem Online-Fragebogen</label>
+        <p class="small muted" style="margin-top:2px">Gehen an die Admin-Adresse aus den Einstellungen. Den Stand siehst du auch ohne Mail im Admin (Anmeldestand, Bestellstand).</p>
         <h3>Bearbeitete Bilder prüfen</h3>
         <p class="small muted" style="margin-top:0">Beim Hochladen prüft PicSelect Auflösung und eingebettetes Farbprofil und zeigt Hinweise unter Bestellungen → Schritt 3. Je Produkt kannst du unter Vorlagen &amp; Produkte ein anderes Farbprofil wählen.</p>
         <div class="row">
@@ -2058,7 +2068,7 @@ function view_print_shoot(array $kg): void
     <td><b><?= h(child_name($c)) ?></b></td>
     <td><?= $c['pkg_name'] !== null ? h($c['pkg_name']) : '<span class="muted">noch nicht gewählt</span>' ?></td>
     <?php $noGrp = $c['consent_group'] !== null && (int)$c['consent_group'] === 0; ?>
-    <td><?= !$isSolo && $noGrp ? '<b style="color:#b42318">gar nicht fotografieren</b>' : ($isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : (!empty($c['card_forced']) && $c['pkg_name'] !== null ? 'ja · Karte von Hand erstellt, Eltern können ein Paket wählen' : 'ja')) : ((int)$c['no_order'] ? 'nein, nur aufs Gruppenfoto · nichts bestellt' : 'nein, nur Gruppenfoto (wird automatisch bestellt)') . (card_needed($c) ? '' : ' · keine Karte')) . ($noGrp ? '<br><b style="color:#b42318">nicht aufs Gruppenfoto!</b>' : '') ?></td>
+    <td><?= !empty($c['revoked_at']) ? '<b style="color:#b42318">nicht fotografieren – Einwilligung widerrufen</b>' : (!$isSolo && $noGrp ? '<b style="color:#b42318">gar nicht fotografieren</b>' : ($isSolo ? ((int)$c['n_photos'] > 0 ? 'ja · ' . (int)$c['n_photos'] . ' im Paket' : (!empty($c['card_forced']) && $c['pkg_name'] !== null ? 'ja · Karte von Hand erstellt, Eltern können ein Paket wählen' : 'ja')) : ((int)$c['no_order'] ? 'nein, nur aufs Gruppenfoto · nichts bestellt' : 'nein, nur Gruppenfoto (wird automatisch bestellt)') . (card_needed($c) ? '' : ' · keine Karte')) . ($noGrp ? '<br><b style="color:#b42318">nicht aufs Gruppenfoto!</b>' : '')) ?></td>
     <td class="box"><?= $isSolo ? '☐' : '–' ?></td>
     <td></td>
     <td class="cl nowrap"><?php if (card_needed($c)): ?><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a6']) ?>">A6</a><a target="_blank" href="<?= $cardUrl(['child' => $c['id'], 'shoot' => null, 'size' => 'a4']) ?>">A4</a><?php else: ?><span class="muted">–</span><?php endif; ?></td>

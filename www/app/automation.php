@@ -467,7 +467,7 @@ function notify_online(): int
         JOIN kindergartens k ON k.id = c.kg_id
         LEFT JOIN packages pk ON pk.id = c.package_id
         JOIN photos p ON p.hidden = 0 AND p.child_id = c.id
-        WHERE k.active = 1 AND IFNULL(c.parent_email, '') <> '' AND c.group_absent = 0 AND " . card_needed_sql('c') . "
+        WHERE k.active = 1 AND IFNULL(c.parent_email, '') <> '' AND c.group_absent = 0 AND c.revoked_at IS NULL AND " . card_needed_sql('c') . "
           AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.child_id = c.id AND r.kind = 'online')
           AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert')
         GROUP BY c.id HAVING c.claimed_at IS NULL OR c.claimed_at < MIN(p.created_at) OR c.registered_at IS NOT NULL");
@@ -514,13 +514,13 @@ function reminders_run(bool $ignoreHour = false): int
         }
         $kind = 'r' . $left;
         $list = rows("SELECT c.* FROM children c LEFT JOIN packages pk ON pk.id = c.package_id
-            WHERE c.kg_id = ? AND IFNULL(c.parent_email, '') <> '' AND c.group_absent = 0 AND " . card_needed_sql('c') . "
+            WHERE c.kg_id = ? AND IFNULL(c.parent_email, '') <> '' AND c.group_absent = 0 AND c.revoked_at IS NULL AND " . card_needed_sql('c') . "
               AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert')
               AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.child_id = c.id AND r.kind = ?)
               AND EXISTS (SELECT 1 FROM photos p WHERE p.hidden = 0 AND p.child_id = c.id)",
             [$kg['id'], $kind]);
         foreach ($list as $c) {
-            $fav = count(favorites_of((int)$c['id']));
+            $fav = (int)val('SELECT COUNT(*) FROM favorites f JOIN photos p ON p.id = f.photo_id WHERE f.child_id = ? AND p.hidden = 0 AND p.group_id IS NULL', [(int)$c['id']]); // nur Einzelfotos
             $prevLang = lang_set($c['lang'] ?? null);
             $vars = child_mail_vars($c, $kg) + [
                 'tage' => $left === 1 ? t('1 Tag') : t('{n} Tage', ['n' => $left]),
@@ -629,7 +629,7 @@ function close_due(): int
         worker_log($msg);
         $orders = (int)val("SELECT COUNT(*) FROM orders WHERE kg_id = ? AND status <> 'storniert'", [$kg['id']]);
         $sum = (int)val("SELECT IFNULL(SUM(total_cents),0) FROM orders WHERE kg_id = ? AND status <> 'storniert'", [$kg['id']]);
-        if (setting('admin_email') !== '') {
+        if (setting('admin_email') !== '' && setting('admin_mail_deadline', '1') === '1') {
             send_mail(setting('admin_email'), 'Bestellschluss: ' . $kg['name'],
                 "$msg.\n\n$orders Bestellungen, " . money($sum) . " Umsatz.\n\nAdmin: " . base_url() . '/admin.php?a=kg&tab=orders&id=' . $kg['id'] . "\n", 'admin', 'kg:' . $kg['id']);
         }
@@ -986,11 +986,13 @@ function absent_mail(int $childId): bool
     $prev = lang_set($c['lang'] ?: 'de');
     $studio = setting('studio_name');
     $subj = t('Fototag') . ' ' . ($kg['name'] ?? '') . ' – ' . trim($c['first_name'] . ' ' . $c['last_name']);
-    $body = t('Hallo {eltern},', ['eltern' => (string)$c['parent_name']]) . "\n\n" .
+    $plain = t('Hallo {eltern},', ['eltern' => (string)$c['parent_name']]) . "\n\n" .
         t('Dein Kind war am Fototag nicht da, darum gibt es diesmal keine Fotos und es wird nichts verrechnet.') . "\n\n" .
-        t('Fragen oder doch etwas anderes gewünscht? Melde dich einfach bei uns.') . "\n\n" . $studio . "\n" . implode("\n", function_exists('studio_contact_lines') ? studio_contact_lines() : []) . "\n";
+        t('Fragen oder doch etwas anderes gewünscht? Melde dich einfach bei uns.');
+    $body = $plain . "\n\n" . $studio . "\n" . implode("\n", function_exists('studio_contact_lines') ? studio_contact_lines() : []) . "\n";
+    $lang = lang();
     lang_set($prev);
-    $ok = send_mail((string)$c['parent_email'], $subj, $body, 'absent', 'child:' . $childId);
+    $ok = send_parent_mail('absent', (string)$c['parent_email'], $subj, $body, $plain, '', 'child:' . $childId, $lang);
     if ($ok) {
         q('UPDATE children SET absent_mail_at = CURRENT_TIMESTAMP WHERE id = ?', [$childId]);
     }

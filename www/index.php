@@ -109,11 +109,16 @@ function pkg_state(array $c): ?array
     $gp = pkg_group_product($pkg);
     $needG = $gp && $groups ? 1 : 0;
     $selG = array_values(array_intersect(array_map('intval', $sel['group'] ?? []), $groups));
+    $groupOk = !empty($sel['group_ok']);
     if ($needG && !$selG) {
-        $selG = [$groups[0]]; // gibt es nur ein Gruppenfoto (oder noch keine Wahl), ist das erste vorgewählt
+        $favG = array_values(array_intersect(favorites_of($cid), $groups));
+        $selG = [$favG[0] ?? $groups[0]]; // markiertes Gruppenfoto vorgewählt, sonst das erste
+        if (count($favG) === 1) {
+            $groupOk = true; // genau ein Gruppenfoto markiert: Auswahlschritt entfällt
+        }
     }
     $selG = array_slice($selG, 0, $needG);
-    $_SESSION['pkg'][$cid] = ['package' => (int)$pkg['id'], 'fill' => $fill, 'group' => $selG];
+    $_SESSION['pkg'][$cid] = ['package' => (int)$pkg['id'], 'fill' => $fill, 'group' => $selG] + ($groupOk ? ['group_ok' => true] : []);
     $filled = count(array_filter($fill, fn($v) => $v !== null));
     return [
         'pkg' => $pkg, 'slots' => $slots, 'fill' => $fill, 'photos' => $distinct, 'group' => $selG, 'n' => $n,
@@ -241,6 +246,24 @@ function extra_photo_ids(array $c, ?array $st): array
     return array_values(array_unique(array_merge($pkgPhotos, $fav, group_photos_of($c))));
 }
 
+/** Fotos, die im (noch nicht bestellten) Paket schon eine Datei haben, weil der Platz ein „Abzug + Datei“-Produkt ist. */
+function pkg_file_photos(?array $st): array
+{
+    if (!$st) {
+        return [];
+    }
+    $out = [];
+    foreach ($st['slots'] as $i => $prod) {
+        if (($st['fill'][$i] ?? null) !== null && product_has_file($prod)) {
+            $out[] = (int)$st['fill'][$i];
+        }
+    }
+    if ($st['group_product'] && product_has_file($st['group_product'])) {
+        $out = array_merge($out, array_map('intval', $st['group']));
+    }
+    return array_values(array_unique($out));
+}
+
 /** Darf das Gruppenfoto als Datei bestellt werden? Nur wenn das Paket „auch Gruppenfoto als Datei“ hat. */
 function group_file_ok(array $c, ?array $st): bool
 {
@@ -251,7 +274,7 @@ function group_file_ok(array $c, ?array $st): bool
 /** Datei-Upgrade-Angebot für die Paketfotos (gewähltes oder bereits bestelltes Paket), oder null. */
 function dig_quote(array $c, ?array $st): ?array
 {
-    $owned = owned_files((int)$c['id']);
+    $owned = array_merge(owned_files((int)$c['id']), pkg_file_photos($st)); // Paket-Dateien nicht noch einmal verrechnen
     if ($st) {
         $q = digital_quote($st['pkg'], $st['photos'], [], $owned, $st['group']);
         $q['pkg_row'] = $st['pkg'];
@@ -280,7 +303,7 @@ function basket(array $c): array
     $ready = $st ? $pkgOk : ($had !== null || !package_required($c));
     $dq = $ready ? dig_quote($c, $st) : null;
     $dig = $dq && !empty($_SESSION['dig'][$cid]) ? $dq : null;
-    $hasFile = owned_files($cid);
+    $hasFile = array_merge(owned_files($cid), pkg_file_photos($st)); // auch Dateien, die schon im Paket stecken
     if ($dig) {
         $hasFile = array_merge($hasFile, $dig['photos']);
     }
@@ -335,7 +358,7 @@ function basket(array $c): array
     }
     $total = ($pkgOk ? (int)$st['pkg']['price_cents'] : 0) + ($dig ? (int)$dig['cents'] : 0);
     $lines = ($pkgOk ? 1 : 0) + ($dig ? 1 : 0);
-    $hasFiles = (bool)$dig;
+    $hasFiles = (bool)$dig || (bool)pkg_file_photos($st); // auch „Abzug + Datei“ im Paket braucht eine E-Mail für den Link
     foreach ($items as $i) {
         if ($i['skip']) {
             continue;
@@ -515,9 +538,32 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
     $cid = (int)($_POST['child'] ?? 0);
     $c = $kids[$cid] ?? null;
     $back = fn(string $page, string $anchor = '') => redirect('index.php?p=' . $page . '&child=' . $cid . ($anchor ? '#' . $anchor : ''));
+    if ($c && !empty($c['revoked_at']) && $p !== 'revoke') { // nach einem Widerruf keine Änderungen und Bestellungen mehr für dieses Kind
+        redirect('index.php?p=gallery&child=' . $cid);
+    }
 
     if ($p === 'login') {
         code_redirect(try_code((string)($_POST['code'] ?? '')));
+    }
+
+    if ($p === 'revoke') { // 2.10: Widerruf der Einwilligung – Vermerk beim Kind und Mail ans Studio; gelöscht wird erst nach Bestätigung im Admin
+        if (!$c) {
+            redirect('index.php');
+        }
+        $note = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 1000);
+        if (empty($c['revoked_at'])) {
+            q('UPDATE children SET revoked_at = CURRENT_TIMESTAMP, revoked_note = ? WHERE id = ?', [$note, $cid]);
+            if (setting('admin_email') !== '') {
+                $prevL = lang_set('de');
+                $kgR = kg_of($c);
+                send_mail(setting('admin_email'), 'Widerruf der Einwilligung: ' . child_name($c),
+                    'Die Eltern von ' . child_name($c) . ' (' . ($kgR['name'] ?? '') . ($c['gname'] ? ', Gruppe ' . $c['gname'] : '') . ') haben die Einwilligung widerrufen.' .
+                    ($note !== '' ? "\n\nAnmerkung: " . $note : '') . "\n\nBitte im Admin beim Kind prüfen und „Vollständig löschen“ bestätigen:\n" . base_url() . '/admin.php?a=child&id=' . $cid . "\n", 'admin', 'child:' . $cid);
+                lang_set($prevL);
+            }
+        }
+        flash(t('Danke, wir haben deinen Widerruf erhalten. Wir löschen die Fotos und Daten deines Kindes und melden uns, falls etwas unklar ist.'));
+        redirect('index.php?p=gallery&child=' . $cid);
     }
 
     if ($p === 'claim') {
@@ -568,20 +614,41 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
         $pid = (int)($_POST['photo'] ?? 0);
         $ok = false;
         $on = false;
-        $ph = row('SELECT * FROM photos WHERE id = ? AND hidden = 0 AND child_id = ?', [$pid, $cid]);
-        if ($ph) {
+        $isPortrait = in_array($pid, portraits_of($c), true);
+        $gIds = group_photos_of($c);
+        $isGroup = in_array($pid, $gIds, true) && count($gIds) > 1; // Herz beim Gruppenfoto nur, wenn es mehrere zur Auswahl gibt
+        if ($isPortrait || $isGroup) {
             if (val('SELECT 1 FROM favorites WHERE child_id = ? AND photo_id = ?', [$cid, $pid])) {
                 q('DELETE FROM favorites WHERE child_id = ? AND photo_id = ?', [$cid, $pid]);
                 unset($_SESSION['over'][$cid][$pid]);
+                // 2.10: abgewähltes Lieblingsfoto verschwindet aus dem Paket – nur diese Plätze werden leer
+                if (!empty($_SESSION['pkg'][$cid]['fill'])) {
+                    foreach ($_SESSION['pkg'][$cid]['fill'] as $i => $f) {
+                        if ((int)$f === $pid) {
+                            $_SESSION['pkg'][$cid]['fill'][$i] = null;
+                        }
+                    }
+                }
+                if (!empty($_SESSION['pkg'][$cid]['group']) && in_array($pid, array_map('intval', $_SESSION['pkg'][$cid]['group']), true)) {
+                    $_SESSION['pkg'][$cid]['group'] = [];
+                    unset($_SESSION['pkg'][$cid]['group_ok']);
+                }
+                $_SESSION['newfav'][$cid] = array_values(array_diff($_SESSION['newfav'][$cid] ?? [], [$pid]));
             } else {
                 q('INSERT OR IGNORE INTO favorites (child_id, photo_id) VALUES (?, ?)', [$cid, $pid]);
                 $on = true;
+                if ($isPortrait) { // für den Hinweis „Neues Lieblingsfoto – im Paket verwenden?“
+                    $_SESSION['newfav'][$cid][] = $pid;
+                }
+            }
+            if (isset($_SESSION['pkg'][$cid])) {
+                cart_save($cid);
             }
             $ok = true;
         }
         if ($ajax) {
             header('Content-Type: application/json');
-            echo json_encode(['ok' => $ok, 'on' => $on, 'count' => count(favorites_of($cid))]);
+            echo json_encode(['ok' => $ok, 'on' => $on, 'count' => count(array_intersect(favorites_of($cid), portraits_of($c)))]);
             exit;
         }
         $back($_POST['back'] ?? 'gallery', 'ph' . $pid);
@@ -728,6 +795,9 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
         $plan = [];
         $needMail = false;
         foreach ($kids as $kid => $kc) {
+            if (!empty($kc['revoked_at'])) {
+                continue; // Einwilligung widerrufen: nichts bestellen
+            }
             $b = basket($kc);
             if ($b['st'] && !$b['pkgOk'] && $b['lines'] > 0) {
                 flash(t('Für {kind} fehlen noch Fotos im Paket.', ['kind' => child_name($kc)]), 'err');
@@ -893,7 +963,7 @@ function page_foot(): void
     $c = setting('contact');
     echo '</div></main><footer class="foot"><div class="wrap">' . h(setting('studio_name')) . ($c ? ' · ' . h($c) : '') .
         '<br>' . h(t(setting('privacy_text'))) . '<br><a href="index.php?p=datenschutz">' . h(t('Datenschutz')) . '</a> · <a href="index.php?p=impressum">' . h(t('Impressum')) . '</a>' .
-        ($kids ? ' · ' . logout_link() : '') . '</div></footer>' . shield_script() . '</body></html>';
+        ($kids ? ' · <a href="index.php?p=revoke">' . h(t('Einwilligung widerrufen')) . '</a> · ' . logout_link() : '') . '</div></footer>' . shield_script() . '</body></html>';
 }
 
 /** „Abmelden“ mit kurzer Erklärung: am Computer beim Darüberfahren, am Handy über das ⓘ zum Antippen. */
@@ -1146,6 +1216,31 @@ if ($p === 'datenschutz' || $p === 'impressum') {
     exit;
 }
 
+// ---- Einwilligung widerrufen (2.10) ----
+if ($p === 'revoke') {
+    page_head(t('Einwilligung widerrufen'), false);
+    echo '<div class="card" style="max-width:640px;margin:20px auto"><h1 style="margin-top:0">' . h(t('Einwilligung widerrufen')) . '</h1>' .
+        '<p>' . h(t('Hier kannst du deine Einwilligung zum Fotografieren und zur Online-Galerie widerrufen. Wir löschen dann die Fotos und Daten deines Kindes. Bestellungen bleiben wegen der gesetzlichen Aufbewahrungspflicht ohne Verbindung zum Kind erhalten.')) . '</p>';
+    $open = array_filter($kids, fn($k) => empty($k['revoked_at']));
+    if (!$kids) {
+        echo '<p class="muted">' . h(t('Bitte gib zuerst den Code von der Karte ein – oder melde dich einfach bei uns.')) . '</p><div class="actions"><a class="btn" href="index.php">' . h(t('Online-Galerie')) . ' →</a></div>';
+    } elseif (!$open) {
+        echo '<p><b>' . h(t('Du hast die Einwilligung widerrufen. Wir löschen die Fotos und Daten deines Kindes.')) . '</b></p>';
+    } else {
+        echo '<form method="post" action="index.php?p=revoke">' . csrf_field();
+        $first = true;
+        foreach ($open as $k) {
+            echo '<label style="font-weight:400"><input type="radio" name="child" value="' . (int)$k['id'] . '"' . ($first ? ' checked' : '') . ' required> ' . h(child_name($k)) . '</label>';
+            $first = false;
+        }
+        echo '<label for="rvn">' . h(t('Anmerkung (optional)')) . '</label><textarea id="rvn" name="note" maxlength="1000" style="min-height:80px"></textarea>' .
+            '<div class="actions"><button class="btn danger" onclick="return confirm(this.dataset.q)" data-q="' . h(t('Einwilligung wirklich widerrufen?')) . '">' . h(t('Einwilligung widerrufen')) . '</button></div></form>';
+    }
+    echo '</div>';
+    page_foot();
+    exit;
+}
+
 // ---- Online-Fragebogen ----
 if ($p === 'anmeldung') {
     require APP_DIR . '/anmeldung.php';
@@ -1261,7 +1356,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         page_foot();
         exit;
     }
-    $open = ordering_open($kg);
+    $open = ordering_open($kg) && empty($c['revoked_at']); // nach einem Widerruf wird nichts mehr bestellt
     if ($p !== 'gallery' && !$open) {
         redirect('index.php?p=gallery&child=' . $cid);
     }
@@ -1271,7 +1366,9 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
     $photos = child_photos($c);
     $portraits = array_values(array_filter($photos, fn($ph) => !$ph['group_id']));
     $groupPhotos = array_values(array_filter($photos, fn($ph) => (bool)$ph['group_id']));
-    $favs = favorites_of($cid);
+    $favAll = favorites_of($cid);
+    $favs = array_values(array_intersect($favAll, array_map('intval', array_column($portraits, 'id')))); // nur Einzelfotos zählen
+    $favG = array_values(array_intersect($favAll, array_map('intval', array_column($groupPhotos, 'id'))));
     $allowedPk = $open ? allowed_packages($c) : [];
     $prods = products_by_id();
     if ($p === 'fill' && !$st) {
@@ -1381,6 +1478,11 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
                 '<label for="em" style="margin-top:0">' . h(t('Erinnerung vor dem Bestellschluss per E-Mail?')) . '</label><div class="row"><div><input type="email" id="em" name="email" placeholder="name@beispiel.at" autocomplete="email" dir="ltr" required></div>' .
                 '<div class="shrink"><button class="btn ghost">' . h(t('Eintragen')) . '</button></div></div></form>';
         }
+        if (!empty($c['revoked_at'])) { // 2.10: Einwilligung widerrufen – keine Fotos mehr zeigen, nichts bestellen
+            echo '<div class="card"><p style="margin:0">' . h(t('Du hast die Einwilligung widerrufen. Wir löschen die Fotos und Daten deines Kindes.')) . ' ' . h(t('Fragen oder doch etwas anderes gewünscht? Melde dich einfach bei uns.')) . '</p></div>';
+            page_foot();
+            exit;
+        }
         if (!$photos && (int)($c['group_absent'] ?? 0)) {
             echo '<div class="card"><p style="margin:0">' . h(t('Dein Kind war am Fototag nicht da, darum gibt es diesmal keine Fotos und es wird nichts verrechnet.')) . ' ' . h(t('Fragen oder doch etwas anderes gewünscht? Melde dich einfach bei uns.')) . '</p></div>';
             page_foot();
@@ -1409,9 +1511,13 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             echo '<div class="card"><p style="margin:0">' . h($c['first_name'] ? t('Die Einzelfotos von {kind} sind noch nicht online.', ['kind' => $c['first_name']]) : t('Die Einzelfotos deines Kindes sind noch nicht online.')) . '</p></div>';
         }
         if ($groupPhotos) {
-            echo '<h2>' . h(t('Gruppenfoto')) . '</h2><div class="gal">';
+            $gHearts = $open && count($groupPhotos) > 1; // mehrere Gruppenfotos: Lieblingsfoto markieren
+            echo '<h2>' . h(t('Gruppenfoto')) . '</h2>' . ($gHearts ? '<p class="muted small">' . h(t('Welches Gruppenfoto gefällt dir am besten? Tippe auf ♥.')) . '</p>' : '') . '<div class="gal">';
             foreach ($groupPhotos as $ph) {
-                echo $tile($ph, '');
+                $on = in_array((int)$ph['id'], $favG, true);
+                $heart = $gHearts ? '<form method="post" action="index.php?p=fav" class="favform">' . csrf_field() . $hidden . '<input type="hidden" name="photo" value="' . $ph['id'] . '">' .
+                    '<button class="heart" aria-pressed="' . ($on ? 'true' : 'false') . '" aria-label="' . h(t('Lieblingsfoto')) . '">' . ($on ? '♥' : '♡') . '</button></form>' : '';
+                echo $tile($ph, $heart, '', $on && $gHearts ? ' fav' : '');
             }
             echo '</div>';
         }
@@ -1419,7 +1525,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         if ($open) {
             bar($portraits ? '<b id="favCount">' . h($favLabel(count($favs))) . '</b>' : h(t('Gruppenfoto')), next_form($cid, 'gallery', ($ordered !== null ? t('Nachbestellen') : t('Weiter')) . ' →'));
         }
-        echo lightbox_html() . gallery_script($cid, $hearts);
+        echo lightbox_html() . gallery_script($cid, $hearts || ($open && count($groupPhotos) > 1));
         page_foot();
         exit;
     }
@@ -1452,7 +1558,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             foreach ($allowedPk as $pk) {
                 $isCur = $st && (int)$st['pkg']['id'] === (int)$pk['id'];
                 $isRec = $rec && (int)$rec['id'] === (int)$pk['id'];
-                echo '<div class="pkg' . ($isCur ? ' on' : '') . '">' . ($isRec ? '<div class="step">' . h(t('Empfehlung')) . '</div>' : '') .
+                echo '<div class="pkg' . ($isCur ? ' on' : '') . '">' . (!empty($pk['featured']) ? '<div class="favbadge">★ ' . h(t('Beliebteste Wahl')) . '</div>' : '') . ($isRec ? '<div class="step">' . h(t('Empfehlung')) . '</div>' : '') .
                     '<div class="pkg-name">' . h(t($pk['name'])) . '</div><div class="pkg-price">' . money((int)$pk['price_cents']) . '</div>' .
                     ($pk['description'] ? '<p>' . nl2br(h(t($pk['description']))) . '</p>' : '') . '<p class="small muted">' . h(t('Enthält: {inhalt}', ['inhalt' => package_contents($pk)])) . '</p>' .
                     ($isRec && count($favs) ? '<p class="small"><b>' . h(count($favs) === 1 ? t('Du hast 1 Lieblingsfoto markiert.') : t('Du hast {n} Lieblingsfotos markiert.', ['n' => count($favs)])) . '</b></p>' : '') .
@@ -1511,7 +1617,19 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             echo $needGroupPick ? '<a class="slot group' . ($cur === 'group' ? ' on' : '') . '" href="index.php?p=fill&child=' . $cid . '&slot=group#wizard">' . $inner . '</a>' : '<div class="slot group">' . $inner . '</div>';
         }
         echo '</div>';
+        $newFavCard = function () use ($cid, $favs, $st): string { // 2.10: neue Lieblingsfotos nachträglich – im Paket verwenden?
+            $nf = array_values(array_intersect(array_map('intval', $_SESSION['newfav'][$cid] ?? []), $favs));
+            $nf = array_values(array_diff($nf, $st ? $st['photos'] : []));
+            if (!$nf || !$st || !$st['complete']) {
+                return '';
+            }
+            $th = implode('', array_map(fn($id) => '<img src="img.php?id=' . $id . '&s=t" alt="" draggable="false">', array_slice($nf, 0, 8)));
+            return '<div class="card newfav"><b>' . h(count($nf) === 1 ? t('Neues Lieblingsfoto – im Paket verwenden?') : t('Neue Lieblingsfotos – im Paket verwenden?')) . '</b>' .
+                '<p class="small muted" style="margin:.3em 0 0">' . h(t('Tippe oben auf einen Platz und wähle das Foto aus. Dein Paket bleibt sonst, wie es ist.')) . '</p><div class="thumbs">' . $th . '</div></div>';
+        };
         if ($cur === 'done') {
+            echo $newFavCard();
+            unset($_SESSION['newfav'][$cid]);
             echo '<div class="card done-card"><h2 style="margin-top:0">✓ ' . h(t('Dein Paket ist fertig.')) . '</h2>' . ($st['slots'] ? '<p class="muted" style="margin:0">' . h(t('Tippe oben auf einen Platz, um ein Foto zu tauschen.')) . '</p>' : '') . '</div>';
         } elseif ($cur === 'group') {
             echo '<div class="wizhead"><span class="step">' . h(t('Gruppenfoto')) . '</span><h2>' . h(t('Welches Gruppenfoto möchtest du?')) . '</h2></div><div class="gal">';
@@ -1678,7 +1796,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
     $needMail = false;
     $incomplete = [];
     foreach ($kids as $kid => $kc) {
-        if (!ordering_open(kg_of($kc))) {
+        if (!ordering_open(kg_of($kc)) || !empty($kc['revoked_at'])) {
             continue;
         }
         $kb = basket($kc);
@@ -1719,7 +1837,10 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             }
         }
         if ($kb['dig']) {
-            $s['dig'] = ['price' => (int)$kb['dig']['cents'], 'n' => (int)$kb['dig']['pkg'], 'g' => (int)$kb['dig']['grp'] > 0];
+            $dnm = photo_names($kb['dig']['photos']);
+            $s['dig'] = ['price' => (int)$kb['dig']['cents'], 'n' => (int)$kb['dig']['pkg'], 'g' => (int)$kb['dig']['grp'] > 0,
+                'files' => array_values(array_map(fn($p) => pathinfo((string)($dnm[$p]['orig_name'] ?? ''), PATHINFO_FILENAME),
+                    array_filter(array_slice($kb['dig']['photos'], 0, (int)$kb['dig']['pkg'] + (int)$kb['dig']['extra']), fn($p) => !empty($dnm[$p]['orig_name']) && empty($dnm[$p]['group_id']))))];
         }
         $s['digOffer'] = !empty($kb['dq']) && $kb['pkgOk']; // Nachbestellung ohne Paket: kein „Datei-Upgrade: nein“
         $nm = photo_names(array_column($kb['items'], 'photo'));

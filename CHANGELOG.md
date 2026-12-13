@@ -2,6 +2,25 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.10.0
+Neu:
+- Gruppenfoto: gibt es mehrere, können die Eltern ihr Lieblings-Gruppenfoto mit ♥ markieren – es ist beim Paket füllen vorgewählt; bei genau einem markierten entfällt die Auswahl. Gruppenfoto-Herzen zählen nicht für Paket-Empfehlung und Upgrade-Hinweis
+- Lieblingsfotos nachträglich ändern (alle Pakete): Herz entfernt → das Foto verschwindet aus dem Paket, nur diese Plätze werden leer; neues Herz → nichts geht verloren, Hinweis „Neues Lieblingsfoto – im Paket verwenden?“
+- Datei-Upgrade zeigt die Dateinamen: „Ja: 3 Fotos aus dem Paket als Datei (PL76205, PL76207, PL76210)“ – Übersicht, Danke-Seite, Mail und Admin
+- Alle Eltern-Mails im Aussehen der Bestellbestätigung (Logo, Überschrift, Knopf, Kontakt): Anmeldung, Abmeldung, Fotos online, Erinnerung, Dateien fertig, war nicht da – deine eigenen Mail-Texte bleiben
+- Mails an dich einzeln abschaltbar (Einstellungen → Mails an mich): Bestellschluss, Kopie jeder Bestellung, Neue Anmeldung (Standard: aus)
+- Abzeichen „Beliebteste Wahl“ je Paket (Häkchen beim Paket) – im Elternbereich und im Fragebogen
+- Einwilligung widerrufen: Link in der Fußzeile der Galerie → kurzes Formular → Mail an dich und Vermerk beim Kind; gelöscht wird erst, wenn du „Vollständig löschen“ bestätigst. Danach keine Bestellung und keine Erinnerung mehr, in der Shooting-Liste „nicht fotografieren“
+
+Geändert:
+- Datei-Upgrade, eine Regel für alle Pakete: volles Paket = Upgrade-Preis; weniger Fotos = Anzahl × Überhang, höchstens der Upgrade-Preis; jedes weitere Foto + Überhang. Überhang leer oder 0 = normaler Preis der Datei – das Upgrade verschwindet nie mehr. Hinweis beim Speichern, wenn der Überhang fehlt; bestehende Pakete mit 0,00 € werden beim Update umgestellt (einmaliger Hinweis)
+
+Behoben:
+- Fotos, die im Paket schon als Datei dabei sind („Abzug + Datei“), werden in den Extras und beim Datei-Upgrade nicht noch einmal verrechnet; die E-Mail ist dann Pflicht
+- Hochladen im Browser: Dateien aus unbekanntem oder nicht bestelltem Ordner werden in der Zusammenfassung getrennt gezählt
+- LIESMICH der Labor-Ausgabe unterscheidet „Zuschnitt fehlt“ und „Seitenverhältnis passt nicht“ (mit Dateinamen)
+- Erinnerung zählt nur Einzelfoto-Herzen
+
 ## 2.9.0
 Neu:
 - Eine Leiste statt Reiter und Schrittleiste: Übersicht · Gruppen & Pakete · Anmeldung · QR-Karten · Fototag & Fotos · Bestellungen · Bearbeiten & Labor · Dateien – jeder Schritt zeigt seinen echten Stand (früh erledigt = Haken mit Rand), am Handy wischbar; „Dateien“ ist fertig, wenn alle Links verschickt sind

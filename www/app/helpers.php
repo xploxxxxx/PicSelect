@@ -984,7 +984,7 @@ function registration_group_kids(int $kgId): array
 {
     return rows("SELECT c.*, g.name AS gname, pk.name AS pkg_name, pk.price_cents, pk.group_product_id, pk.group_qty, pr.lab_code AS group_code, pr.name AS group_product
         FROM children c JOIN packages pk ON pk.id = c.package_id LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN products pr ON pr.id = pk.group_product_id
-        WHERE c.kg_id = ? AND pk.n_photos = 0 AND pk.with_group = 1 AND c.group_absent = 0
+        WHERE c.kg_id = ? AND pk.n_photos = 0 AND pk.with_group = 1 AND c.group_absent = 0 AND c.revoked_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.child_id = c.id AND o.status <> 'storniert' AND i.kind = 'package')
         ORDER BY g.name, c.last_name COLLATE NOCASE, c.first_name COLLATE NOCASE", [$kgId]);
 }
@@ -1112,7 +1112,7 @@ function order_progress(int $kgId): array
             (SELECT COUNT(*) FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert') AS n_orders,
             (SELECT IFNULL(SUM(total_cents), 0) FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert') AS cents
         FROM children c LEFT JOIN groups_ g ON g.id = c.group_id LEFT JOIN packages pk ON pk.id = c.package_id
-        WHERE c.kg_id = ? AND (c.card_type <> 'anon' OR c.claimed_at IS NOT NULL) AND c.group_absent = 0 AND " . card_needed_sql('c') . "
+        WHERE c.kg_id = ? AND (c.card_type <> 'anon' OR c.claimed_at IS NOT NULL) AND c.group_absent = 0 AND c.revoked_at IS NULL AND " . card_needed_sql('c') . "
         ORDER BY g.name COLLATE NOCASE, c.last_name COLLATE NOCASE, c.first_name COLLATE NOCASE", [$kgId]);
     $res = ['base' => count($kids), 'ordered' => 0, 'groups' => [], 'pending' => [], 'done' => []];
     foreach (rows('SELECT name FROM groups_ WHERE kg_id = ? ORDER BY name COLLATE NOCASE', [$kgId]) as $g) {

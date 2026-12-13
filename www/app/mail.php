@@ -240,16 +240,97 @@ function send_mail_html(string $to, string $subject, string $text, string $html,
     return $ok;
 }
 
-/** Vorlage einsetzen und senden ($lang = Sprache der Eltern). */
+/** Überschrift und Knopf der Eltern-Mails im gleichen Aussehen wie die Bestellbestätigung (2.10). */
+const MAIL_LOOK = [
+    'online' => ['Die Fotos sind online', 'Zur Galerie'],
+    'reminder' => ['Bald ist Bestellschluss', 'Zur Galerie'],
+    'delivery' => ['Deine Dateien sind fertig', 'Dateien herunterladen'],
+    'registration' => ['Danke für die Anmeldung!', ''],
+    'deregistration' => ['Abmeldung erhalten', ''],
+    'absent' => ['Am Fototag nicht da', ''],
+];
+
+/** Fußzeile aller HTML-Mails: Studio, Kontakt (Telefon/Mail als Link), Datenschutz und Impressum. */
+function mail_footer_html(): string
+{
+    $lines = function_exists('studio_contact_lines') ? studio_contact_lines() : [];
+    return '<div style="font-size:12px;color:#6b6f76;padding:14px 6px;line-height:1.6"><b>' . h(setting('studio_name', 'Fotostudio')) . '</b><br>' . implode(' · ', array_map(function ($l) {
+        if (filter_var($l, FILTER_VALIDATE_EMAIL)) {
+            return '<a href="mailto:' . h($l) . '" style="color:#6b6f76">' . h($l) . '</a>';
+        }
+        if (preg_match('/^\+?[\d\s\/()-]{6,}$/', $l)) {
+            return '<a href="tel:' . h(preg_replace('/[^0-9+]/', '', $l)) . '" style="color:#6b6f76">' . h($l) . '</a>';
+        }
+        return h($l);
+    }, $lines)) .
+        (setting('contact') !== '' ? '<br>' . h(setting('contact')) : '') . '<br><a href="' . h(base_url() . '/index.php?p=datenschutz') . '" style="color:#6b6f76">' . h(t('Datenschutz')) . '</a> · <a href="' . h(base_url() . '/index.php?p=impressum') . '" style="color:#6b6f76">' . h(t('Impressum')) . '</a></div>';
+}
+
+/** Logo als eingebettetes Bild (oder Studioname) für den Kopf der HTML-Mails. Fügt das Bild zu $inline hinzu. */
+function mail_logo_html(array &$inline): string
+{
+    $studio = setting('studio_name', 'Fotostudio');
+    if (defined('DATA_DIR') && is_file(DATA_DIR . '/logo.png')) {
+        $inline['logo'] = ['logo.png', (string)file_get_contents(DATA_DIR . '/logo.png'), 'image/png'];
+        return '<img src="cid:logo" alt="' . h($studio) . '" style="max-height:56px;max-width:220px;display:block">';
+    }
+    return '<div style="font-size:20px;font-weight:700">' . h($studio) . '</div>';
+}
+
+/**
+ * Text einer Eltern-Mail in das gemeinsame Aussehen setzen: Logo, Überschrift, Absätze, Knopf, Fußzeile.
+ * $url: Hauptlink – er wird als Knopf gezeigt und aus dem Text genommen. Gibt [html, inline] zurück.
+ */
+function mail_layout(string $headline, string $text, string $button = '', string $url = ''): array
+{
+    $inline = [];
+    if ($url !== '') {
+        $text = implode("\n", array_filter(explode("\n", $text), fn($l) => trim($l) !== $url));
+    }
+    $paras = preg_split('/\n\s*\n/', trim($text)) ?: [];
+    $body = '';
+    foreach ($paras as $p) {
+        $p = h(trim($p));
+        $p = preg_replace('~(https?://[^\s<]+)~', '<a href="$1" style="color:#2f6f5e">$1</a>', $p);
+        $body .= '<p style="margin:0 0 12px;line-height:1.5">' . nl2br($p) . '</p>';
+    }
+    $btn = $button !== '' && $url !== '' ? '<p style="margin:18px 0 6px"><a href="' . h($url) . '" style="display:inline-block;background:#2f6f5e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700;line-height:20px">' . h($button) . '</a></p>' : '';
+    $html = '<!doctype html><html lang="' . h(lang()) . '" dir="' . lang_dir() . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>' .
+        '<body style="margin:0;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2328">' .
+        '<div style="max-width:640px;margin:0 auto;padding:20px 12px"><div style="background:#fff;border:1px solid #e5e5ea;border-radius:10px;padding:22px">' .
+        '<div style="border-bottom:2px solid #2f6f5e;padding-bottom:12px;margin-bottom:16px">' . mail_logo_html($inline) . '</div>' .
+        '<h1 style="font-size:22px;margin:0 0 12px">' . h($headline) . '</h1>' . $body . $btn . '</div>' . mail_footer_html() . '</div></body></html>';
+    return [$html, $inline];
+}
+
+/** Eltern-Mail im gemeinsamen Aussehen senden ($text = Textfassung, $plainBody = Text ohne Kontakt-Anhang für die HTML-Fassung). */
+function send_parent_mail(string $kind, string $to, string $subj, string $text, string $plainBody, string $url = '', string $ref = '', ?string $lang = null): bool
+{
+    $prev = lang_set($lang ?? lang());
+    [$head, $btn] = MAIL_LOOK[$kind] ?? [$subj, ''];
+    [$html, $inline] = mail_layout(t($head), $plainBody, $btn !== '' ? t($btn) : '', $url);
+    lang_set($prev);
+    return send_mail_html($to, $subj, $text, $html, $inline, $kind, $ref);
+}
+
+/** Vorlage einsetzen und senden ($lang = Sprache der Eltern). Eltern-Mails gehen als HTML im Aussehen der Bestellbestätigung. */
 function send_template(string $kind, string $to, array $vars, string $ref = '', ?string $lang = null, array $attach = []): bool
 {
     [$subj, $body] = mail_template($kind, $vars, $lang);
+    $plain = $body;
+    $sig = setting('contact');
+    if ($sig !== '' && str_ends_with(rtrim($plain), $sig)) { // Kontakt steht in der HTML-Fassung in der Fußzeile
+        $plain = substr(rtrim($plain), 0, -strlen($sig));
+    }
     $lines = function_exists('studio_contact_lines') ? studio_contact_lines() : [];
     if ($lines && in_array($kind, ['delivery', 'registration', 'deregistration', 'reminder'], true)) { // Kontakt am Ende, falls die Vorlage ihn nicht schon enthält
         $missing = array_filter($lines, fn($l) => !str_contains($body, $l));
         if ($missing && count($missing) === count($lines)) {
             $body = rtrim($body) . "\n\n-- \n" . setting('studio_name') . "\n" . implode("\n", $lines) . "\n";
         }
+    }
+    if (!$attach && isset(MAIL_LOOK[$kind])) {
+        return send_parent_mail($kind, $to, $subj, $body, $plain, (string)($vars['link'] ?? ''), $ref, $lang);
     }
     return send_mail($to, $subj, $body, $kind, $ref, $attach);
 }

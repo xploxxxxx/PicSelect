@@ -277,3 +277,13 @@ Beim Hochladen prüft PicSelect Auflösung (Abzüge: dpi beim Druckformat, Stand
 - Diese Kinder bekommen keine Bestellung und keine Erinnerung und zählen in keiner Statistik. In der Galerie steht ein ehrlicher Hinweis. Die Eltern bekommen einmal die Mail „Dein Kind war am Fototag nicht da …“ (abschaltbar unter Einstellungen → „Kind war nicht da“).
 - Beim Kind lässt sich „War nicht da“ auch von Hand setzen oder aufheben. Bekommt das Kind später doch Fotos (Import oder Upload), wird der Vermerk automatisch aufgehoben.
 - **Jetzt prüfen** bei Schritt 3 berechnet die Hinweise zu Auflösung und Farbprofil für alle schon hochgeladenen Bilder neu, z. B. nach geänderten Einstellungen.
+
+## Neu in 2.10
+
+- **Gruppenfoto auswählen:** Bei mehreren Gruppenfotos markieren die Eltern ihr Lieblings-Gruppenfoto mit ♥, es ist beim Paket füllen vorgewählt.
+- **Lieblingsfotos ändern:** Ein abgewähltes Lieblingsfoto verschwindet aus dem Paket (nur diese Plätze werden leer). Neue Lieblingsfotos lassen sich über einen Hinweis ins Paket tauschen.
+- **Datei-Upgrade:** Eine Regel für alle Pakete – volles Paket = Upgrade-Preis, weniger Fotos = Anzahl × Überhang (höchstens Upgrade-Preis), jedes weitere Foto + Überhang. Überhang leer oder 0 = normaler Preis der Datei. Fotos mit „Abzug + Datei“ im Paket zählen überall als „Datei schon dabei“.
+- **Abzeichen „Beliebteste Wahl“:** Häkchen beim Paket (Vorlage und Gruppe).
+- **Mails:** Alle Eltern-Mails sehen aus wie die Bestellbestätigung. Unter Einstellungen → „Mails an mich“ schaltest du Bestellschluss, Bestellkopie und Anmeldungen einzeln ein oder aus.
+- **Widerruf:** In der Galerie-Fußzeile steht „Einwilligung widerrufen“. Du bekommst eine Mail, beim Kind steht der Vermerk. Mit „Vollständig löschen“ beim Kind löschst du die Daten; „Vermerk aufheben“, falls es ein Versehen war. In der Shooting-Liste steht dann „nicht fotografieren“.
+

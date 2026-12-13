@@ -47,6 +47,9 @@ function summary_has_bw(array $s): bool
 function dig_text(array $dig): string
 {
     $txt = (int)$dig['n'] === 1 ? t('Ja: 1 Foto aus dem Paket als Datei') : t('Ja: {n} Fotos aus dem Paket als Datei', ['n' => (int)$dig['n']]);
+    if (!empty($dig['files'])) { // 2.10: welche Fotos es sind, als Dateinamen in Klammern
+        $txt .= ' (' . implode(', ', $dig['files']) . ')';
+    }
     return $txt . (!empty($dig['g']) ? ' + ' . t('Gruppenfoto als Datei') : '');
 }
 
@@ -112,6 +115,8 @@ function summary_from_order(int $oid): ?array
     if ($s['dig']) {
         $s['dig']['n'] = count(array_filter($digPhotos, fn($p) => empty($names[$p]['group_id'])));
         $s['dig']['g'] = (bool)array_filter($digPhotos, fn($p) => !empty($names[$p]['group_id']));
+        $s['dig']['files'] = array_values(array_unique(array_map(fn($p) => pathinfo((string)($names[$p]['orig_name'] ?? ''), PATHINFO_FILENAME),
+            array_filter($digPhotos, fn($p) => empty($names[$p]['group_id']) && !empty($names[$p]['orig_name'])))));
     }
     return $s;
 }
@@ -275,16 +280,7 @@ function order_mail_parts(array $orderIds, bool $forAdmin = false): array
     } else {
         $h .= '<p><a href="' . h(base_url() . '/?c=' . $o0['code'] . '&lang=' . lang()) . '" style="display:inline-block;background:#2f6f5e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700;line-height:20px">' . h(t('Zur Galerie')) . '</a></p>';
     }
-    $h .= '</div><div style="font-size:12px;color:#6b6f76;padding:14px 6px;line-height:1.6"><b>' . h($studio) . '</b><br>' . implode(' · ', array_map(function ($l) {
-        if (filter_var($l, FILTER_VALIDATE_EMAIL)) {
-            return '<a href="mailto:' . h($l) . '" style="color:#6b6f76">' . h($l) . '</a>';
-        }
-        if (preg_match('/^\+?[\d\s\/()-]{6,}$/', $l)) {
-            return '<a href="tel:' . h(preg_replace('/[^0-9+]/', '', $l)) . '" style="color:#6b6f76">' . h($l) . '</a>';
-        }
-        return h($l);
-    }, studio_contact_lines())) .
-        (setting('contact') !== '' ? '<br>' . h(setting('contact')) : '') . '<br><a href="' . h(base_url() . '/index.php?p=datenschutz') . '" style="color:#6b6f76">' . h(t('Datenschutz')) . '</a> · <a href="' . h(base_url() . '/index.php?p=impressum') . '" style="color:#6b6f76">' . h(t('Impressum')) . '</a></div></div></body></html>';
+    $h .= '</div>' . mail_footer_html() . '</div></body></html>';
     // Textfassung für Mail-Programme ohne HTML
     $txt = ($forAdmin ? '' : ($auto ? t('Das Gruppenfoto ist bestellt') : t('Danke für deine Bestellung!')) . "\n\n");
     foreach ($sums as $s) {
@@ -344,7 +340,7 @@ function order_mails(array $orderIds, bool $adminCopy = true): void
         [$subj, $html, $txt, $imgs] = order_mail_parts($orderIds);
         send_mail_html($o0['email'], $subj, $txt, $html, $imgs, 'order', 'order:' . $orderIds[0]);
     }
-    if ($adminCopy && setting('admin_email') !== '') {
+    if ($adminCopy && setting('admin_email') !== '' && setting('admin_mail_order', '1') === '1') {
         $prev = lang_set('de');
         [$subj, $html, $txt, $imgs] = order_mail_parts($orderIds, true);
         lang_set($prev);

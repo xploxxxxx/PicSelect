@@ -123,7 +123,7 @@ if ($post && $isOpen) {
             send_template($noPhoto ? 'deregistration' : 'registration', $f['parent_email'],
                 ['eltern' => $f['parent_name'], 'kind' => $f['first_name'] . ' ' . $f['last_name'], 'details' => $summary()], 'child:' . $newId, lang());
         }
-        if (setting('admin_email') !== '') {
+        if (setting('admin_email') !== '' && setting('admin_mail_reg', '0') === '1') {
             $prevLang = lang_set('de');
             $adminSummary = str_replace(['ja, mein Kind darf aufs Gruppenfoto', 'nein, nicht aufs Gruppenfoto'], ['ja (Einwilligung der Eltern)', 'nein (keine Einwilligung)'], $summary());
             lang_set($prevLang);
@@ -220,6 +220,7 @@ if (!$isOpen) {
         <div class="pkgs">
         <?php foreach ($list as $pk): ?>
         <label class="pkg pkg-radio">
+          <?php if (!empty($pk['featured'])): ?><span class="favbadge">★ <?= h(t('Beliebteste Wahl')) ?></span><?php endif; ?>
           <span style="display:flex;gap:8px;align-items:center"><input type="radio" name="package_id" value="<?= $pk['id'] ?>" required <?= (string)$pk['id'] === $f['package_id'] ? 'checked' : '' ?>>
             <span class="pkg-name"><?= h(t($pk['name'])) ?></span></span>
           <span class="pkg-price"><?= money((int)$pk['price_cents']) ?></span>

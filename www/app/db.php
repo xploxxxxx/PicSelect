@@ -548,6 +548,22 @@ SQL);
         $pdo->exec('PRAGMA user_version = 18');
         $pdo->commit();
     }
+    if ($v < 19) {
+        // 2.10: Abzeichen „Beliebteste Wahl“ je Paket; Überhang 0 gilt als leer (normaler Dateipreis); Widerruf der Einwilligung
+        $pdo->beginTransaction();
+        $pdo->exec('ALTER TABLE packages ADD COLUMN featured INTEGER NOT NULL DEFAULT 0');
+        $n = $pdo->exec('UPDATE packages SET digital_extra_cents = NULL WHERE digital_extra_cents = 0');
+        if ($n) {
+            $pdo->exec("INSERT OR REPLACE INTO settings (k, v) VALUES ('notice_extra0', '" . (int)$n . "')");
+        }
+        $pdo->exec('ALTER TABLE children ADD COLUMN revoked_at TEXT');
+        $pdo->exec('ALTER TABLE children ADD COLUMN revoked_note TEXT');
+        $pdo->exec("INSERT OR IGNORE INTO settings (k, v) VALUES ('admin_mail_reg', '0')");
+        $pdo->exec("INSERT OR IGNORE INTO settings (k, v) VALUES ('admin_mail_order', '1')");
+        $pdo->exec("INSERT OR IGNORE INTO settings (k, v) VALUES ('admin_mail_deadline', '1')");
+        $pdo->exec('PRAGMA user_version = 19');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

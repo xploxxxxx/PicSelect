@@ -535,8 +535,22 @@ function lab_build(array $kg, bool $force = false): array
     }
     $readme .= "\nJede Datei ist ein Abzug (1234_2von3.jpg = zweiter von drei). In der Saal-Software das Format wählen,\n" .
         "den Ordner hineinziehen und die Anzahl mit der Summe oben vergleichen.\n";
-    if (!$chk['complete']) {
-        $readme .= "\nACHTUNG: beim Erstellen fehlten noch Zuschnitte – die fehlenden kommen in eine Nachbestellung.\n";
+    if (!$chk['complete']) { // 2.10: fehlende Zuschnitte und abweichendes Seitenverhältnis getrennt melden
+        $miss = $bad = [];
+        foreach ($chk['folders'] as $f => $r) {
+            foreach ($r['missing'] as $m) {
+                $miss[] = $f . ': ' . $m;
+            }
+            foreach ($r['ratio_bad'] as $m) {
+                $bad[] = $f . ': ' . $m;
+            }
+        }
+        if ($miss) {
+            $readme .= "\nACHTUNG: beim Erstellen fehlten noch Zuschnitte – sie kommen in eine Nachbestellung:\n- " . implode("\n- ", $miss) . "\n";
+        }
+        if ($bad) {
+            $readme .= "\nSEITENVERHÄLTNIS passt nicht zum Format (Abzüge sind trotzdem dabei – vor dem Bestellen prüfen):\n- " . implode("\n- ", $bad) . "\n";
+        }
     }
     // Sortierliste: je Format nach Dateiname, welcher Abzug in welches Kuvert gehört
     $since = $no > 1 ? (string)val('SELECT MAX(created_at) FROM lab_batches WHERE kg_id = ?', [$kgId]) : '';

@@ -183,7 +183,7 @@ function single_file_cents(): ?int
 function digital_extra_cents(array $pkg): ?int
 {
     $v = $pkg['digital_extra_cents'] ?? null;
-    return $v === null || $v === '' ? null : (int)$v;
+    return $v === null || $v === '' || (int)$v <= 0 ? null : (int)$v; // 2.10: 0 = nicht eingetragen (normaler Dateipreis)
 }
 
 /** Hat das Paket überhaupt ein Datei-Upgrade? (kein Preis = keines) */
@@ -208,8 +208,9 @@ function owned_files(int $childId, ?int $exceptOrder = null): array
 /**
  * Preis des Datei-Upgrades.
  * $pkgPhotos: verschiedene Fotos im Paket, $extraPhotos: weitere bestellte Fotos (Überhang), $owned: schon gekaufte Dateien.
- * Regeln: volles Paket = Upgrade-Preis; weniger Fotos = je Foto der Überhang-Preis, höchstens der Upgrade-Preis
- * (ohne Überhang-Preis anteilig); jedes weitere Foto den Aufpreis für den Überhang. Schon gekaufte Dateien zählen nicht. Nie mehr als alle Dateien einzeln gekauft.
+ * Regeln (für alle Pakete gleich): volles Paket = Upgrade-Preis; weniger Fotos = je Foto der Überhang-Preis, höchstens der
+ * Upgrade-Preis; jedes weitere Foto den Überhang-Preis. Überhang leer oder 0 = normaler Preis der Datei (gibt es keine
+ * Datei als Produkt: anteilig). $owned enthält auch Fotos, die schon im Paket eine Datei haben („Abzug + Datei“). Schon gekaufte Dateien zählen nicht. Nie mehr als alle Dateien einzeln gekauft.
  * Gibt ['cents' => …, 'photos' => [IDs], 'pkg' => Anzahl, 'extra' => Anzahl] zurück.
  */
 function digital_quote(array $pkg, array $pkgPhotos, array $extraPhotos, array $owned, array $groupPhotos = []): array
@@ -223,8 +224,8 @@ function digital_quote(array $pkg, array $pkgPhotos, array $extraPhotos, array $
     $pk = array_values(array_diff(array_unique(array_map('intval', $pkgPhotos)), $owned));
     $ex = array_values(array_diff(array_unique(array_map('intval', $extraPhotos)), $owned, $pk));
     $n = max(1, (int)$pkg['n_photos']);
-    // 2.8: weniger Fotos als im Paket → je Foto der Überhang-Preis, aber nie mehr als das ganze Upgrade
-    $over = digital_extra_cents($pkg);
+    // weniger Fotos als im Paket → je Foto der Überhang-Preis (leer/0 = normaler Dateipreis), aber nie mehr als das ganze Upgrade
+    $over = digital_extra_cents($pkg) ?? single_file_cents();
     $cents = count($pk) >= $n ? $offer : ($over !== null ? min($offer, count($pk) * $over) : (int)round($offer * count($pk) / $n));
     $cents += count($ex) * (digital_extra_cents($pkg) ?? (single_file_cents() ?? 0));
     $gr = (int)$pkg['digital_group'] ? array_values(array_diff(array_map('intval', $groupPhotos), $owned)) : [];
@@ -304,11 +305,12 @@ function package_form_fields(?array $pk, bool $locked = false): string
         </div>
         <div class="row">
           <div class="shrink" style="width:170px"><label>Datei-Upgrade Paketfotos €</label><input type="text" name="digital_price" value="<?= $pk && (int)$pk['digital_price_cents'] ? $m($pk['digital_price_cents']) : '' ?>" placeholder="leer = keines"></div>
-          <div class="shrink" style="width:190px"><label>je weiteres Foto (Überhang) €</label><input type="text" name="digital_extra" value="<?= $pk ? h($m($pk['digital_extra_cents'] ?? null)) : '' ?>" placeholder="leer = Einzelpreis"></div>
+          <div class="shrink" style="width:190px"><label>je weiteres Foto (Überhang) €</label><input type="text" name="digital_extra" value="<?= $pk ? h($m($pk['digital_extra_cents'] ?? null)) : '' ?>" placeholder="leer = <?= single_file_cents() !== null ? h($m(single_file_cents())) . ' (Datei)' : 'Einzelpreis' ?>"></div>
           <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="digital_group" <?= $pk && $pk['digital_group'] ? 'checked' : '' ?>> auch Gruppenfoto als Datei</label></div>
           <div class="shrink" style="width:150px"><label>Erst ab … Lieblingsfotos</label><input type="number" name="min_favs" min="0" max="99" value="<?= (int)($pk['min_favs'] ?? 0) ?: '' ?>" placeholder="immer zeigen"></div>
           <input type="hidden" name="sort" value="<?= (int)($pk['sort'] ?? 999) ?>">
           <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="active" <?= !$pk || $pk['active'] ? 'checked' : '' ?>> aktiv</label></div>
+          <div class="shrink"><label style="font-weight:400"><input type="checkbox" name="featured" <?= !empty($pk['featured']) ? 'checked' : '' ?>> Abzeichen „Beliebteste Wahl“</label></div>
         </div>
         <p class="small muted" style="margin:4px 0 0">Jedes Stück ist ein Platz, den die Eltern mit einem Lieblingsfoto füllen – das teuerste Produkt zuerst, dasselbe Foto darf mehrfach vorkommen.
           „Erst ab … Lieblingsfotos“: Eltern sehen das Paket erst, wenn sie so viele Lieblingsfotos markiert haben; in der Anmeldung kommt es nicht vor.
@@ -338,11 +340,12 @@ function package_form_read(): array
         'group_product_id' => (int)($_POST['group_product'] ?? 0) ?: null,
         'group_qty' => max(1, min(20, (int)($_POST['group_qty'] ?? 1))),
         'digital_price_cents' => max(0, parse_money((string)($_POST['digital_price'] ?? '0'))),
-        'digital_extra_cents' => $extra === '' ? null : max(0, parse_money($extra)),
+        'digital_extra_cents' => $extra === '' || parse_money($extra) <= 0 ? null : parse_money($extra),
         'digital_group' => isset($_POST['digital_group']) ? 1 : 0,
         'min_favs' => max(0, min(99, (int)($_POST['min_favs'] ?? 0))),
         'sort' => (int)($_POST['sort'] ?? 0),
         'active' => isset($_POST['active']) ? 1 : 0,
+        'featured' => isset($_POST['featured']) ? 1 : 0,
     ];
     $err = '';
     if ($f['name'] === '') {
@@ -364,7 +367,7 @@ function package_form_read(): array
 }
 
 const PKG_COLUMNS = ['name', 'description', 'price_cents', 'n_photos', 'items', 'with_group', 'group_product_id', 'group_qty',
-    'digital_price_cents', 'digital_extra_cents', 'digital_group', 'min_favs', 'sort', 'active'];
+    'digital_price_cents', 'digital_extra_cents', 'digital_group', 'min_favs', 'sort', 'active', 'featured'];
 
 /** Pakete einer Gruppe aus einer Vorlage (null = Paket-Vorlagen) oder einer anderen Gruppe kopieren. */
 function copy_packages(int $toGroup, ?int $fromGroup = null): int

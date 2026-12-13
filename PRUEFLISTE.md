@@ -295,3 +295,18 @@ Admin:
 - [ ] Türkisch: Knöpfe in Sie-Form; Arabisch: Übersichtszeilen rechtsbündig
 - [ ] Paketseite nach der Bestellung: nur „Für … ist … bestellt.“
 
+## Neu in 2.10.0
+
+- [ ] Galerie mit 2 Gruppenfotos: ♥ beim Gruppenfoto möglich; Paket füllen → markiertes Gruppenfoto vorgewählt, Auswahlschritt entfällt
+- [ ] Paket voll, dann in der Galerie ein Herz entfernen → dieser Platz ist leer, Assistent springt dorthin
+- [ ] Paket voll, neues Herz → Paket bleibt fertig, Hinweis „Neues Lieblingsfoto – im Paket verwenden?“
+- [ ] Übersicht/Mail: „Datei-Upgrade – Ja: 3 Fotos … (PL…, PL…, PL…)“
+- [ ] Paket mit Überhang leer: Upgrade erscheint auch bei weniger Fotos (Anzahl × Dateipreis, höchstens Upgrade-Preis); Hinweis beim Speichern
+- [ ] Deluxe mit „+ Datei“-Produkten: in den Extras wird für Paketfotos keine Datei mehr verrechnet
+- [ ] Mail „Fotos sind online“, Erinnerung, Anmeldung, Dateien fertig: im neuen Aussehen mit Knopf
+- [ ] Einstellungen → Mails an mich: Anmeldung aus → keine Mail bei neuer Anmeldung
+- [ ] Paket mit Häkchen „Beliebteste Wahl“ → Abzeichen beim Paket wählen und im Fragebogen
+- [ ] Galerie-Fußzeile → „Einwilligung widerrufen“ → Mail an dich, Vermerk beim Kind, Galerie zeigt nur noch den Hinweis, Shooting-Liste „nicht fotografieren“
+- [ ] Browser-Upload mit unbekanntem Ordner → Zusammenfassung „x in unbekanntem oder nicht bestelltem Ordner“
+- [ ] Labor-Ausgabe mit falschem Seitenverhältnis → LIESMICH „SEITENVERHÄLTNIS passt nicht“ statt „fehlten noch Zuschnitte“
+

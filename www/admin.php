@@ -137,6 +137,66 @@ function find_or_create_group(int $kgId, string $name, ?int $fromGroup = null): 
     return $gid;
 }
 
+/**
+ * Sprechender Dateiname für ein PDF (2.10.1): was genau drin ist (Gruppe, Kind, Format …) und für welchen Kunden,
+ * damit nicht mehr alle Downloads „QR-Karten Kunde.pdf“ heißen.
+ */
+function pdf_filename(string $of, int $id, array $qs): string
+{
+    $kgId = $id;
+    $parts = [];
+    $grp = fn($gid) => (string)val('SELECT name FROM groups_ WHERE id = ?', [(int)$gid]);
+    switch ($of) {
+        case 'cards':
+            if (!empty($qs['special'])) {
+                $parts[] = 'Gruppen- und Pause-Karten';
+            } elseif (!empty($qs['child'])) {
+                $c = row('SELECT * FROM children WHERE id = ?', [(int)$qs['child']]);
+                $parts[] = 'QR-Karte ' . ($c ? (card_unclaimed($c) ? fmt_code((string)$c['code']) : child_name($c)) : '');
+            } elseif (!empty($qs['batch'])) {
+                $b = row('SELECT * FROM card_batches WHERE id = ?', [(int)$qs['batch']]);
+                $parts[] = 'QR-Karten Druckbogen ' . (int)$qs['batch'] . ($b && $b['group_id'] ? ' ' . $grp($b['group_id']) : '');
+            } elseif (!empty($qs['preview'])) {
+                $parts[] = 'Karten-Vorschau ' . $grp($qs['preview']);
+            } else {
+                $parts[] = !empty($qs['named']) ? 'Namenskarten' : (!empty($qs['shoot']) ? 'QR-Karten Shooting-Liste' : 'QR-Karten');
+                $parts[] = !empty($qs['group']) ? 'Gruppe ' . $grp($qs['group']) : 'alle Gruppen';
+            }
+            if (!empty($qs['size'])) {
+                $parts[] = strtoupper(preg_replace('/[^a-z0-9]/i', '', (string)$qs['size']));
+            }
+            break;
+        case 'print_orders':
+            $parts[] = ($qs['mode'] ?? 'list') === 'slips' ? 'Kuvert-Zettel' . (($qs['size'] ?? '') === 'a4' ? ' A4' : '') : 'Kassaliste';
+            break;
+        case 'positions':
+            $parts[] = 'Bestellpositionen' . (['foto' => ' je Foto', 'produkt' => ' je Produkt', 'kind' => ' je Kind'][$qs['view'] ?? ''] ?? '');
+            break;
+        case 'child_info':
+            $c = row('SELECT * FROM children WHERE id = ?', [$id]);
+            $kgId = (int)($c['kg_id'] ?? 0);
+            $parts[] = 'Auskunft ' . ($c ? child_name($c) : '');
+            break;
+        case 'lab_sort':
+            $b = row('SELECT * FROM lab_batches WHERE id = ?', [$id]);
+            $kgId = (int)($b['kg_id'] ?? 0);
+            $parts[] = 'Sortierliste' . ($b ? ' ' . basename((string)$b['dir']) : '');
+            break;
+        default:
+            $parts[] = ['print_shoot' => 'Shooting-Liste', 'print_compare' => 'Abgleichsliste', 'reg_poster' => 'Elternzettel', 'print_parts' => 'Fotoliste'][$of] ?? 'PicSelect';
+            if (!empty($qs['group'])) {
+                $parts[] = 'Gruppe ' . $grp($qs['group']);
+            }
+    }
+    $kgName = $kgId ? (string)val('SELECT name FROM kindergartens WHERE id = ?', [$kgId]) : '';
+    if ($kgName !== '') {
+        $parts[] = $kgName;
+    }
+    $parts[] = date('Y-m-d');
+    $fn = implode(' – ', array_filter(array_map('trim', $parts), fn($p) => $p !== ''));
+    return trim((string)preg_replace('/[\/\\:*?"<>|]+/u', '', $fn)) . '.pdf';
+}
+
 function kg_tab(int $id, string $tab, string $extra = ''): void
 {
     redirect('admin.php?a=kg&id=' . $id . '&tab=' . $tab . $extra);
@@ -960,11 +1020,10 @@ case 'pdf': // Druckansicht als PDF (headless Chromium im Container)
         flash('PDF konnte nicht erstellt werden – bitte die Druckansicht verwenden.', 'err');
         redirect($printUrl);
     }
-    $names = ['cards' => 'QR-Karten', 'print_shoot' => 'Shooting-Liste', 'print_compare' => 'Abgleichsliste', 'reg_poster' => 'Elternzettel', 'print_orders' => 'Bestellungen', 'print_parts' => 'Fotoliste', 'child_info' => 'Auskunft', 'positions' => 'Bestellpositionen', 'lab_sort' => 'Sortierliste'];
-    $kgName = $id ? (string)val('SELECT name FROM kindergartens WHERE id = ?', [$id]) : '';
-    $fn = $names[$of] . ($kgName !== '' ? ' ' . preg_replace('/[^\p{L}\p{N} _-]+/u', '', $kgName) : '') . '.pdf';
+    $fn = pdf_filename($of, $id, $qs);
+    $ascii = trim((string)preg_replace('/[^A-Za-z0-9 ._-]+/', '', strtr($fn, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss', '×' => 'x', '–' => '-']))) ?: 'PicSelect.pdf';
     header('Content-Type: application/pdf');
-    header('Content-Disposition: inline; filename="' . rawurlencode($fn) . '"; filename*=UTF-8\'\'' . rawurlencode($fn));
+    header('Content-Disposition: inline; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($fn));
     header('Content-Length: ' . filesize($tmp . '/out.pdf'));
     readfile($tmp . '/out.pdf');
     exec('rm -rf ' . escapeshellarg($tmp));

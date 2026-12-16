@@ -2,6 +2,11 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.11.2
+- Mac: neues Skript „PicSelect Capture One vorbereiten“ – arbeitet direkt in der Capture-One-Session, in die du fotografiert hast: je bestellter Fassung eine eigene Kopie (geklonte Variante mit deiner Bearbeitung), das Original bleibt unverändert, genau ein Stichwort „PS …“, Farbe Rot, SW-Fassungen gleich in Schwarz-Weiß, Seitenverhältnis laut „PicSelect Seitenverhältnisse.txt“; nichts wird kopiert, Nachbestellungen ergänzen nur
+- Mac: „PicSelect Bearbeitung holen“ nimmt auch ein schon entpacktes Bearbeitungspaket (Safari entpackt ZIP-Dateien selbst)
+- Mac: das Upload-Skript hält beide Arbeits-Skripte und den gemeinsamen Teil automatisch aktuell (alte Fassung in _alt)
+
 ## 2.11.1
 - Admin: nach dem Speichern bleibt die Seite an derselben Stelle; die Meldung erscheint unten kurz eingeblendet
 - Bearbeitung ohne Syncthing: beim Kunden „Bearbeitungspaket (ZIP)“ herunterladen – „PicSelect Bearbeitung holen“ nimmt das neueste Paket aus dem Download-Ordner, kopiert die Originale, legt die XMP-Dateien an und einen Ordner „_Fertig zum Hochladen“ mit den Produkt-Ordnern; danach im Browser hochladen

@@ -338,3 +338,9 @@ Admin:
 - [ ] Bestellschluss erreicht → Mail „Nachbestellung noch bis …“ an Eltern ohne Bestellung (Häkchen aus → keine Mail)
 - [ ] Übergabe: Karte scannen → „Bezahlt“ → Stand ausgeliefert, Zähler „übergeben“ steigt
 - [ ] Neue Version hochladen → Meldung „PicSelect Bearbeitung holen aktualisiert“
+
+## Neu in 2.11.2
+
+- [ ] „PicSelect Capture One vorbereiten“: Varianten je Fassung, ein Stichwort, Rot, SW, Seitenverhältnis; zweiter Lauf legt nichts doppelt an
+- [ ] „PicSelect Bearbeitung holen“ mit von Safari entpacktem Ordner im Download-Ordner
+- [ ] Neue Version hochladen → beide Arbeits-Skripte und _gemeinsam.zsh werden neben die Skripte gelegt bzw. aktualisiert

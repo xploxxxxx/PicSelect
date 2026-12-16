@@ -19,19 +19,23 @@ paket_auspacken() {
   git remote add origin "$URL"
   skript_aktualisieren
 }
-# „PicSelect Bearbeitung holen“ neben die Upload-Skripte legen, wenn es sich geändert hat (alte Fassung nach _alt)
+# Arbeits-Skripte („PicSelect Bearbeitung holen“, „PicSelect Capture One vorbereiten“) und diesen gemeinsamen Teil neben die Upload-Skripte legen,
+# wenn sie neu sind oder sich geändert haben (alte Fassung nach _alt). Deine „PicSelect Seitenverhältnisse.txt“ bleibt unberührt.
 skript_aktualisieren() {
-  local neu="mac/PicSelect Bearbeitung holen.command" alt="../PicSelect Bearbeitung holen.command"
-  [[ -f "$neu" ]] || return 0
-  if [[ ! -f "$alt" ]]; then
-    cp "$neu" "$alt"; chmod +x "$alt"
-    echo "   „PicSelect Bearbeitung holen“ neben die Skripte gelegt."
-  elif ! cmp -s "$neu" "$alt"; then
-    mkdir -p ../_alt
-    cp -p "$alt" "../_alt/PicSelect Bearbeitung holen $(date +%Y-%m-%d_%H%M).command"
-    cp "$neu" "$alt"; chmod +x "$alt"
-    echo "   „PicSelect Bearbeitung holen“ aktualisiert (alte Fassung in _alt)."
-  fi
+  local f neu alt
+  for f in "PicSelect Bearbeitung holen.command" "PicSelect Capture One vorbereiten.command" "_gemeinsam.zsh"; do
+    neu="mac/$f"; alt="../$f"
+    [[ -f "$neu" ]] || continue
+    if [[ ! -f "$alt" ]]; then
+      cp "$neu" "$alt"; chmod +x "$alt"
+      echo "   „${f:r}“ neben die Skripte gelegt."
+    elif ! cmp -s "$neu" "$alt"; then
+      mkdir -p ../_alt
+      cp -p "$alt" "../_alt/${f:r} $(date +%Y-%m-%d_%H%M).${f:e}"
+      cp "$neu" "$alt"; chmod +x "$alt"
+      echo "   „${f:r}“ aktualisiert (alte Fassung in _alt)."
+    fi
+  done
 }
 # „Was ist neu“ einer Version aus CHANGELOG.md zeigen (Datei als $1, Version als $2)
 neu_in() {

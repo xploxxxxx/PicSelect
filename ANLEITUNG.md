@@ -303,3 +303,19 @@ Beim Hochladen prüft PicSelect Auflösung (Abzüge: dpi beim Druckformat, Stand
 - **Übergabe:** „Bezahlt“ setzt die Bestellung gleich auf „ausgeliefert“. Oben siehst du, wie viele Kuverts schon übergeben sind.
 - **Hinweis-Mail Nachbestellung:** Einstellungen → Nachbestellung, Häkchen „Mail an Eltern ohne Bestellung“.
 - **Mac-Skript aktuell:** Das Upload-Skript legt „PicSelect Bearbeitung holen“ neben die Skripte, wenn es eine neue Fassung gibt (alte in _alt).
+
+## Neu in 2.11.2 – Capture One vorbereiten
+
+Ablauf je Kunde, wenn du direkt in eine Session aus der Vorlage „PicSelect“ fotografierst:
+
+1. Nach dem Bestellschluss beim Kunden **Bearbeitungspaket (ZIP)** herunterladen (Safari darf es entpacken).
+2. Capture One mit der Session öffnen und links den Ordner mit den Aufnahmen (Capture) wählen, sodass alle Bilder zu sehen sind.
+3. **„PicSelect Capture One vorbereiten“** starten, Paket und Session bestätigen.
+4. Ergebnis: je bestellter Fassung eine Kopie (Variante) mit genau einem Stichwort „PS …“, Farbe Rot, SW-Fassungen schwarz-weiß, Zuschnittrahmen im passenden Seitenverhältnis. Die Alben „PS …“ zeigen nur Kopien, das Original bleibt unverändert. Datei-Download bekommt kein Seitenverhältnis (dein eigener Ausschnitt bleibt).
+5. Bearbeiten, Ausschnitt schieben, exportieren: Farbe mit `[Bildname]`, SW mit `[Bildname]_SW` in den Ordner des Produkts.
+
+**Seitenverhältnisse:** In „PicSelect Seitenverhältnisse.txt“ neben den Skripten steht je Format der Name des Seitenverhältnisses in Capture One (genau so geschrieben wie beim Zuschneiden), „(ohne)“ = kein Zuschnitt. Ändern mit TextEdit, gilt beim nächsten Start.
+
+**Nachbestellung:** Skript mit dem neuen Paket noch einmal starten – es ergänzt nur fehlende Fassungen, nichts wird doppelt angelegt.
+
+Ohne eigene Session (Originale woanders) gibt es weiterhin „PicSelect Bearbeitung holen“: kopiert die Originale und legt XMP-Dateien an (Bild → Metadaten laden).

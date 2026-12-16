@@ -29,22 +29,35 @@ save_conf()  { print -r -- "AUSTAUSCH=${(q)AUSTAUSCH}"$'\n'"ZIEL_BASIS=${(q)ZIEL
 
 # Woher kommt die Bearbeitungsliste? Syncthing-Ordner (Austausch) oder – ohne Syncthing – Bearbeitungspaket (ZIP) aus dem Admin
 MODUS=""
+NUR_KUNDE=""
 if [[ -d "$AUSTAUSCH/Bearbeitung" ]] && [[ -n "$(print -l "$AUSTAUSCH"/Bearbeitung/*/bearbeitung.csv(N))" ]]; then
   MODUS=sync
 else
   ZIP=$(print -l "$HOME"/Downloads/PicSelect-Bearbeitung_*.zip(N.om) | head -1)
-  if [[ -n "$ZIP" ]]; then
-    wahl=$(osascript -e "button returned of (display dialog \"Bearbeitungspaket verwenden?\n\n${ZIP:t}\" buttons {\"Abbrechen\", \"Anderes wählen\", \"OK\"} default button \"OK\" cancel button \"Abbrechen\" with title \"PicSelect\")" 2>/dev/null) || exit 0
-    [[ "$wahl" == "Anderes wählen" ]] && ZIP=""
+  # Safari entpackt die ZIP-Datei oft selbst – dann liegt ein Ordner mit bearbeitung.csv im Download-Ordner
+  DIRP=$(print -l "$HOME"/Downloads/*/bearbeitung.csv(N.om) | head -1)
+  PICK=""
+  if [[ -n "$ZIP" && ( -z "$DIRP" || "$ZIP" -nt "$DIRP" ) ]]; then PICK="$ZIP"; elif [[ -n "$DIRP" ]]; then PICK="${DIRP:h}"; fi
+  if [[ -n "$PICK" ]]; then
+    wahl=$(osascript -e "button returned of (display dialog \"Bearbeitungspaket verwenden?\n\n${PICK:t}\" buttons {\"Abbrechen\", \"Anderes wählen\", \"OK\"} default button \"OK\" cancel button \"Abbrechen\" with title \"PicSelect\")" 2>/dev/null) || exit 0
+    [[ "$wahl" == "Anderes wählen" ]] && PICK=""
   fi
-  if [[ -z "$ZIP" ]]; then
-    ZIP=$(osascript -e 'POSIX path of (choose file with prompt "Bearbeitungspaket (ZIP) aus dem Admin wählen – oder Abbrechen, um den Syncthing-Ordner zu suchen" of type {"zip", "public.zip-archive"})' 2>/dev/null)
+  if [[ -z "$PICK" ]]; then
+    PICK=$(osascript -e 'POSIX path of (choose file with prompt "Bearbeitungspaket (ZIP) aus dem Admin wählen – oder Abbrechen, um einen entpackten Ordner zu wählen" of type {"zip", "public.zip-archive"})' 2>/dev/null)
+    [[ -z "$PICK" ]] && PICK=$(osascript -e 'POSIX path of (choose folder with prompt "Entpackten Ordner des Bearbeitungspakets wählen (mit bearbeitung.csv) – oder Abbrechen, um den Syncthing-Ordner zu suchen")' 2>/dev/null)
+    PICK=${PICK%/}
   fi
-  if [[ -n "$ZIP" ]]; then
+  if [[ "$PICK" == *.zip ]]; then
     MODUS=zip
-    PAKET="$HOME/PicSelect/Bearbeitungspakete/${${ZIP:t}:r}"
-    mkdir -p "$PAKET" && ditto -x -k "$ZIP" "$PAKET" || { dialog "Das Bearbeitungspaket ließ sich nicht entpacken."; exit 1; }
+    PAKET="$HOME/PicSelect/Bearbeitungspakete/${${PICK:t}:r}"
+    mkdir -p "$PAKET" && ditto -x -k "$PICK" "$PAKET" || { dialog "Das Bearbeitungspaket ließ sich nicht entpacken."; exit 1; }
     BEARB="$PAKET"
+  elif [[ -n "$PICK" && -f "$PICK/bearbeitung.csv" ]]; then
+    MODUS=zip
+    BEARB="${PICK:h}"; NUR_KUNDE="${PICK:t}"
+  elif [[ -n "$PICK" && -n "$(print -l "$PICK"/*/bearbeitung.csv(N))" ]]; then
+    MODUS=zip
+    BEARB="$PICK"
   else
     AUSTAUSCH=$(ask_folder "Wo liegt der Syncthing-Ordner „PicSelect Austausch“?" "$HOME") || exit 1
     AUSTAUSCH=${AUSTAUSCH%/}
@@ -56,9 +69,13 @@ fi
 
 # Kunden mit Bearbeitungsliste, neueste zuerst
 typeset -a KUNDEN
-for csv in "$BEARB"/*/bearbeitung.csv(N.om); do
-  KUNDEN+=("${csv:h:t}")
-done
+if [[ -n "${NUR_KUNDE:-}" ]]; then
+  KUNDEN=("$NUR_KUNDE")
+else
+  for csv in "$BEARB"/*/bearbeitung.csv(N.om); do
+    KUNDEN+=("${csv:h:t}")
+  done
+fi
 if (( ${#KUNDEN} == 0 )); then
   dialog "Noch keine Bearbeitungsliste vorhanden. Sie kommt automatisch nach dem Bestellschluss – oder im Admin beim Kunden: Bearbeitungspaket (ZIP) herunterladen."
   exit 0

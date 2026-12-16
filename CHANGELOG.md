@@ -2,6 +2,22 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.11.0
+Neu:
+- Capture One: Der Server schreibt je Foto Stichwörter (stichwoerter.csv); „PicSelect Bearbeitung holen“ legt neben jedes Original eine XMP-Datei mit „PS 13x18“, „PS 13x18 SW“, „PS 16x Fotosticker“, „PS 20x30“, „PS 30x40“, „PS Datei-Download“ und Farbe Rot (zu bearbeiten). In Capture One: alle Bilder markieren → Bild → Metadaten laden – die intelligenten Alben der Vorlage „PicSelect“ füllen sich
+- Mac-Skript: Zielordner für die Originale beim ersten Start wählen, wird gemerkt, bei jedem Start änderbar („Anderer Zielordner“)
+- Wasserzeichen: drei Stile (A Schrift diagonal, B Wabenmuster mit Text in der Mitte, D leichte Schrift im Bild + Wabenmuster, das beim Darüberfahren bzw. Antippen verschwindet), Stärke leicht/mittel/kräftig und Vorschau in den Einstellungen
+- Persönliches Wasserzeichen: auf Wunsch steht der Code der Karte im Wasserzeichen
+- Nachbestell-Fenster nach dem Bestellschluss (Standard 7 Tage, einstellbar, mit optionalem Aufschlag – Standard 0 €). In der Galerie „Nachbestellung noch bis …“; am Ende des Fensters kommen die Nachbestellungen gesammelt in die Bearbeitung, du bekommst eine Mail und erstellst eine gemeinsame Labor-Ausgabe. Gilt für Bestellschlüsse ab dem Update
+- Übergabe am Handy: Bestellungen → „Übergabe“ → Karte oder Kuvert-Zettel scannen → Betrag sehen → „Bezahlt“; der Download-Link geht gleich raus. Oben „x von y bezahlt · kassiert …“. Der Kuvert-Zettel hat dafür einen kleinen QR-Code
+- Systemzustand auf der Startseite im Admin: Sicherung, Speicher, Hintergrunddienst, Austausch-Ordner, Mail als Ampel
+
+Geändert:
+- Sprachwahl mit Globus-Symbol
+- Dateiname im Warenkorb und in der Übersicht klein unter der Zeile (z. B. unter „1× Foto 13×18“)
+- Design kantiger: kleinere Rundungen überall
+- Ehrlicher Hinweis bei den Wasserzeichen: Bildschirmfotos lassen sich im Browser nicht verhindern – das Wasserzeichen macht sie unbrauchbar
+
 ## 2.10.1
 - Erziehungsberechtigte Person: Vorname und Nachname getrennt (Fragebogen, Karte eintragen, Bestellung) – wie beim Kind
 - PDFs haben sprechende Dateinamen: was drin ist (Gruppe, Kind, Format, Druckbogen …), Kunde und Datum – nicht mehr alle „QR-Karten Kunde.pdf“; bei Auskunft und Sortierliste stimmt jetzt der Kundenname

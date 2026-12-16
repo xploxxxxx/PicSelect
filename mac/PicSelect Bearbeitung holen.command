@@ -4,8 +4,11 @@
 # Doppelklick startet das Skript. Es
 #   1. zeigt die Kunden, für die der Server eine Bearbeitungsliste in den Austausch-Ordner gelegt hat,
 #   2. fragt nach dem Ordner mit deinen Aufnahmen (Capture-One-Session, RAW und/oder JPG),
-#   3. kopiert jedes bestellte Foto genau einmal nach  ~/Pictures/PicSelect Bearbeitung/<Kunde>/<Gruppe>/<Kind>/
+#   3. kopiert jedes bestellte Foto genau einmal nach  <Zielordner>/<Kunde>/<Gruppe>/<Kind>/
 #      (gesucht wird nach dem Dateinamen ohne Endung, also passt die RAW zum JPG-Export).
+#      Den Zielordner wählst du beim ersten Start; er wird gemerkt und lässt sich bei jedem Start ändern.
+#   4. legt neben jedes Original eine XMP-Datei mit Stichwörtern („PS 13x18“, „PS Datei-Download“ …) und
+#      der Farbmarkierung Rot (zu bearbeiten). In Capture One: Bilder markieren → Bild → Metadaten laden.
 # Danach bearbeiten und als JPG mit unverändertem Dateinamen exportieren:
 #   ohne Zuschnitt (für den Datei-Download) nach  Austausch/Fertig/<Kunde>/Datei-Download/
 #   je Produkt zugeschnitten nach  Austausch/Fertig/<Kunde>/<Produktname>/  (siehe zuschnitt.csv; SW mit _SW im Namen)
@@ -13,6 +16,8 @@
 
 set -u
 CONF="$HOME/.picselect"
+ZIEL_GEMERKT=""
+[[ -f "$CONF" ]] && grep -q '^ZIEL_BASIS=' "$CONF" && ZIEL_GEMERKT=1
 [[ -f "$CONF" ]] && source "$CONF"
 AUSTAUSCH=${AUSTAUSCH:-$HOME/PicSelect/Austausch}
 ZIEL_BASIS=${ZIEL_BASIS:-$HOME/Pictures/PicSelect Bearbeitung}
@@ -42,6 +47,17 @@ KUNDE=$(osascript -e "choose from list {$LISTE} with prompt \"Für welchen Kunde
 [[ -z "$KUNDE" || "$KUNDE" == "false" ]] && exit 0
 CSV="$AUSTAUSCH/Bearbeitung/$KUNDE/bearbeitung.csv"
 
+# Zielordner: beim ersten Mal wählen, danach gemerkt – bei jedem Start änderbar
+if [[ -z "$ZIEL_GEMERKT" || ! -d "$ZIEL_BASIS" ]]; then
+  ZIEL_BASIS=$(ask_folder "Wohin sollen die Originale zum Bearbeiten kopiert werden? (wird gemerkt)" "$HOME") || exit 1
+else
+  wahl=$(osascript -e "button returned of (display dialog \"Die Originale kommen nach:\n\n$ZIEL_BASIS/$KUNDE\" buttons {\"Abbrechen\", \"Anderer Zielordner\", \"OK\"} default button \"OK\" cancel button \"Abbrechen\" with title \"PicSelect\")" 2>/dev/null) || exit 0
+  if [[ "$wahl" == "Anderer Zielordner" ]]; then
+    ZIEL_BASIS=$(ask_folder "Neuen Zielordner für die Originale wählen (wird gemerkt)" "$ZIEL_BASIS") || exit 1
+  fi
+fi
+ZIEL_BASIS=${ZIEL_BASIS%/}
+
 SRC=$(ask_folder "Ordner mit den Aufnahmen (Capture-One-Session, RAW/JPG) auswählen" "$ORIGINALE") || exit 1
 SRC=${SRC%/}; ORIGINALE=$SRC
 DST="$ZIEL_BASIS/$KUNDE"
@@ -67,6 +83,42 @@ echo "$n Dateien gefunden."
 
 safe() { print -r -- "$1" | tr '/:\\' '---' | tr -s ' ' '_' }
 
+# Stichwörter je Foto (vom Server): Dateiname ohne Endung (klein) → „PS 13x18,PS Datei-Download“
+typeset -A KW
+KWCSV="$AUSTAUSCH/Bearbeitung/$KUNDE/stichwoerter.csv"
+if [[ -f "$KWCSV" ]]; then
+  kl=0
+  while IFS=';' read -r kdatei kwords || [[ -n "$kdatei" ]]; do
+    kl=$((kl+1)); [[ $kl -eq 1 ]] && continue
+    kwords=${kwords%$'\r'}
+    [[ -z "$kdatei" || -z "$kwords" ]] && continue
+    KW[${${kdatei:r}:l}]=$kwords
+  done < "$KWCSV"
+fi
+xmlesc() { local s=$1; s=${s//&/&amp;}; s=${s//</&lt;}; s=${s//>/&gt;}; print -r -- "$s" }
+# XMP neben das Original: Stichwörter (dc:subject) und Farbmarkierung Rot (xmp:Label) für Capture One
+write_xmp() {
+  local target=$1 words=$2 li="" w
+  for w in ${(s:,:)words}; do li+="     <rdf:li>$(xmlesc "$w")</rdf:li>"$'\n'; done
+  cat > "$target" <<XMP
+<?xml version="1.0" encoding="UTF-8"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="PicSelect">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+    xmp:Label="Red">
+   <dc:subject>
+    <rdf:Bag>
+${li}    </rdf:Bag>
+   </dc:subject>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+XMP
+}
+xmps=0
+
 copied=0; photos=0; missing=0; line=0
 : > "$DST/fehlende-dateien.txt"
 while IFS=';' read -r grp kind code art datei rest || [[ -n "$grp$datei" ]]; do
@@ -90,6 +142,12 @@ while IFS=';' read -r grp kind code art datei rest || [[ -n "$grp$datei" ]]; do
   for src in ${(f)found}; do
     cp -pn "$src" "$dir/${src:t}" && copied=$((copied+1))
   done
+  if [[ -n "${KW[$key]:-}" ]]; then
+    for src in ${(f)found}; do
+      write_xmp "$dir/${${src:t}:r}.xmp" "${KW[$key]}" && xmps=$((xmps+1))
+      break # eine XMP je Dateiname genügt (RAW und JPG teilen sie sich)
+    done
+  fi
   photos=$((photos+1))
 done < "$CSV"
 
@@ -98,6 +156,8 @@ FERTIG="$AUSTAUSCH/Fertig/$KUNDE"
 mkdir -p "$FERTIG"
 msg="$photos bestellte Fotos eingesammelt ($copied Dateien kopiert)."
 [[ $missing -gt 0 ]] && msg="$msg $missing nicht gefunden – siehe fehlende-dateien.txt."
+[[ $xmps -gt 0 ]] && msg="$msg\n\n$xmps XMP-Dateien mit Stichwörtern (PS …) und Farbe Rot angelegt. In Capture One alle Bilder markieren → Bild → Metadaten laden."
+
 msg="$msg\n\nNach dem Bearbeiten als JPG mit unverändertem Dateinamen exportieren:\n• ohne Zuschnitt (Datei-Download) nach Austausch/Fertig/$KUNDE/Datei-Download\n• je Produkt zugeschnitten in den Ordner mit dem Produktnamen (Liste: zuschnitt.csv)"
 echo "${msg//\\n/$NL}"
 dialog "$msg"

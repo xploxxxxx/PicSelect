@@ -294,10 +294,10 @@ function mail_layout(string $headline, string $text, string $button = '', string
         $p = preg_replace('~(https?://[^\s<]+)~', '<a href="$1" style="color:#2f6f5e">$1</a>', $p);
         $body .= '<p style="margin:0 0 12px;line-height:1.5">' . nl2br($p) . '</p>';
     }
-    $btn = $button !== '' && $url !== '' ? '<p style="margin:18px 0 6px"><a href="' . h($url) . '" style="display:inline-block;background:#2f6f5e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700;line-height:20px">' . h($button) . '</a></p>' : '';
+    $btn = $button !== '' && $url !== '' ? '<p style="margin:18px 0 6px"><a href="' . h($url) . '" style="display:inline-block;background:#2f6f5e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:4px;font-weight:700;line-height:20px">' . h($button) . '</a></p>' : '';
     $html = '<!doctype html><html lang="' . h(lang()) . '" dir="' . lang_dir() . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>' .
         '<body style="margin:0;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2328">' .
-        '<div style="max-width:640px;margin:0 auto;padding:20px 12px"><div style="background:#fff;border:1px solid #e5e5ea;border-radius:10px;padding:22px">' .
+        '<div style="max-width:640px;margin:0 auto;padding:20px 12px"><div style="background:#fff;border:1px solid #e5e5ea;border-radius:4px;padding:22px">' .
         '<div style="border-bottom:2px solid #2f6f5e;padding-bottom:12px;margin-bottom:16px">' . mail_logo_html($inline) . '</div>' .
         '<h1 style="font-size:22px;margin:0 0 12px">' . h($headline) . '</h1>' . $body . $btn . '</div>' . mail_footer_html() . '</div></body></html>';
     return [$html, $inline];

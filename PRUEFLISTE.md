@@ -317,3 +317,15 @@ Admin:
 - [ ] „Einwilligung widerrufen“ → „Abbrechen“ führt zurück zur Galerie
 - [ ] Hochladen mit fehlender Datei → Zeile rot mit fett gedruckten Dateinamen; vollständige Ordner grün
 
+## Neu in 2.11.0
+
+- [ ] Bearbeitungsliste schreiben → stichwoerter.csv im Austausch-Ordner; Mac-Skript legt XMP-Dateien an; Capture One → Bild → Metadaten laden → Alben „PS …“ gefüllt, Farbe Rot
+- [ ] Mac-Skript erster Start: Zielordner wählen; zweiter Start: Dialog „OK / Anderer Zielordner“
+- [ ] Einstellungen → Wasserzeichen: Stil A, B, D und Stärke umschalten → Vorschau ändert sich, Galerie-Vorschauen neu
+- [ ] Stil D: Wabenmuster verschwindet beim Darüberfahren bzw. Antippen
+- [ ] Häkchen „Code der Karte im Wasserzeichen“ → Code im Bild
+- [ ] Sprachwahl mit Globus; Warenkorb: Dateiname klein unter der Zeile; Rundungen kantiger
+- [ ] Admin-Startseite: Ampel Systemzustand
+- [ ] Bestellschluss gestern, Fenster 7 Tage → Galerie „Nachbestellung noch bis …“, Bestellung möglich; mit Aufschlag → Zeile „Nachbestell-Aufschlag“ in Übersicht und Mail
+- [ ] Ende des Fensters → Mail „Nachbestellungen“, Bearbeitungsliste neu, „Nachbestellung erstellen“
+- [ ] Übergabe am Handy: Karte scannen → Bestellung mit Betrag → „Bezahlt“ → Zähler steigt, Download-Link geht raus; Kuvert-Zettel hat den kleinen QR

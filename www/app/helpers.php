@@ -165,9 +165,44 @@ function ordering_open(array $kg): bool
         return false;
     }
     if (!empty($kg['order_deadline'])) {
-        return time() <= strtotime($kg['order_deadline'] . ' 23:59:59');
+        return time() <= reorder_until_ts($kg); // nach dem Bestellschluss noch das kurze Nachbestell-Fenster
     }
     return true;
+}
+
+/** Ende des Bestellschlusses (Zeitstempel) oder 0, wenn keiner gesetzt ist. */
+function deadline_ts(array $kg): int
+{
+    return !empty($kg['order_deadline']) ? (int)strtotime($kg['order_deadline'] . ' 23:59:59') : 0;
+}
+
+/** Ende des Nachbestell-Fensters: Bestellschluss + reorder_days (0 = kein Fenster). */
+function reorder_until_ts(array $kg): int
+{
+    $d = deadline_ts($kg);
+    if ($d && (string)$kg['order_deadline'] < setting('reorder_from', '')) {
+        return $d; // Bestellschluss vor dem Update auf 2.11: kein Fenster
+    }
+    return $d ? $d + max(0, (int)setting('reorder_days', '7')) * 86400 : 0;
+}
+
+/** Läuft gerade das Nachbestell-Fenster (Bestellschluss vorbei, Fenster noch offen)? */
+function is_reorder(array $kg): bool
+{
+    $d = deadline_ts($kg);
+    return $d && time() > $d && time() <= reorder_until_ts($kg);
+}
+
+/** Letzter Tag, an dem noch bestellt werden kann (im Nachbestell-Fenster dessen Ende). */
+function order_end_date(array $kg): string
+{
+    return is_reorder($kg) ? date('Y-m-d', reorder_until_ts($kg)) : (string)($kg['order_deadline'] ?? '');
+}
+
+/** Aufschlag für eine Nachbestellung in Cent (0 = keiner). */
+function reorder_fee_cents(array $kg): int
+{
+    return is_reorder($kg) ? max(0, (int)setting('reorder_fee_cents', '0')) : 0;
 }
 
 function gallery_open(array $kg): bool
@@ -271,23 +306,62 @@ function photo_variant(array $p, string $size): ?string
     $dst = imagecreatetruecolor($nw, $nh);
     imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $hgt);
     if ($wm) {
-        apply_watermark($dst);
+        $code = '';
+        if (setting('watermark_code', '0') === '1' && !empty($p['child_id'])) { // persönliches Wasserzeichen: Kartencode des Kindes
+            $code = fmt_code((string)val('SELECT code FROM children WHERE id = ?', [(int)$p['child_id']]));
+        }
+        apply_watermark($dst, $code);
     }
     imagejpeg($dst, $cache, 82);
     return $cache;
 }
 
-function apply_watermark($img): void
+/**
+ * Wasserzeichen in eine Vorschau (2.11: Stil wählbar).
+ * a = Schriftzug schräg wiederholt, b = Wabenmuster + Text/Logo in der Mitte,
+ * d = leichter Schriftzug fest im Bild, die Waben liegen in der Galerie als eigene Ebene darüber (blenden bei Maus/Antippen aus).
+ * Stärke 1–3 (leicht/mittel/kräftig). $code = Kartencode für das persönliche Wasserzeichen.
+ */
+function apply_watermark($img, string $code = ''): void
 {
     $w = imagesx($img);
     $hgt = imagesy($img);
     imagealphablending($img, true);
+    $style = in_array(setting('watermark_style', 'a'), ['a', 'b', 'd'], true) ? setting('watermark_style', 'a') : 'a';
+    $strength = max(1, min(3, (int)setting('watermark_strength', '2')));
+    $alpha = [1 => 100, 2 => 80, 3 => 58][$strength]; // GD: 0 = deckend, 127 = durchsichtig
+    if ($style === 'd') {
+        $alpha = 104; // nur leichter Grundschutz im Bild, die Waben kommen als Ebene in der Galerie dazu
+    }
+    $font = APP_DIR . '/fonts/DejaVuSans-Bold.ttf';
+    $ttf = function_exists('imagettftext') && is_file($font);
+    $text = trim(setting('watermark_text', 'MUSTER'));
     $logo = DATA_DIR . '/watermark.png';
-    if (is_file($logo) && ($wm = @imagecreatefrompng($logo))) {
-        // Logo zentriert, ca. 60 % der Bildbreite
+    if ($style === 'b') { // Waben über das ganze Bild
+        $r = max(14, (int)(min($w, $hgt) / 16));
+        $line = imagecolorallocatealpha($img, 255, 255, 255, $alpha);
+        imagesetthickness($img, max(1, (int)round($r / 16)));
+        $hw = sqrt(3) * $r;
+        for ($row = -1; $row * 1.5 * $r < $hgt + $r; $row++) {
+            for ($col = -1; $col * $hw < $w + $hw; $col++) {
+                $cx = $col * $hw + ($row % 2 ? $hw / 2 : 0);
+                $cy = $row * 1.5 * $r;
+                $pts = [];
+                for ($i = 0; $i < 6; $i++) {
+                    $a = deg2rad(60 * $i + 30);
+                    $pts[] = (int)round($cx + $r * cos($a));
+                    $pts[] = (int)round($cy + $r * sin($a));
+                }
+                imagepolygon($img, $pts, $line);
+            }
+        }
+        imagesetthickness($img, 1);
+    }
+    if (is_file($logo) && $style !== 'd' && ($wm = @imagecreatefrompng($logo))) {
+        // Logo zentriert, ca. 60 % (Waben: 40 %) der Bildbreite
         $lw = imagesx($wm);
         $lh = imagesy($wm);
-        $tw = (int)($w * 0.6);
+        $tw = (int)($w * ($style === 'b' ? 0.4 : 0.6));
         $th = (int)($lh * $tw / max(1, $lw));
         $tmp = imagecreatetruecolor($tw, $th);
         imagealphablending($tmp, false);
@@ -295,28 +369,45 @@ function apply_watermark($img): void
         imagecopyresampled($tmp, $wm, 0, 0, 0, 0, $tw, $th, $lw, $lh);
         imagecopy($img, $tmp, (int)(($w - $tw) / 2), (int)(($hgt - $th) / 2), 0, 0, $tw, $th);
     }
-    $text = setting('watermark_text', 'MUSTER');
-    if ($text === '') {
+    if ($text === '' && $code === '') {
         return;
     }
-    $font = APP_DIR . '/fonts/DejaVuSans-Bold.ttf';
-    $size = max(10, (int)(min($w, $hgt) / 12));
-    $white = imagecolorallocatealpha($img, 255, 255, 255, 80);
-    $dark = imagecolorallocatealpha($img, 0, 0, 0, 105);
-    if (function_exists('imagettftext') && is_file($font)) {
-        $stepX = (int)($size * (mb_strlen($text) * 0.9 + 3));
+    $white = imagecolorallocatealpha($img, 255, 255, 255, $alpha);
+    $dark = imagecolorallocatealpha($img, 0, 0, 0, min(127, $alpha + 25));
+    if ($style === 'b') { // Text (und Code) in der Mitte
+        if (!$ttf) {
+            imagestring($img, 5, 10, (int)($hgt / 2), trim($text . ' ' . $code), $white);
+            return;
+        }
+        $lines = array_values(array_filter([$text, $code], fn($t) => $t !== ''));
+        $size = max(10, (int)(min($w, $hgt) / 16));
+        $y0 = (int)($hgt / 2 - (count($lines) - 1) * $size * 0.8);
+        foreach ($lines as $i => $t) {
+            $sz = $i === 0 ? $size : (int)($size * 0.6);
+            $bb = imagettfbbox($sz, 0, $font, $t);
+            $x = (int)(($w - ($bb[2] - $bb[0])) / 2);
+            $y = $y0 + (int)($i * $size * 1.5);
+            imagettftext($img, $sz, 0, $x + 2, $y + 2, $dark, $font, $t);
+            imagettftext($img, $sz, 0, $x, $y, $white, $font, $t);
+        }
+        return;
+    }
+    $line = trim($text . ($code !== '' ? ' · ' . $code : ''), ' ·');
+    $size = max(10, (int)(min($w, $hgt) / ($style === 'd' ? 16 : 12)));
+    if ($ttf) {
+        $stepX = (int)($size * (mb_strlen($line) * 0.9 + 3));
         $stepY = (int)($size * 4);
         for ($y = -$hgt; $y < $hgt * 2; $y += $stepY) {
             for ($x = -$w; $x < $w * 2; $x += $stepX) {
                 $ox = $x + (intdiv($y, $stepY) % 2 ? intdiv($stepX, 2) : 0);
-                imagettftext($img, $size, 30, $ox + 2, $y + 2, $dark, $font, $text);
-                imagettftext($img, $size, 30, $ox, $y, $white, $font, $text);
+                imagettftext($img, $size, 30, $ox + 2, $y + 2, $dark, $font, $line);
+                imagettftext($img, $size, 30, $ox, $y, $white, $font, $line);
             }
         }
     } else {
         for ($y = 10; $y < $hgt; $y += 60) {
             for ($x = 10; $x < $w; $x += 140) {
-                imagestring($img, 5, $x, $y, $text, $white);
+                imagestring($img, 5, $x, $y, $line, $white);
             }
         }
     }

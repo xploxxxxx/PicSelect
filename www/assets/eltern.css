@@ -5,7 +5,7 @@
 .eltern{
   --bg:#f5f5f7; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea;
   --accent:#2f6f5e; --accent-soft:color-mix(in srgb,var(--accent) 10%,#fff);
-  --radius:16px; --radius-s:12px;
+  --radius:6px; --radius-s:5px;
   --shadow:0 1px 2px rgba(0,0,0,.04),0 6px 24px rgba(0,0,0,.06);
   --shadow-lift:0 2px 6px rgba(0,0,0,.06),0 12px 32px rgba(0,0,0,.10);
   --ease-out:cubic-bezier(.23,1,.32,1);
@@ -29,12 +29,12 @@
 .eltern header.top .wrap{min-height:56px;gap:10px;flex-wrap:nowrap}
 .eltern header.top .brand{font-size:.95rem;line-height:1.2;font-weight:600;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-width:0}
 .eltern header.top nav{flex:1;min-width:0}
-.eltern .langsw select{max-width:7.6rem;border:0;background:rgba(0,0,0,.05);border-radius:99px;padding:6px 28px 6px 12px;min-height:34px}
-.eltern .langlbl>span[aria-hidden]{display:none}
+.eltern .langsw select{max-width:7.6rem;border:0;background:rgba(0,0,0,.05);border-radius:4px;padding:6px 28px 6px 12px;min-height:34px}
+.eltern .langlbl>span[aria-hidden]{display:inline-flex;align-items:center;color:var(--muted)} /* 2.11: Globus als Zeichen für „Sprache“ */
 .cartbtn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;
   color:var(--ink);background:rgba(0,0,0,.05);text-decoration:none;flex:0 0 auto;transition:transform 160ms var(--ease-out)}
 .cartbtn:active{transform:scale(.94)}
-.cartn{position:absolute;top:-3px;right:-3px;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:var(--accent);color:#fff;
+.cartn{position:absolute;top:-3px;right:-3px;min-width:19px;height:19px;padding:0 5px;border-radius:4px;background:var(--accent);color:#fff;
   font-size:.72rem;font-weight:700;line-height:19px;text-align:center;box-shadow:0 0 0 2px var(--bg)}
 .cartn.zero{display:none}
 [dir=rtl] .cartn{right:auto;left:-3px}
@@ -46,20 +46,20 @@
 .eltern .step{font-size:.72rem;letter-spacing:.08em}
 
 /* Knöpfe: rund, mit Druck-Rückmeldung */
-.eltern .btn{border-radius:12px;padding:11px 18px;font-weight:600;transition:transform 160ms var(--ease-out),background-color 200ms ease,opacity 200ms ease}
+.eltern .btn{border-radius:5px;padding:11px 18px;font-weight:600;transition:transform 160ms var(--ease-out),background-color 200ms ease,opacity 200ms ease}
 .eltern .btn:active:not([disabled]){transform:scale(.97)}
 .eltern .btn:hover{filter:none}
 @media (hover:hover) and (pointer:fine){.eltern .btn:not(.ghost):hover{background:color-mix(in srgb,var(--accent) 88%,#000)}}
 .eltern .btn.ghost{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
-.eltern .btn.small{border-radius:10px;padding:7px 12px}
+.eltern .btn.small{border-radius:4px;padding:7px 12px}
 .eltern input[type=text],.eltern input[type=email],.eltern input[type=tel],.eltern input[type=password],.eltern select,.eltern textarea{
-  border-radius:12px;border-color:var(--line);padding:11px 13px;min-height:44px;font-size:16px}
+  border-radius:5px;border-color:var(--line);padding:11px 13px;min-height:44px;font-size:16px}
 .eltern label{font-size:.92rem}
 
 /* Fortschritt: schmale Leiste, darunter „Schritt 2 von 5 · …“ */
 .stepbar{margin:6px 0 16px}
 .stepbar ol{list-style:none;display:flex;gap:5px;margin:0;padding:0}
-.stepbar li{flex:1;height:4px;border-radius:99px;background:var(--line);position:relative}
+.stepbar li{flex:1;height:4px;border-radius:4px;background:var(--line);position:relative}
 .stepbar li.done{background:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .stepbar li.cur{background:var(--accent)}
 .stepbar li a{position:absolute;inset:-12px 0}
@@ -80,7 +80,7 @@
   transition:transform 160ms var(--ease-out),background-color 200ms ease,color 200ms ease}
 .eltern .heart:active{transform:scale(.9)}
 .eltern .heart[aria-pressed="true"]{background:#fff;color:var(--heart)}
-.eltern .pickmark{border-radius:99px;padding:4px 10px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.eltern .pickmark{border-radius:4px;padding:4px 10px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
 
 /* Pakete */
 .eltern .pkgs{gap:14px}
@@ -92,7 +92,7 @@
 [dir=rtl] .eltern .pkg.on::after{right:auto;left:16px}
 .eltern .pkg .pkg-name{font-size:1.05rem;font-weight:600}
 .eltern .pkg .pkg-price{font-size:2rem;font-weight:700;letter-spacing:-.025em;margin:2px 0 4px}
-.eltern .pkg>.step{align-self:flex-start;background:var(--accent-soft);padding:3px 9px;border-radius:99px}
+.eltern .pkg>.step{align-self:flex-start;background:var(--accent-soft);padding:3px 9px;border-radius:4px}
 .eltern .pkg-radio:has(input:checked){border-color:transparent;box-shadow:0 0 0 2px var(--accent),var(--shadow)}
 .eltern .pkgline,.eltern .upsell,.eltern .pkgconfirm{border:0;border-radius:var(--radius);background:var(--card);box-shadow:var(--shadow)}
 .eltern .upsell{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 35%,transparent),var(--shadow)}
@@ -101,10 +101,10 @@
 .eltern .slots{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;
   margin:6px -18px 12px;padding:6px 18px 10px;scrollbar-width:none}
 .eltern .slots::-webkit-scrollbar{display:none}
-.eltern .slot{flex:0 0 auto;width:96px;border:0;border-radius:14px;background:var(--card);box-shadow:var(--shadow);scroll-snap-align:start;
+.eltern .slot{flex:0 0 auto;width:96px;border:0;border-radius:5px;background:var(--card);box-shadow:var(--shadow);scroll-snap-align:start;
   padding:6px 6px 8px;color:var(--muted);transition:transform 160ms var(--ease-out),box-shadow 200ms ease}
 .eltern .slot:active{transform:scale(.97)}
-.eltern .slot img,.eltern .slot .ph0{width:84px;height:104px;border-radius:10px}
+.eltern .slot img,.eltern .slot .ph0{width:84px;height:104px;border-radius:4px}
 .eltern .slot.empty .ph0{background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--line)}
 .eltern .slot.on{box-shadow:0 0 0 2px var(--accent),var(--shadow);color:var(--ink);font-weight:600}
 .eltern .slot.empty{border-style:none}
@@ -114,14 +114,14 @@
 
 /* Extras und Übersicht */
 .eltern .xtab td,.eltern .sumtab td,.eltern .sumtab th{border-color:var(--line)}
-.eltern .xtab img,.eltern .sumtab img{border-radius:8px}
+.eltern .xtab img,.eltern .sumtab img{border-radius:4px}
 
 /* Leiste unten: schwebend, mit runden Ecken */
-.eltern .cartbar{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:10px 0;border-radius:18px;
+.eltern .cartbar{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:10px 0;border-radius:6px;
   background:color-mix(in srgb,var(--ink) 88%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
   box-shadow:0 10px 30px rgba(0,0,0,.22);max-width:1056px;margin:0 auto}
 .eltern .cartbar .wrap{padding:0 10px 0 16px}
-.eltern .cartbar .btn{border-radius:12px;padding:9px 16px}
+.eltern .cartbar .btn{border-radius:5px;padding:9px 16px}
 .eltern .cartbar .tonext{background:rgba(255,255,255,.14);color:#fff;border-color:transparent}
 .eltern .nextend{margin:26px 0 0}
 .eltern .nextend .btn{padding:13px 22px;font-size:1.02rem}
@@ -144,31 +144,31 @@
 html:has(body.eltern){background:#f5f5f7;scroll-padding:72px 0 110px}
 .eltern input[type=checkbox],.eltern input[type=radio]{width:20px;height:20px;accent-color:var(--accent);vertical-align:-4px;margin:0 6px 0 0}
 [dir=rtl] .eltern input[type=checkbox],[dir=rtl] .eltern input[type=radio]{margin:0 0 0 6px}
-.eltern .terms{border-radius:12px}
+.eltern .terms{border-radius:5px}
 @media (max-width:560px){.eltern .row>*{flex:1 1 100%}}
 
 /* Übersicht am Handy: jede Position als Zeile mit Bild links, Name daneben, Preis und Menge rechts – keine enge Tabelle */
 @media (max-width:640px){
   .eltern .sumtab,.eltern .sumtab tbody{display:block;width:100%}
-  .eltern .sumtab tr{display:grid;grid-template-columns:56px minmax(0,1fr) auto;grid-template-areas:"bild text preis" "bild datei menge";
+  .eltern .sumtab tr{display:grid;grid-template-columns:56px minmax(0,1fr) auto;grid-template-areas:"bild text preis" "bild text menge";
     column-gap:12px;row-gap:4px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
   .eltern .sumtab td,.eltern .sumtab th{display:block;padding:0;border:0}
   .eltern .sumtab .sth{grid-area:bild;width:auto}
-  .eltern .sumtab .sth img{width:56px!important;height:70px!important;border-radius:8px!important}
+  .eltern .sumtab .sth img{width:56px!important;height:70px!important;border-radius:4px!important}
   .eltern .sumtab .sfile{display:block;grid-area:datei;width:auto;font-size:.78rem;word-break:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:start}
-  .eltern .sumtab .sfile+td{grid-area:text;font-size:.98rem;line-height:1.3;align-self:end}
+  .eltern .sumtab .sth+td{grid-area:text;font-size:.98rem;line-height:1.3;align-self:center}
   .eltern .sumtab .sn{grid-area:preis;align-self:end;font-weight:600}
   .eltern .sumtab .sq{grid-area:menge;align-self:start;width:auto;text-align:end;color:var(--muted);font-size:.82rem}
   /* Abschnitts-Überschriften, einfache Zeilen und Gesamtsumme über die ganze Breite */
   .eltern .sumtab .ssec,.eltern .sumtab .stotal{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"titel preis"}
-  .eltern .sumtab .ssec{background:var(--bg);margin-top:14px;padding:10px 12px;border-radius:10px;border:0}
+  .eltern .sumtab .ssec{background:var(--bg);margin-top:14px;padding:10px 12px;border-radius:4px;border:0}
   .eltern .sumtab .ssec th{grid-area:titel;background:none;padding:0;font-size:.78rem;letter-spacing:.06em;align-self:center}
   .eltern .sumtab .ssec .sn{grid-area:preis;font-size:.95rem;letter-spacing:0;text-transform:none;color:var(--ink);align-self:center}
   .eltern .sumtab tr:has(.snone){grid-template-columns:1fr;grid-template-areas:none;padding:10px 12px}
   .eltern .sumtab .stotal{border:0;padding-top:16px}
   .eltern .sumtab .stotal td:first-child{grid-area:titel}
   .eltern .sumtab .stotal .sn{grid-area:preis;font-size:1.15rem;align-self:center}
-  .eltern .sumtab .sfile+td[colspan]{grid-column:2 / 4}
+  .eltern .sumtab .sth+td[colspan]{grid-column:2 / 3}
 }
 
 /* Erklärung zum Abmelden: ⓘ zum Antippen, Sprechblase darüber */
@@ -177,7 +177,7 @@ html:has(body.eltern){background:#f5f5f7;scroll-padding:72px 0 110px}
   color:var(--muted);font-size:.9rem;line-height:1}
 .tip summary::-webkit-details-marker{display:none}
 .tip[open] summary{color:var(--ink)}
-.tip>span{position:absolute;bottom:calc(100% + 8px);right:-6px;width:min(260px,80vw);padding:10px 12px;border-radius:12px;
+.tip>span{position:absolute;bottom:calc(100% + 8px);right:-6px;width:min(260px,80vw);padding:10px 12px;border-radius:5px;
   background:var(--ink);color:#fff;font-size:.8rem;line-height:1.4;text-align:start;box-shadow:0 8px 24px rgba(0,0,0,.2);z-index:5}
 .tip>span::after{content:"";position:absolute;top:100%;right:11px;border:6px solid transparent;border-top-color:var(--ink)}
 [dir=rtl] .tip>span{right:auto;left:-6px}[dir=rtl] .tip>span::after{right:auto;left:11px}
@@ -185,7 +185,7 @@ html:has(body.eltern){background:#f5f5f7;scroll-padding:72px 0 110px}
 @keyframes tipin{from{opacity:0;transform:translateY(4px)}}
 
 /* 2.6: Schwarz-Weiß-Vorschau für SW-Produkte */
-.swtag{display:inline-block;font-size:11px;font-weight:700;line-height:1.4;padding:1px 6px;border-radius:99px;background:#1f2328;color:#fff;vertical-align:1px;margin-inline-start:4px}
+.swtag{display:inline-block;font-size:11px;font-weight:700;line-height:1.4;padding:1px 6px;border-radius:4px;background:#1f2328;color:#fff;vertical-align:1px;margin-inline-start:4px}
 .bwnote{font-size:12px;color:var(--muted,#6b6f76);margin:6px 0 0}
 .bwprev img{filter:grayscale(1)}
 .xline .xbw{width:28px;height:34px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-inline-end:6px}
@@ -230,7 +230,7 @@ html:has(body.eltern){-webkit-tap-highlight-color:transparent}
 .eltern .galh2{font-size:1.1rem;margin:.6em 0 .2em}
 
 /* Paket füllen: „Gewählt“ als klares Abzeichen statt ausgegrautem Knopf */
-.eltern .chosen{display:flex;flex:1;align-items:center;justify-content:center;min-height:44px;border-radius:12px;background:var(--accent);color:#fff;font-weight:600}
+.eltern .chosen{display:flex;flex:1;align-items:center;justify-content:center;min-height:44px;border-radius:5px;background:var(--accent);color:#fff;font-weight:600}
 
 /* Lightbox: Einblenden, dunklere Pfeile, Seite dahinter steht still */
 html.lbopen,html.lbopen body{overflow:hidden}
@@ -249,7 +249,7 @@ html.lbopen,html.lbopen body{overflow:hidden}
 .eltern label.agree[hidden]{display:none}
 
 /* Extras: großes Bild farbig, SW oder geteilt; Hinweis unter der Liste */
-.xsplit{position:relative;display:block;width:76px;height:95px;border-radius:8px;overflow:hidden}
+.xsplit{position:relative;display:block;width:76px;height:95px;border-radius:4px;overflow:hidden}
 .xsplit img{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:cover;border-radius:0!important}
 .xsplit img.r{clip-path:inset(0 0 0 50%)}
 .xsplit::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff}

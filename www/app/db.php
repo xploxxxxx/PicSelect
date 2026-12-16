@@ -564,6 +564,15 @@ SQL);
         $pdo->exec('PRAGMA user_version = 19');
         $pdo->commit();
     }
+    if ($v < 20) {
+        // 2.11: Nachbestell-Fenster gilt erst für Bestellschlüsse ab heute (schon geschlossene Kunden gehen nicht wieder auf)
+        $pdo->beginTransaction();
+        $pdo->exec("INSERT OR IGNORE INTO settings (k, v) VALUES ('reorder_from', '" . date('Y-m-d') . "')");
+        $pdo->exec("INSERT OR IGNORE INTO settings (k, v) VALUES ('reorder_days', '7')");
+        $pdo->exec("INSERT OR IGNORE INTO settings (k, v) VALUES ('reorder_fee_cents', '0')");
+        $pdo->exec('PRAGMA user_version = 20');
+        $pdo->commit();
+    }
 }
 
 function q(string $sql, array $params = []): PDOStatement

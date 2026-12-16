@@ -8,7 +8,7 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=15">
+<link rel="stylesheet" href="assets/style.css?v=16">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="admin.php" title="<?= h($studio) ?> · Admin"><span class="bfull"><?= h($studio) ?> · </span>Admin</a>
@@ -97,6 +97,9 @@ function view_dashboard(): void
     admin_head('Kunden', 'dash');
     ?>
     <h1>Kunden</h1>
+    <?php $hs = system_health(); ?>
+    <div class="health" aria-label="Systemzustand"><?php foreach ($hs as $x): ?><span class="hl hl-<?= $x['state'] ?>" title="<?= h($x['text']) ?>"><i></i><b><?= h($x['label']) ?></b> <?= h($x['short']) ?></span><?php endforeach; ?>
+      <a class="small" href="admin.php?a=system">System →</a></div>
     <p class="muted">Ein Kunde ist ein Auftrag: ein Kindergarten, eine Schule, ein Verein. Darunter liegen seine Gruppen, in jeder Gruppe die Pakete und die QR-Karten.</p>
     <?php if (!worker_alive()): ?><div class="flash flash-warn">Der Hintergrunddienst meldet sich nicht. Import, Erinnerungen und Download-Links laufen erst, wenn er läuft. <a href="admin.php?a=auto">Details</a></div><?php endif; ?>
     <?php if ($kgs): ?>
@@ -799,6 +802,7 @@ function view_kg(array $kg, string $tab): void
               <a class="btn ghost" href="admin.php?a=export_lab&id=<?= $id ?>">Stückliste (CSV)</a>
               <a class="btn ghost" target="_blank" href="admin.php?a=print_orders&id=<?= $id ?>&mode=list">Kassaliste je Gruppe</a>
               <a class="btn ghost" target="_blank" href="admin.php?a=print_orders&id=<?= $id ?>&mode=slips">Kuvert-Zettel</a>
+              <a class="btn ghost" href="admin.php?a=handover&id=<?= $id ?>">Übergabe (Handy, QR scannen)</a>
             </div>
             <p class="small muted">Beim Bestellschluss liegen diese Listen auch im Austausch-Ordner (Bearbeitung/<?= h(kg_folder($kg)) ?>): <span class="mono">bearbeitung.csv</span> = alle ausgewählten Fotos, <span class="mono">stueckliste.csv</span> = welches Foto in welchem Format wie oft, <span class="mono">zuschnitt.csv</span> = welche Fotos je Produkt zuzuschneiden sind. Paket-Inhalte sind aufgelöst.</p>
           </div>
@@ -833,7 +837,7 @@ function view_kg(array $kg, string $tab): void
           <?php if (!$hasEx): ?><div class="flash flash-warn">Der Austausch-Ordner ist auf diesem Server nicht eingerichtet – die Schritte unten brauchen ihn.</div><?php endif; ?>
           <div class="tablewrap"><table class="flow">
             <tr><td>1</td><td><b>Bestellschluss</b><br><span class="small muted"><?= $kg['order_deadline'] ? date_de($kg['order_deadline']) : 'nicht gesetzt' ?></span></td>
-              <td><?= $kg['closed_at'] ? '<span class="badge bezahlt">erreicht</span>' : (ordering_open($kg) ? '<span class="badge">läuft</span>' : '<span class="badge offen">vorbei</span>') ?></td><td class="right"><?= $kg['closed_at'] ? $runBtn('reopen', 'Zurücksetzen') : '' ?></td></tr>
+              <td><?= is_reorder($kg) ? '<span class="badge">Nachbestellung bis ' . h(date_de(order_end_date($kg))) . '</span>' : '' ?><?= $kg['closed_at'] ? '<span class="badge bezahlt">erreicht</span>' : (ordering_open($kg) ? '<span class="badge">läuft</span>' : '<span class="badge offen">vorbei</span>') ?></td><td class="right"><?= $kg['closed_at'] ? $runBtn('reopen', 'Zurücksetzen') : '' ?></td></tr>
             <tr><td>2</td><td><b>Bearbeitungsliste</b> in Austausch/Bearbeitung/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted"><?= n_de(count(array_unique(array_filter(array_column(positions($id), 'photo_id')))), 'bestelltes Foto', 'bestellte Fotos') ?> zu bearbeiten · am Mac „PicSelect Bearbeitung holen“ starten</span></td>
               <td><?= $kg['edit_exported_at'] ? '<span class="badge bezahlt">' . h(date('d.m. H:i', strtotime($kg['edit_exported_at'] . ' UTC'))) . '</span>' : '<span class="badge">offen</span>' ?></td><td class="right"><?= $runBtn('edit', $kg['edit_exported_at'] ? 'Neu schreiben' : 'Jetzt schreiben', !$kg['edit_exported_at']) ?></td></tr>
             <?php $cc = crop_check($id); $cNeed = array_sum(array_column($cc['folders'], 'need')); $cHave = array_sum(array_column($cc['folders'], 'have'));
@@ -1394,6 +1398,7 @@ function view_print_orders(array $kg, string $mode): void
     <?= $a4 ? '.slip{width:210mm;height:148mm;padding:10mm 14mm}.slip:nth-child(odd){border-bottom:.3mm dashed #999}.slip:nth-child(even){page-break-after:always;break-after:page}' : '.slip{page-break-after:always;break-after:page}' ?>
     .slip:last-child{page-break-after:auto;break-after:auto}
     .slip .n{font-size:17pt} .slip .amt{font-size:17pt}
+    .hoqr{position:absolute;top:10mm;right:11mm;width:19mm;text-align:center;font-size:6.5pt;color:#666} .hoqr svg{width:19mm;height:19mm;display:block}
     .swb{display:inline-block;font-size:7.5pt;font-weight:700;padding:0 1.5mm;border:.25mm solid #111;border-radius:2mm;margin-left:1mm}
     @media screen{.slip{border:.3mm dashed #aaa;margin:6mm;background:#fff}}
     body > h1, body > .muted{margin:6mm} @media print{body > h1, body > .muted{display:none}}
@@ -1402,7 +1407,8 @@ function view_print_orders(array $kg, string $mode): void
   <div class="slips">
   <?php foreach ($byKid as $list): $o0 = $list[0]; $open = array_sum(array_map(fn($o) => $o['status'] === 'offen' ? (int)$o['total_cents'] : 0, $list)); $all = array_sum(array_map(fn($o) => (int)$o['total_cents'], $list)); ?>
     <div class="slip">
-      <div class="muted"><?= h($studio) ?> · <?= h($kg['name']) ?> · Gruppe <?= h($o0['gname'] ?: '–') ?></div>
+      <?php if (!empty($o0['code'])): ?><div class="hoqr"><div data-qr="<?= h(base_url() . '/?c=' . $o0['code']) ?>"></div>Übergabe</div><?php endif; ?>
+      <div class="muted" style="padding-right:22mm"><?= h($studio) ?> · <?= h($kg['name']) ?> · Gruppe <?= h($o0['gname'] ?: '–') ?></div>
       <div class="n"><?= h($o0['code'] ? child_name($o0) : '–') ?></div>
       <div class="muted"><?= count($list) > 1 ? 'Bestellungen ' : 'Bestellung ' ?><?= h(implode(', ', array_column($list, 'order_no'))) ?> · <?= h($o0['parent_name']) ?></div>
       <table style="margin-top:3mm">
@@ -1732,6 +1738,12 @@ function view_settings(): void
           <div><label>Nicht bestellte Fotos löschen nach (Monaten)</label><input type="number" min="0" max="60" name="delete_unordered_months" value="<?= h(setting('delete_unordered_months', '6')) ?>"></div>
         </div>
         <p class="small muted" style="margin-top:4px">0 = abgeschaltet. Bestellte Fotos und fertige Dateien bleiben erhalten; der Download-Bereich über den QR-Code funktioniert auch nach dem Offline-Gehen.</p>
+        <h3>Nachbestellung nach dem Bestellschluss</h3>
+        <div class="row">
+          <div><label>Nachbestell-Fenster (Tage nach Bestellschluss)</label><input type="number" min="0" max="60" name="reorder_days" value="<?= h(setting('reorder_days', '7')) ?>"></div>
+          <div><label>Aufschlag je Nachbestellung (€)</label><input type="text" inputmode="decimal" name="reorder_fee" value="<?= h(number_format((int)setting('reorder_fee_cents', '0') / 100, 2, ',', '')) ?>"></div>
+        </div>
+        <p class="small muted" style="margin-top:4px">0 Tage = kein Fenster. In der Galerie steht „Nachbestellung noch bis …“. Am Ende des Fensters schreibt der Server die Nachbestellungen gesammelt in die Bearbeitung und schickt dir eine Mail; danach „Nachbestellung erstellen“ für eine gemeinsame Labor-Ausgabe. Das Fenster sollte kürzer sein als „Galerie offline nach“.</p>
         <h3>Online-Fragebogen</h3>
         <label>AGB (werden im Fragebogen angezeigt und müssen akzeptiert werden)</label><textarea name="terms_text" style="min-height:160px"><?= h(setting('terms_text')) ?></textarea>
         <label>Einwilligung zum Fotografieren (Text neben dem Häkchen)</label><textarea name="consent_text" style="min-height:80px"><?= h(setting('consent_text')) ?></textarea>
@@ -1757,6 +1769,15 @@ function view_settings(): void
         <label>Text (leer = kein Text)</label><input type="text" name="watermark_text" value="<?= h(setting('watermark_text')) ?>">
         <label>Logo als PNG mit Transparenz (optional, wird mittig eingeblendet)</label><input type="file" name="watermark" accept="image/png">
         <?php if (is_file(DATA_DIR . '/watermark.png')): ?><label style="font-weight:400"><input type="checkbox" name="remove_watermark"> Logo entfernen</label><?php endif; ?>
+        <div class="row" style="align-items:flex-end">
+          <div><label>Stil</label><select name="watermark_style">
+            <?php foreach (['a' => 'A – Schriftzug schräg, wiederholt', 'b' => 'B – Wabenmuster mit Text/Logo in der Mitte', 'd' => 'D – Waben, die bei Maus/Antippen ausblenden (leichter Schriftzug bleibt)'] as $k => $l): ?><option value="<?= $k ?>"<?= setting('watermark_style', 'a') === $k ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
+          <div class="shrink" style="width:160px"><label>Stärke</label><select name="watermark_strength">
+            <?php foreach ([1 => 'leicht', 2 => 'mittel', 3 => 'kräftig'] as $k => $l): ?><option value="<?= $k ?>"<?= (int)setting('watermark_strength', '2') === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
+        </div>
+        <label style="font-weight:400"><input type="checkbox" name="watermark_code" <?= setting('watermark_code', '0') === '1' ? 'checked' : '' ?>> Persönliches Wasserzeichen: Kartencode des Kindes mit einblenden (so erkennst du, aus welcher Galerie ein Bildschirmfoto stammt)</label>
+        <p class="small muted">Vorschau (gespeicherte Einstellung): <br><img src="admin.php?a=wm_preview&v=<?= h(setting('wm_version', '1')) ?>" alt="Vorschau Wasserzeichen" style="max-width:360px;border:1px solid var(--line);border-radius:4px;margin-top:4px"></p>
+        <p class="small muted">Ein Bildschirmfoto lässt sich im Browser nicht verhindern. Das Wasserzeichen sorgt dafür, dass es nicht brauchbar ist.</p>
         <p class="small muted">E-Mail-Versand, Erinnerungen und Mailtexte stellst du unter <a href="admin.php?a=auto">Automatik</a> ein.</p>
         <div class="actions"><button class="btn">Speichern</button></div>
       </form>
@@ -3201,4 +3222,154 @@ function absent_candidates(int $kgId): array
         }
     }
     return $out;
+}
+
+/**
+ * Systemzustand für die Ampel auf der Startseite (2.11): Datensicherung, Speicher, Hintergrunddienst, Austausch-Ordner, Mailversand.
+ * state: ok (grün) / warn (gelb) / bad (rot).
+ */
+function system_health(): array
+{
+    $out = [];
+    $bk = glob(MEDIA_DIR . '/backup/picselect-*.sqlite.gz') ?: [];
+    $last = $bk ? max(array_map('filemtime', $bk)) : 0;
+    $age = $last ? (time() - $last) / 86400 : null;
+    $out[] = ['label' => 'Sicherung', 'state' => $age === null ? 'bad' : ($age <= 2 ? 'ok' : ($age <= 7 ? 'warn' : 'bad')),
+        'short' => $last ? date('d.m. H:i', $last) : 'keine', 'text' => $last ? 'Letzte Datensicherung am ' . date('d.m.Y H:i', $last) : 'Keine Datensicherung gefunden'];
+    $free = (float)@disk_free_space(MEDIA_DIR) / 1e9;
+    $out[] = ['label' => 'Speicher', 'state' => $free < 5 ? 'bad' : ($free < 20 ? 'warn' : 'ok'), 'short' => round($free) . ' GB frei', 'text' => round($free, 1) . ' GB frei für Fotos und Vorschauen'];
+    $hb = (int)setting('worker_heartbeat', '0');
+    $min = $hb ? (time() - $hb) / 60 : null;
+    $out[] = ['label' => 'Hintergrunddienst', 'state' => $min === null ? 'bad' : ($min <= 10 ? 'ok' : ($min <= 60 ? 'warn' : 'bad')),
+        'short' => $min === null ? 'nie gelaufen' : ($min < 2 ? 'läuft' : 'vor ' . (int)$min . ' Min.'), 'text' => 'Import, Mails, Erinnerungen und Fristen laufen über den Hintergrunddienst'];
+    $ex = defined('SYNC_EXCHANGE') && SYNC_EXCHANGE !== '' && is_dir(SYNC_EXCHANGE);
+    $out[] = ['label' => 'Austausch-Ordner', 'state' => $ex ? (is_writable(SYNC_EXCHANGE) ? 'ok' : 'bad') : 'warn',
+        'short' => $ex ? (is_writable(SYNC_EXCHANGE) ? 'ok' : 'nicht beschreibbar') : 'nicht eingerichtet', 'text' => 'Syncthing-Ordner für Bearbeitung, Fertig und Labor-Ausgabe'];
+    if (setting('mail_enabled') !== '1') {
+        $out[] = ['label' => 'Mail', 'state' => 'warn', 'short' => 'aus', 'text' => 'Mailversand ist ausgeschaltet'];
+    } else {
+        $m = rows("SELECT ok FROM mail_log WHERE created_at >= datetime('now', '-7 days') ORDER BY id DESC LIMIT 30");
+        $bad = count(array_filter($m, fn($r) => !(int)$r['ok']));
+        $out[] = ['label' => 'Mail', 'state' => !$m ? 'ok' : ($bad === 0 ? 'ok' : ($bad < count($m) ? 'warn' : 'bad')),
+            'short' => !$m ? 'ok' : ($bad ? $bad . ' fehlgeschlagen' : 'ok'), 'text' => $m ? count($m) . ' Mails in 7 Tagen, davon ' . $bad . ' fehlgeschlagen' : 'In den letzten 7 Tagen keine Mails verschickt'];
+    }
+    return $out;
+}
+
+
+/** 2.11: Übergabe am Handy – Karte oder Kuvert-Zettel scannen, Betrag sehen, „Bezahlt“ tippen. */
+function view_handover(array $kg, string $code): void
+{
+    $id = (int)$kg['id'];
+    $paidSt = ['bezahlt', 'in_produktion', 'ausgeliefert'];
+    $all = rows("SELECT id, status, total_cents FROM orders WHERE kg_id = ? AND status <> 'storniert'", [$id]);
+    $nPaid = count(array_filter($all, fn($o) => in_array($o['status'], $paidSt, true)));
+    $sumPaid = array_sum(array_map(fn($o) => in_array($o['status'], $paidSt, true) ? (int)$o['total_cents'] : 0, $all));
+    $sumOpen = array_sum(array_map(fn($o) => $o['status'] === 'offen' ? (int)$o['total_cents'] : 0, $all));
+    $self = 'admin.php?a=handover&id=' . $id;
+    admin_head('Übergabe ' . $kg['name'], 'dash');
+    ?>
+    <p class="small"><a href="admin.php?a=kg&tab=orders&id=<?= $id ?>">← <?= h($kg['name']) ?></a></p>
+    <h1 style="margin-bottom:4px">Übergabe</h1>
+    <div class="hocount"><b><?= $nPaid ?> von <?= count($all) ?></b> bezahlt · kassiert <b><?= money($sumPaid) ?></b><?= $sumOpen ? ' · offen ' . money($sumOpen) : '' ?></div>
+    <?php
+    if ($code !== '') {
+        $c = row('SELECT c.*, g.name AS gname FROM children c LEFT JOIN groups_ g ON g.id = c.group_id WHERE c.code = ?', [$code]);
+        echo '<div class="card hores">';
+        if (!$c) {
+            echo '<p class="flash flash-err" style="margin:0">Code ' . h(fmt_code($code)) . ' nicht gefunden.</p>';
+        } elseif ((int)$c['kg_id'] !== $id) {
+            $other = row('SELECT id, name FROM kindergartens WHERE id = ?', [$c['kg_id']]);
+            echo '<p class="flash flash-warn" style="margin:0">' . h(child_name($c)) . ' gehört zu <a href="admin.php?a=handover&id=' . (int)$other['id'] . '&c=' . h($code) . '">' . h($other['name'] ?? '?') . '</a>.</p>';
+        } else {
+            $orders = rows("SELECT * FROM orders WHERE child_id = ? AND status <> 'storniert' ORDER BY id", [$c['id']]);
+            echo '<div class="honame">' . h(child_name($c)) . '</div><div class="muted small">Gruppe ' . h($c['gname'] ?: '–') . ' · ' . h(fmt_code($c['code'])) . '</div>';
+            if (!$orders) {
+                echo '<p class="flash flash-warn" style="margin:10px 0 0">Keine Bestellung für dieses Kind.</p>';
+            } else {
+                $open = array_values(array_filter($orders, fn($o) => $o['status'] === 'offen'));
+                $openSum = array_sum(array_map(fn($o) => (int)$o['total_cents'], $open));
+                echo '<table class="hotab">';
+                foreach ($orders as $o) {
+                    $paid = in_array($o['status'], $paidSt, true);
+                    echo '<tr><td><a href="admin.php?a=order&id=' . (int)$o['id'] . '">' . h($o['order_no']) . '</a><br><span class="small muted">' . h($o['parent_name']) . '</span></td><td class="right"><b>' . money((int)$o['total_cents']) . '</b><br>' .
+                        ($paid ? '<span class="badge bezahlt">bezahlt</span>' : '<span class="badge offen">' . h(ORDER_STATUS[$o['status']] ?? $o['status']) . '</span>') . '</td></tr>';
+                }
+                echo '</table>';
+                if ($open) {
+                    echo '<form method="post" action="admin.php?a=order_status">' . csrf_field() . '<input type="hidden" name="status" value="bezahlt"><input type="hidden" name="back" value="' . h($self . '&c=' . $code) . '">';
+                    foreach ($open as $o) {
+                        echo '<input type="hidden" name="order[]" value="' . (int)$o['id'] . '">';
+                    }
+                    echo '<button class="btn hopay">Bezahlt · ' . money($openSum) . '</button></form>';
+                    echo '<p class="small muted" style="margin:6px 0 0">Bestellte Dateien gehen danach gleich per Download-Link raus, sobald sie fertig sind.</p>';
+                } else {
+                    echo '<p class="hook">✓ Alles bezahlt</p>';
+                }
+            }
+        }
+        echo '</div>';
+    }
+    ?>
+    <div class="card">
+      <div class="hocam"><video id="hoVid" playsinline muted></video><div class="hoframe"></div></div>
+      <p id="hoMsg" class="small muted" style="margin:8px 0 0">Kamera startet … QR-Code der Karte oder des Kuvert-Zettels ins Bild halten.</p>
+      <form method="get" action="admin.php" class="row" style="margin-top:10px">
+        <input type="hidden" name="a" value="handover"><input type="hidden" name="id" value="<?= $id ?>">
+        <div><input type="text" name="c" placeholder="Code eintippen, z. B. ABCD-1234" autocapitalize="characters" autocomplete="off"></div>
+        <div class="shrink"><button class="btn ghost">Suchen</button></div>
+      </form>
+    </div>
+    <style>
+      .hocount{font-size:1.05rem;margin:0 0 12px}
+      .hores .honame{font-size:1.4rem;font-weight:800}
+      .hotab{width:100%;margin-top:10px} .hotab td{padding:8px 4px;vertical-align:top}
+      .hopay{width:100%;font-size:1.2rem;padding:16px;margin-top:12px}
+      .hook{font-size:1.2rem;font-weight:800;color:#2f6f5e;margin:12px 0 0}
+      .hocam{position:relative;background:#111;border-radius:4px;overflow:hidden;aspect-ratio:1/1;max-width:420px;margin:0 auto}
+      .hocam video{width:100%;height:100%;object-fit:cover;display:block}
+      .hoframe{position:absolute;inset:18%;border:2px solid rgba(255,255,255,.8);border-radius:4px}
+    </style>
+    <script src="assets/jsQR.js"></script>
+    <script>
+    (() => {
+      const v = document.getElementById('hoVid'), msg = document.getElementById('hoMsg');
+      const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently: true});
+      const self = <?= json_encode($self) ?>, last = <?= json_encode($code) ?>;
+      let done = false;
+      const codeOf = t => {
+        const m = /[?&]c=([A-Za-z0-9]{8})\b/.exec(t) || /^\s*([A-Za-z0-9]{4})-?([A-Za-z0-9]{4})\s*$/.exec(t);
+        return m ? (m[2] ? m[1] + m[2] : m[1]).toUpperCase() : '';
+      };
+      const tick = () => {
+        if (done) return;
+        if (v.readyState >= 2 && v.videoWidth) {
+          const w = 480, hgt = Math.round(v.videoHeight * w / v.videoWidth);
+          cv.width = w; cv.height = hgt;
+          cx.drawImage(v, 0, 0, w, hgt);
+          const r = jsQR(cx.getImageData(0, 0, w, hgt).data, w, hgt, {inversionAttempts: 'dontInvert'});
+          if (r && r.data) {
+            const c = codeOf(r.data);
+            if (c && c !== last) {
+              done = true;
+              if (navigator.vibrate) navigator.vibrate(60);
+              location.href = self + '&c=' + c;
+              return;
+            }
+            if (!c) msg.textContent = 'Das ist kein PicSelect-Code.';
+          }
+        }
+        requestAnimationFrame(tick);
+      };
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        msg.textContent = 'Kamera nicht verfügbar (nur über https). Code unten eintippen.';
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false}).then(s => {
+        v.srcObject = s; v.play(); msg.textContent = 'QR-Code der Karte oder des Kuvert-Zettels ins Bild halten.'; tick();
+      }).catch(() => { msg.textContent = 'Kein Zugriff auf die Kamera. Code unten eintippen.'; });
+    })();
+    </script>
+    <?php
+    admin_foot();
 }

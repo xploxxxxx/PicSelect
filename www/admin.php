@@ -834,6 +834,11 @@ case 'photos_action':
     redirect($back);
 
 // ---- Bestellungen ------------------------------------------------------------
+case 'handover': // 2.11: Übergabe am Handy mit QR-Scan
+    $hc = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($_GET['c'] ?? '')));
+    view_handover(kg_or_404($id), strlen($hc) === 8 ? $hc : '');
+    break;
+
 case 'order':
     $o = row('SELECT * FROM orders WHERE id = ?', [$id]);
     if (!$o) {
@@ -992,6 +997,20 @@ case 'print_parts': // seit 2.6 in den Bestellpositionen (Ansicht „je Produkt�
         break;
     }
     redirect('admin.php?a=positions&id=' . $id . '&view=produkt');
+
+case 'wm_preview': // Vorschau des Wasserzeichens in den Einstellungen
+    $im = imagecreatetruecolor(600, 400);
+    for ($y = 0; $y < 400; $y++) {
+        $c = imagecolorallocate($im, 70 + (int)($y / 6), 110 + (int)($y / 8), 150 + (int)($y / 10));
+        imageline($im, 0, $y, 599, $y, $c);
+    }
+    imagefilledellipse($im, 300, 170, 150, 170, imagecolorallocate($im, 236, 196, 164));
+    imagefilledellipse($im, 300, 420, 320, 260, imagecolorallocate($im, 200, 90, 110));
+    apply_watermark($im, setting('watermark_code', '0') === '1' ? 'ABCD-1234' : '');
+    header('Content-Type: image/jpeg');
+    header('Cache-Control: no-store');
+    imagejpeg($im, null, 85);
+    exit;
 
 case 'pdf': // Druckansicht als PDF (headless Chromium im Container)
     $of = (string)($_GET['of'] ?? '');
@@ -1323,6 +1342,8 @@ case 'settings_save':
     set_setting('base_url', rtrim(trim((string)($_POST['base_url'] ?? '')), '/'));
     set_setting('gallery_offline_days', (string)max(0, min(365, (int)($_POST['gallery_offline_days'] ?? 14))));
     set_setting('delete_unordered_months', (string)max(0, min(60, (int)($_POST['delete_unordered_months'] ?? 6))));
+    set_setting('reorder_days', (string)max(0, min(60, (int)($_POST['reorder_days'] ?? 7))));
+    set_setting('reorder_fee_cents', (string)max(0, parse_money((string)($_POST['reorder_fee'] ?? '0'))));
     foreach (['profile_files' => 'srgb', 'profile_lab' => 'adobergb'] as $k => $def) {
         $v = (string)($_POST[$k] ?? $def);
         set_setting($k, isset(PROFILE_NAMES[$v]) || $v === 'egal' ? $v : $def);
@@ -1334,6 +1355,14 @@ case 'settings_save':
     }
     set_setting('file_min_px', (string)max(800, min(20000, (int)($_POST['file_min_px'] ?? 3000))));
     $wmChanged = $oldWm !== trim((string)($_POST['watermark_text'] ?? ''));
+    $wmNew = ['watermark_style' => in_array($_POST['watermark_style'] ?? 'a', ['a', 'b', 'd'], true) ? (string)$_POST['watermark_style'] : 'a',
+        'watermark_strength' => (string)max(1, min(3, (int)($_POST['watermark_strength'] ?? 2))), 'watermark_code' => isset($_POST['watermark_code']) ? '1' : '0'];
+    foreach ($wmNew as $k => $v) {
+        if (setting($k, $k === 'watermark_style' ? 'a' : ($k === 'watermark_strength' ? '2' : '0')) !== $v) {
+            set_setting($k, $v);
+            $wmChanged = true;
+        }
+    }
     if (!empty($_FILES['logo']['tmp_name']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {
         $li = @getimagesize($_FILES['logo']['tmp_name']);
         if ($li && $li[2] === IMAGETYPE_PNG) {

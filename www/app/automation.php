@@ -588,6 +588,21 @@ function export_edit(array $kg): array
         }
     }
     file_put_contents($dir . '/zuschnitt.csv', $csv3);
+    // 2.11: Stichwörter je Datei für Capture One („PS 13x18“, „PS 13x18 SW“, „PS Datei-Download“) – der Mac legt daraus XMP-Dateien an
+    $kw = [];
+    foreach ($pos as $r) {
+        if (!$r['photo_id'] || $r['file'] === '') {
+            continue;
+        }
+        $w = $r['folder'] === FILE_FOLDER ? 'PS ' . FILE_FOLDER : 'PS ' . lab_format($r) . (!empty($r['bw']) && !preg_match('/\bSW\b/u', lab_format($r)) ? ' SW' : '');
+        $kw[$r['file']][$w] = true;
+    }
+    uksort($kw, 'strnatcasecmp');
+    $csv4 = "\xEF\xBB\xBFDatei;Stichwörter\n";
+    foreach ($kw as $file => $ws) {
+        $csv4 .= $clean($file) . ';' . implode(',', array_map($clean, array_keys($ws))) . "\n";
+    }
+    file_put_contents($dir . '/stichwoerter.csv', $csv4);
     file_put_contents($dir . '/dateinamen.txt', implode("\n", array_values(array_unique(array_column($list, 'file')))) . "\n");
     file_put_contents($dir . '/LIESMICH.txt', "Bestellte Fotos: " . count($list) . " (Stand " . date('d.m.Y H:i') . ")\n\n" .
         "1. Am Mac „PicSelect Bearbeitung holen“ starten: holt die Originale (RAW) dieser Fotos in einen lokalen Ordner.\n" .
@@ -597,7 +612,8 @@ function export_edit(array $kg): array
         "   SW-Produkte mit Zusatz im Dateinamen, z. B. 1234_SW.jpg.\n" .
         "4. Der Server prüft alles, verschickt die Download-Links und erstellt auf Knopfdruck die Labor-Ausgabe.\n\n" .
         "bearbeitung.csv = alle ausgewählten Fotos (jedes einmal), stueckliste.csv = welches Foto in welchem Produkt wie oft,\n" .
-        "zuschnitt.csv = welche Fotos je Produkt zuzuschneiden sind.\n");
+        "zuschnitt.csv = welche Fotos je Produkt zuzuschneiden sind,\n" .
+        "stichwoerter.csv = Stichwörter je Foto für Capture One (das Mac-Skript legt daraus XMP-Dateien an; in Capture One „Bild → Metadaten laden“).\n");
     // Zielordner gleich anlegen: „Datei-Download“ (ohne Zuschnitt) und je bestelltem Produkt ein Ordner für die Zuschnitte
     @mkdir($fertig . '/' . FILE_FOLDER, 0775, true);
     foreach (array_keys(crop_plan($pos)) as $folder) {
@@ -634,6 +650,31 @@ function close_due(): int
                 "$msg.\n\n$orders Bestellungen, " . money($sum) . " Umsatz.\n\nAdmin: " . base_url() . '/admin.php?a=kg&tab=orders&id=' . $kg['id'] . "\n", 'admin', 'kg:' . $kg['id']);
         }
         $n++;
+    }
+    // 2.11: Ende des Nachbestell-Fensters – Nachbestellungen gesammelt in die Bearbeitung, eine Mail an dich
+    if ((int)setting('reorder_days', '7') > 0) {
+        foreach (rows("SELECT * FROM kindergartens WHERE closed_at IS NOT NULL AND order_deadline IS NOT NULL AND order_deadline <> ''") as $kg) {
+            if ($kg['order_deadline'] < setting('reorder_from', '') || time() <= reorder_until_ts($kg) || setting('reorder_done_' . $kg['id']) === $kg['order_deadline']) {
+                continue;
+            }
+            set_setting('reorder_done_' . $kg['id'], $kg['order_deadline']); // je Bestellschluss nur einmal
+            $late = rows("SELECT * FROM orders WHERE kg_id = ? AND status <> 'storniert' AND created_at > ?", [$kg['id'], gmdate('Y-m-d H:i:s', deadline_ts($kg))]);
+            if (!$late) {
+                continue;
+            }
+            $msg = 'Nachbestell-Fenster „' . $kg['name'] . '“ zu Ende: ' . count($late) . ' Nachbestellung' . (count($late) > 1 ? 'en' : '');
+            if (setting('auto_close', '1') === '1') {
+                $r = export_edit($kg);
+                $msg .= ' – ' . $r['msg'];
+            }
+            worker_log($msg);
+            if (setting('admin_email') !== '' && setting('admin_mail_deadline', '1') === '1') {
+                send_mail(setting('admin_email'), 'Nachbestellungen: ' . $kg['name'],
+                    "$msg.\n\n" . count($late) . ' Bestellungen, ' . money((int)array_sum(array_column($late, 'total_cents'))) . " Umsatz.\n" .
+                    "Bitte die neuen Fotos bearbeiten und danach im Admin „Nachbestellung erstellen“ für die Labor-Ausgabe.\n\nAdmin: " . base_url() . '/admin.php?a=kg&tab=orders&id=' . $kg['id'] . "\n", 'admin', 'kg:' . $kg['id']);
+            }
+            $n++;
+        }
     }
     return $n;
 }

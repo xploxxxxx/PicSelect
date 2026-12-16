@@ -372,7 +372,9 @@ function basket(array $c): array
         $lines += $i['qty'];
         $hasFiles = $hasFiles || product_has_file($prods[$i['product']]);
     }
-    return compact('st', 'had', 'pkgOk', 'ready', 'dq', 'dig', 'hasFile', 'items', 'total', 'lines', 'hasFiles', 'allowed', 'noGroupFile', 'groupIds');
+    $fee = $lines > 0 ? reorder_fee_cents(kg_of($c)) : 0; // Aufschlag im Nachbestell-Fenster (je Bestellung einmal)
+    $total += $fee;
+    return compact('st', 'had', 'pkgOk', 'ready', 'dq', 'dig', 'hasFile', 'items', 'total', 'lines', 'hasFiles', 'allowed', 'noGroupFile', 'groupIds', 'fee');
 }
 
 function cart_count(): int
@@ -896,6 +898,11 @@ if ($post && $p !== 'anmeldung') { // der Fragebogen verarbeitet sein Formular s
                 q($insItem, [$oid, $ph['id'], $ph['orig_name'], $pr['id'], $nm, $code, $i['unit'], $i['qty'], 'extra', null]);
                 $total += $i['unit'] * $i['qty'];
             }
+            $fee = reorder_fee_cents($kgc);
+            if ($fee > 0) {
+                q($insItem, [$oid, null, null, null, 'Nachbestell-Aufschlag', null, $fee, 1, 'fee', null]);
+                $total += $fee;
+            }
             q('UPDATE orders SET order_no = ?, total_cents = ? WHERE id = ?', [date('y') . '-' . str_pad((string)$oid, 4, '0', STR_PAD_LEFT), $total, $oid]);
             order_snapshot($oid);
             // Kontakt beim Kind merken (für Erinnerungen und Download-Links)
@@ -941,10 +948,10 @@ function page_head(string $title, bool $cart = true): void
 <html lang="<?= h(lang() === 'prs' ? 'fa-AF' : lang()) ?>" dir="<?= lang_dir() ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · <?= h($studio) ?></title>
-<link rel="stylesheet" href="assets/style.css?v=15">
-<link rel="stylesheet" href="assets/eltern.css?v=7">
+<link rel="stylesheet" href="assets/style.css?v=16">
+<link rel="stylesheet" href="assets/eltern.css?v=8">
 <meta name="theme-color" content="#f5f5f7">
-</head><body class="eltern">
+</head><body class="eltern<?= setting('watermark_style', 'a') === 'd' ? ' wm-d' : '' ?>">
 <header class="top"><div class="wrap">
   <a class="brand" href="index.php"><?= h($studio) ?></a>
   <nav></nav>
@@ -1462,14 +1469,19 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             echo $steps();
         }
         echo '<h1 class="galh1">' . h(child_name($c)) . '</h1><p class="muted galsub">' . h($kg['name']) . ($c['gname'] ? ' · ' . h($c['gname']) : '') .
-            ($open && $kg['order_deadline'] ? " ·\u{00A0}<b>" . str_replace(': ', ":\u{00A0}", h(t('Bestellschluss: {datum}', ['datum' => date_de($kg['order_deadline'])]))) . '</b>' : '') .
+            ($open && $kg['order_deadline'] ? " ·\u{00A0}<b>" . str_replace(': ', ":\u{00A0}", h(is_reorder($kg) ? t('Nachbestellung noch bis {datum}', ['datum' => date_de(order_end_date($kg))]) : t('Bestellschluss: {datum}', ['datum' => date_de($kg['order_deadline'])]))) . '</b>' : '') .
             '<br><span class="small">' . h(pay_text($kg)) . " ·\u{00A0}<a href=\"index.php?p=add\">+\u{00A0}" . h(t('Geschwisterkind hinzufügen')) . '</a></span></p>';
         if (!$open) {
             echo '<div class="flash flash-warn">' . h(t('Die Bestellfrist ist abgelaufen. Die Fotos können nur noch angesehen werden.')) . '</div>';
         }
+        if ($open && is_reorder($kg)) { // 2.11: kurzes Nachbestell-Fenster nach dem Bestellschluss
+            $fee = reorder_fee_cents($kg);
+            echo '<div class="flash flash-warn">' . h(t('Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.', ['datum' => date_de(order_end_date($kg))])) .
+                ($fee > 0 ? ' ' . h(t('Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.', ['betrag' => money($fee)])) : '') . '</div>';
+        }
         if ($open && $ordered !== null) {
             echo '<div class="flash flash-ok">' . th('Für {kind} ist {paket} bestellt.', ['kind' => h($c['first_name'] ?: t('dieses Kind')), 'paket' => '<b>' . h(t($ordered)) . '</b>']) . ' ' .
-                h($kg['order_deadline'] ? t('Bis {datum} kannst du einzelne Fotos nachbestellen.', ['datum' => date_de($kg['order_deadline'])]) : t('Bis zum Bestellschluss kannst du einzelne Fotos nachbestellen.')) . '</div>';
+                h($kg['order_deadline'] ? t('Bis {datum} kannst du einzelne Fotos nachbestellen.', ['datum' => date_de(order_end_date($kg))]) : t('Bis zum Bestellschluss kannst du einzelne Fotos nachbestellen.')) . '</div>';
         }
         if (!empty($kg['downloads_released_at']) && ($dls = child_downloads($cid))) {
             echo '<div class="card upsell"><div class="step">' . h(t('Deine Dateien')) . '</div><p style="margin:.3em 0">' . h(t('Die bestellten Dateien sind fertig.')) . '</p><div class="actions" style="margin-top:0">';
@@ -1815,7 +1827,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         $any = true;
         $needMail = $needMail || $kb['hasFiles'];
         $total += $kb['total'];
-        $s = ['pkg' => null, 'dig' => null, 'items' => [], 'total' => $kb['total']];
+        $s = ['pkg' => null, 'dig' => null, 'items' => [], 'total' => $kb['total'], 'fee' => (int)$kb['fee']];
         if ($kb['pkgOk']) {
             $kst = $kb['st'];
             $rows = [];
@@ -1939,7 +1951,7 @@ if ($p === 'done' && $kids) {
     }
     echo '<p>' . ($kg0 ? h(pay_text($kg0)) . '.' : '') . '</p>';
     if ($kg0 && $kg0['order_deadline']) {
-        echo '<p>' . th('Bis {datum} kannst du mit derselben Karte nachbestellen.', ['datum' => '<b>' . h(date_de($kg0['order_deadline'])) . '</b>']) . ' ' . h(t('Deine Lieblingsfotos bleiben markiert.')) . '</p>';
+        echo '<p>' . th('Bis {datum} kannst du mit derselben Karte nachbestellen.', ['datum' => '<b>' . h(date_de(order_end_date($kg0))) . '</b>']) . ' ' . h(t('Deine Lieblingsfotos bleiben markiert.')) . '</p>';
     }
     if ($files) {
         echo '<p class="muted">' . h(t('Deine Dateien bekommst du per E-Mail an {adresse}, sobald sie bearbeitet und bezahlt sind.', ['adresse' => $mail])) . ' ' . h(t('Alternativ findest du sie später über den QR-Code deiner Karte.')) . '</p>';

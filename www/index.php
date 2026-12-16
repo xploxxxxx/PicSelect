@@ -949,13 +949,38 @@ function page_head(string $title, bool $cart = true): void
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · <?= h($studio) ?></title>
 <link rel="stylesheet" href="assets/style.css?v=17">
-<link rel="stylesheet" href="assets/eltern.css?v=9">
+<link rel="stylesheet" href="assets/eltern.css?v=10">
 <meta name="theme-color" content="#f5f5f7">
+<script>/* 2.11.3: Darstellung – automatisch nach Gerät oder von Hand (Hell/Dunkel), vor dem ersten Zeichnen */
+(() => {
+  let m = 'auto';
+  try { m = localStorage.getItem('ps_theme') || 'auto'; } catch (e) {}
+  const q = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+  const apply = () => {
+    const dark = m === 'dark' || (m === 'auto' && q && q.matches);
+    const r = document.documentElement;
+    r.classList.toggle('dark', dark);
+    r.dataset.theme = m;
+    const tc = document.querySelector('meta[name="theme-color"]');
+    if (tc) tc.content = dark ? '#121214' : '#f5f5f7';
+  };
+  apply();
+  if (q && q.addEventListener) q.addEventListener('change', apply);
+  window.psTheme = () => {
+    m = {auto: 'light', light: 'dark', dark: 'auto'}[m] || 'auto';
+    try { localStorage.setItem('ps_theme', m); } catch (e) {}
+    apply();
+    const b = document.getElementById('themeBtn');
+    if (b) { b.title = b.dataset[m]; b.setAttribute('aria-label', b.dataset[m]); }
+  };
+})();
+</script>
 </head><body class="eltern<?= setting('watermark_style', 'a') === 'd' ? ' wm-d' : '' ?>">
 <header class="top"><div class="wrap">
   <a class="brand" href="index.php"><?= h($studio) ?></a>
   <nav></nav>
   <?= lang_switcher() ?>
+  <?= theme_button() ?>
   <?php if ($kids && $cart): $n = cart_count(); ?>
     <a href="index.php?p=review" class="cartbtn" aria-label="<?= h(t('Warenkorb')) ?>" title="<?= h(t('Warenkorb')) ?>">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg>
@@ -967,6 +992,19 @@ function page_head(string $title, bool $cart = true): void
 <?php if (admin_preview()): ?><div class="flash flash-warn">Admin-Ansicht: Du siehst die Galerie wie die Eltern<?= $kids ? ' (' . h(implode(', ', array_map('child_name', $kids))) . ')' : '' ?>. Bestellungen hier sind echte Bestellungen. <a href="index.php?p=logout">Ansicht beenden</a> · <a href="admin.php">zum Admin</a></div><?php endif; ?>
 <?= render_flash() ?>
 <?php
+}
+
+/** 2.11.3: Knopf für die Darstellung – Automatisch → Hell → Dunkel (wird im Browser gemerkt). */
+function theme_button(): string
+{
+    $lab = ['auto' => t('Darstellung: automatisch'), 'light' => t('Darstellung: hell'), 'dark' => t('Darstellung: dunkel')];
+    $svg = fn(string $cls, string $inner) => '<svg class="' . $cls . '" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $inner . '</svg>';
+    return '<button type="button" id="themeBtn" class="themebtn" onclick="psTheme()" title="' . h($lab['auto']) . '" aria-label="' . h($lab['auto']) . '"' .
+        ' data-auto="' . h($lab['auto']) . '" data-light="' . h($lab['light']) . '" data-dark="' . h($lab['dark']) . '">' .
+        $svg('ti-auto', '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>') .
+        $svg('ti-light', '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>') .
+        $svg('ti-dark', '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>') .
+        '</button><script>(()=>{const b=document.getElementById("themeBtn"),m=document.documentElement.dataset.theme||"auto";b.title=b.dataset[m];b.setAttribute("aria-label",b.dataset[m]);})()</script>';
 }
 
 function page_foot(): void

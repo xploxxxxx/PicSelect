@@ -311,3 +311,54 @@ html.lbopen,html.lbopen body{overflow:hidden}
 .lightbox.rtl .prev{left:auto;right:16px}.lightbox.rtl .next{right:auto;left:16px}
 #wizard,#wizard:focus,#wizard:target{outline:none}
 .cartbar .btn,.cartbar button{white-space:nowrap}
+
+/* 2.11.3: Dunkelmodus für den Elternbereich – nur Farben, Formen und Aufbau bleiben gleich.
+   Aktiv über html.dark (automatisch nach Geräteeinstellung oder von Hand gewählt, siehe page_head). */
+html.dark{color-scheme:dark}
+html.dark:has(body.eltern){background:#121214}
+html.dark .eltern{
+  --bg:#121214; --card:#1c1c1e; --ink:#f2f2f7; --muted:#a1a1a6; --line:#38383a;
+  --accent:#3d8a74; --accent-soft:color-mix(in srgb,var(--accent) 22%,#1c1c1e);
+  --shadow:0 1px 2px rgba(0,0,0,.5),0 6px 24px rgba(0,0,0,.45);
+  --shadow-lift:0 2px 6px rgba(0,0,0,.55),0 12px 32px rgba(0,0,0,.6);
+  color:var(--ink)
+}
+html.dark .eltern .langsw select,html.dark .cartbtn,html.dark .eltern .childtabs a,html.dark .themebtn{background:rgba(255,255,255,.09);color:var(--ink)}
+html.dark .eltern .childtabs a.on{background:var(--ink);color:#121214}
+html.dark .eltern input[type=text],html.dark .eltern input[type=email],html.dark .eltern input[type=tel],html.dark .eltern input[type=password],
+html.dark .eltern input[type=number],html.dark .eltern select,html.dark .eltern textarea{background:#2c2c2e;color:var(--ink);border-color:#636366}
+html.dark .eltern .btn.ghost{background:transparent;color:var(--ink);border-color:#636366}
+html.dark .eltern .btn.outline{background:var(--card);color:#8fd1bc;border-color:var(--accent)}
+html.dark .eltern a:not(.btn):not(.cartbtn){color:#8fd1bc}
+html.dark .eltern .cartbar{background:#2c2c2e;color:var(--ink)}
+html.dark .eltern .cartbar .btn{background:var(--accent);color:#fff;border-color:var(--accent)}
+html.dark .eltern .cartbar .tonext{background:rgba(255,255,255,.12);color:var(--ink)}
+html.dark .tip>span{background:#3a3a3c;color:var(--ink)}
+html.dark .swtag{background:#48484a}
+html.dark .stepbar li{background:#48484a}
+html.dark .stepbar li.done{background:color-mix(in srgb,var(--accent) 70%,#48484a)}
+html.dark .eltern .gal .ph .img,html.dark .eltern .thumb,html.dark .slot .ph0{background:#2c2c2e}
+html.dark .eltern .pkg{background:var(--card)}
+html.dark .eltern .pkg.on{background:color-mix(in srgb,var(--accent) 14%,var(--card))}
+html.dark .eltern .steps li.done span{background:color-mix(in srgb,var(--accent) 25%,var(--card))}
+html.dark .eltern .pkgline,html.dark .eltern .upbar{background:color-mix(in srgb,var(--accent) 14%,var(--card))}
+html.dark .eltern .upcard.rec,html.dark .eltern .xt.on{background:color-mix(in srgb,var(--accent) 12%,var(--card))}
+html.dark .eltern .qty button,html.dark .eltern .xline form.qty button{background:var(--card);color:#8fd1bc}
+html.dark .eltern .qty button:last-child,html.dark .eltern .xline form.qty button[value="1"]{background:var(--accent);color:#fff}
+html.dark .eltern .flash-ok,html.dark .eltern .badge.bezahlt,html.dark .eltern .cs-ok{background:#15302a;border-color:#2a5a4b;color:#b9e6d3}
+html.dark .eltern .flash-err,html.dark .eltern .badge.storniert,html.dark .eltern .cs-miss{background:#3a1714;border-color:#6b2a24;color:#f5b5ad}
+html.dark .eltern .flash-warn,html.dark .eltern .badge.offen,html.dark .eltern .cs-ratio{background:#3a2a12;border-color:#6b4c1f;color:#f3cf9b}
+html.dark .eltern .badge{border-color:var(--line)}
+html.dark .eltern .prog.ok b:first-child{color:#7fd0a6}
+html.dark .eltern hr{border-color:var(--line)}
+
+/* Knopf Darstellung (Automatisch · Hell · Dunkel) neben der Sprachwahl */
+.themebtn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:0;border-radius:4px;background:rgba(0,0,0,.05);
+  color:var(--ink);cursor:pointer;flex:0 0 auto;padding:0;transition:transform 160ms var(--ease-out)}
+.themebtn:active{transform:scale(.94)}
+.themebtn svg{display:none}
+html[data-theme="auto"] .themebtn .ti-auto,html[data-theme="light"] .themebtn .ti-light,html[data-theme="dark"] .themebtn .ti-dark{display:block}
+html.dark .eltern header.top .brand,html.dark .eltern .langlbl{color:var(--ink)}
+@media print{html.dark{color-scheme:light}html.dark:has(body.eltern){background:#fff}
+  html.dark .eltern{--bg:#fff;--card:#fff;--ink:#1d1d1f;--muted:#6e6e73;--line:#e5e5ea;--accent:#2f6f5e}
+  html.dark .eltern a:not(.btn):not(.cartbtn){color:var(--accent)}}

@@ -2,6 +2,9 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.11.3
+- Elternbereich mit Dunkelmodus: automatisch, wenn das Gerät auf dunkel steht; oben neben der Sprachwahl ein Knopf zum Umschalten Automatisch · Hell · Dunkel (wird im Browser gemerkt). Nur die Farben ändern sich, Knöpfe und Aufbau bleiben gleich; Admin, Mails und Druck bleiben hell
+
 ## 2.11.2
 - Mac: neues Skript „PicSelect Capture One vorbereiten“ – arbeitet direkt in der Capture-One-Session, in die du fotografiert hast: je bestellter Fassung eine eigene Kopie (geklonte Variante mit deiner Bearbeitung), das Original bleibt unverändert, genau ein Stichwort „PS …“, Farbe Rot, SW-Fassungen gleich in Schwarz-Weiß, Seitenverhältnis laut „PicSelect Seitenverhältnisse.txt“; nichts wird kopiert, Nachbestellungen ergänzen nur
 - Mac: „PicSelect Bearbeitung holen“ nimmt auch ein schon entpacktes Bearbeitungspaket (Safari entpackt ZIP-Dateien selbst)

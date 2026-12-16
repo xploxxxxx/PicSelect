@@ -319,3 +319,7 @@ Ablauf je Kunde, wenn du direkt in eine Session aus der Vorlage „PicSelect“ 
 **Nachbestellung:** Skript mit dem neuen Paket noch einmal starten – es ergänzt nur fehlende Fassungen, nichts wird doppelt angelegt.
 
 Ohne eigene Session (Originale woanders) gibt es weiterhin „PicSelect Bearbeitung holen“: kopiert die Originale und legt XMP-Dateien an (Bild → Metadaten laden).
+
+## Neu in 2.11.3
+
+- **Dunkelmodus im Elternbereich:** Steht das Handy oder der Computer der Eltern auf dunkel, erscheint die Galerie dunkel. Oben neben der Sprachwahl schalten die Eltern um: Automatisch → Hell → Dunkel (gemerkt auf diesem Gerät). Nur die Farben ändern sich. Admin, Mails und Ausdrucke bleiben hell.

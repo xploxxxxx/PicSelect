@@ -344,3 +344,10 @@ Admin:
 - [ ] „PicSelect Capture One vorbereiten“: Varianten je Fassung, ein Stichwort, Rot, SW, Seitenverhältnis; zweiter Lauf legt nichts doppelt an
 - [ ] „PicSelect Bearbeitung holen“ mit von Safari entpacktem Ordner im Download-Ordner
 - [ ] Neue Version hochladen → beide Arbeits-Skripte und _gemeinsam.zsh werden neben die Skripte gelegt bzw. aktualisiert
+
+## Neu in 2.11.3
+
+- [ ] Gerät auf dunkel → Elternbereich dunkel (Galerie, Paket, Extras, Übersicht, Fragebogen, Download-Bereich), Schrift gut lesbar
+- [ ] Knopf neben der Sprachwahl: Automatisch → Hell → Dunkel, bleibt nach dem Neuladen
+- [ ] Hinweise (grün/rot/orange), Warenkorb-Leiste unten, Eingabefelder im Dunkelmodus lesbar
+- [ ] Admin bleibt hell

@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'انتهى الموعد النهائي للطلب. لا يزال الطلب الإضافي ممكنًا حتى {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'تُضاف رسوم قدرها {betrag} على الطلب الإضافي.',
     'Nachbestell-Aufschlag' => 'رسوم الطلب الإضافي',
+    'Nachbestellung noch möglich' => 'لا يزال الطلب الإضافي ممكنًا',
+    'Hier geht es zur Galerie:' => 'إليك رابط المعرض:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'بعد ذلك لن تظهر الصور على هذا الجهاز إلا بإدخال الرمز الموجود على البطاقة. تبقى سلتك وصورك المفضلة محفوظة.',
     'SW' => 'أبيض وأسود',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'معاينة بالأبيض والأسود – تتم معالجة الأبيض والأسود في الاستوديو.',

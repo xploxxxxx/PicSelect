@@ -248,6 +248,7 @@ const MAIL_LOOK = [
     'registration' => ['Danke für die Anmeldung!', ''],
     'deregistration' => ['Abmeldung erhalten', ''],
     'absent' => ['Am Fototag nicht da', ''],
+    'reorder' => ['Nachbestellung noch möglich', 'Zur Galerie'],
 ];
 
 /** Fußzeile aller HTML-Mails: Studio, Kontakt (Telefon/Mail als Link), Datenschutz und Impressum. */

@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'El plazo de pedido ha terminado. Todavía puedes hacer un pedido posterior hasta el {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'Los pedidos posteriores tienen un recargo de {betrag}.',
     'Nachbestell-Aufschlag' => 'Recargo por pedido posterior',
+    'Nachbestellung noch möglich' => 'Todavía puedes hacer un pedido posterior',
+    'Hier geht es zur Galerie:' => 'Aquí tienes el enlace a la galería:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Después, las fotos solo volverán a verse en este dispositivo con el código de la tarjeta. Tu cesta y tus fotos favoritas quedan guardadas.',
     'SW' => 'B/N',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Vista previa B/N – el revelado en blanco y negro se hace en el estudio.',

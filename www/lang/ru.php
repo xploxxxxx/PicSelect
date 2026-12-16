@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Срок заказа истёк. Дозаказать можно ещё до {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'За дозаказ взимается доплата {betrag}.',
     'Nachbestell-Aufschlag' => 'Доплата за дозаказ',
+    'Nachbestellung noch möglich' => 'Дозаказ ещё возможен',
+    'Hier geht es zur Galerie:' => 'Вот ссылка на галерею:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'После этого фото на этом устройстве снова будут видны только с кодом с карточки. Твоя корзина и избранные фото сохранятся.',
     'SW' => 'Ч/Б',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Ч/Б предпросмотр – чёрно-белая обработка выполняется в студии.',

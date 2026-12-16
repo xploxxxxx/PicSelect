@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'A rendelési határidő lejárt. Utólag még {datum}-ig rendelhetsz.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'Utólagos rendelés esetén {betrag} felár kerül felszámításra.',
     'Nachbestell-Aufschlag' => 'Utólagos rendelési felár',
+    'Nachbestellung noch möglich' => 'Utólagos rendelés még lehetséges',
+    'Hier geht es zur Galerie:' => 'Itt éred el a galériát:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Ezután a fotók ezen az eszközön csak a kártyán lévő kóddal láthatók újra. A kosarad és a kedvenc fotóid megmaradnak.',
     'SW' => 'FF',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'FF előnézet – a fekete-fehér kidolgozás a stúdióban készül.',

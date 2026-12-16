@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'The order deadline has passed. Reorders are still possible until {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'A surcharge of {betrag} applies to reorders.',
     'Nachbestell-Aufschlag' => 'Reorder surcharge',
+    'Nachbestellung noch möglich' => 'Reorders still possible',
+    'Hier geht es zur Galerie:' => 'Here is the link to the gallery:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'After that, the photos are only visible on this device again with the code from the card. Your basket and favourite photos remain saved.',
     'SW' => 'B&W',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'B&W preview – the black-and-white rendering is done in the studio.',

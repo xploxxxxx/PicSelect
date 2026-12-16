@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Termín objednávek uplynul. Doobjednat můžeš ještě do {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'K doobjednávce se připočítává příplatek {betrag}.',
     'Nachbestell-Aufschlag' => 'Příplatek za doobjednávku',
+    'Nachbestellung noch möglich' => 'Doobjednávka je ještě možná',
+    'Hier geht es zur Galerie:' => 'Tady se dostaneš do galerie:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Poté budou fotky na tomto zařízení znovu vidět až s kódem z karty. Tvůj košík a oblíbené fotky zůstanou uložené.',
     'SW' => 'ČB',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'ČB náhled – černobílé zpracování se provádí ve studiu.',

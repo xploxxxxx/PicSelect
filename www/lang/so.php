@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Waqtiga dalabka wuu dhammaaday. Dalab dambe weli waa suurtagal ilaa {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'Dalabka dambe waxaa lagu darayaa lacag dheeraad ah oo ah {betrag}.',
     'Nachbestell-Aufschlag' => 'Lacagta dheeraadka dalabka dambe',
+    'Nachbestellung noch möglich' => 'Dalab dambe weli waa suurtagal',
+    'Hier geht es zur Galerie:' => 'Halkan waa xiriirka galleriga:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Kadib, sawirrada qalabkan waxaa dib loo arki karaa oo keliya koodka kaarka. Dambiishaada iyo sawirrada aad jeceshahay way kaydsan yihiin.',
     'SW' => 'Madow & cad',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Muuqaal madow & cad – habaynta madow iyo cadda waxaa lagu sameeyaa istuudiyaha.',

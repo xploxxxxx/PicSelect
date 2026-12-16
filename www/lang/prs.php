@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'مهلت فرمایش تمام شده است. فرمایش تکمیلی تا {datum} هنوز ممکن است.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'برای فرمایش تکمیلی {betrag} پول اضافی گرفته می‌شود.',
     'Nachbestell-Aufschlag' => 'پول اضافی فرمایش تکمیلی',
+    'Nachbestellung noch möglich' => 'فرمایش تکمیلی هنوز ممکن است',
+    'Hier geht es zur Galerie:' => 'لینک گالری اینجاست:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'بعد از آن، عکس‌ها روی این دستگاه فقط با کد روی کارت دوباره دیده می‌شوند. سبد خرید و عکس‌های دلخواهت ذخیره می‌مانند.',
     'SW' => 'سیاه و سفید',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'پیش‌نمایش سیاه و سفید – پردازش سیاه و سفید در استدیو انجام می‌شود.',

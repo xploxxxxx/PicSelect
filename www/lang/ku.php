@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Dema dawî ya siparîşê derbas bû. Siparîşa paşê hîn heta {datum} gengaz e.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'Ji bo siparîşa paşê {betrag} zêdeyî tê girtin.',
     'Nachbestell-Aufschlag' => 'Zêdeyiya siparîşa paşê',
+    'Nachbestellung noch möglich' => 'Siparîşa paşê hîn gengaz e',
+    'Hier geht es zur Galerie:' => 'Girêdana galeriyê li vir e:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Piştî vê, wêne li ser vê cîhazê tenê bi koda li ser kartê dîsa xuya dibin. Seleka te û wêneyên te yên bijare tên parastin.',
     'SW' => 'Reş û spî',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Pêşdîtina reş û spî – amadekirina reş û spî li stûdyoyê tê kirin.',

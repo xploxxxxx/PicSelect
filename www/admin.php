@@ -950,6 +950,31 @@ case 'lab_sort': // Sortierliste einer Labor-Ausgabe zum Drucken
     view_lab_sort($kg, $b, $f);
     exit;
 
+case 'edit_zip': // 2.11.1: Bearbeitungspaket als ZIP (ohne Syncthing): Listen, Stichwörter, LIESMICH
+    $kg = kg_or_404($id);
+    $tmp = MEDIA_DIR . '/tmp/bearb_' . $id . '_' . bin2hex(random_bytes(4));
+    @mkdir($tmp, 0775, true);
+    $r = export_edit($kg, $tmp);
+    if (!$r['ok'] || !class_exists('ZipArchive')) {
+        flash('Bearbeitungspaket konnte nicht erstellt werden.', 'err');
+        redirect('admin.php?a=kg&tab=orders&id=' . $id . '#ablauf');
+    }
+    $zipPath = $tmp . '.zip';
+    $z = new ZipArchive();
+    $z->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+    foreach (glob($tmp . '/*') as $f) {
+        $z->addFile($f, kg_folder($kg) . '/' . basename($f));
+    }
+    $z->close();
+    array_map('unlink', glob($tmp . '/*'));
+    @rmdir($tmp);
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="PicSelect-Bearbeitung_' . preg_replace('/[^A-Za-z0-9_.-]+/', '_', kg_folder($kg)) . '_' . date('Y-m-d_Hi') . '.zip"');
+    header('Content-Length: ' . filesize($zipPath));
+    readfile($zipPath);
+    @unlink($zipPath);
+    exit;
+
 case 'lab_zip': // Labor-Ordner als ZIP herunterladen
     $b = row('SELECT * FROM lab_batches WHERE id = ?', [$id]);
     $kg = $b ? kg_or_404((int)$b['kg_id']) : null;
@@ -1343,6 +1368,7 @@ case 'settings_save':
     set_setting('gallery_offline_days', (string)max(0, min(365, (int)($_POST['gallery_offline_days'] ?? 14))));
     set_setting('delete_unordered_months', (string)max(0, min(60, (int)($_POST['delete_unordered_months'] ?? 6))));
     set_setting('reorder_days', (string)max(0, min(60, (int)($_POST['reorder_days'] ?? 7))));
+    set_setting('reorder_mail', isset($_POST['reorder_mail']) ? '1' : '0');
     set_setting('reorder_fee_cents', (string)max(0, parse_money((string)($_POST['reorder_fee'] ?? '0'))));
     foreach (['profile_files' => 'srgb', 'profile_lab' => 'adobergb'] as $k => $def) {
         $v = (string)($_POST[$k] ?? $def);

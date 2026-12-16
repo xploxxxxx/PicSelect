@@ -17,6 +17,21 @@ paket_auspacken() {
   git checkout -q main
   git remote remove origin
   git remote add origin "$URL"
+  skript_aktualisieren
+}
+# „PicSelect Bearbeitung holen“ neben die Upload-Skripte legen, wenn es sich geändert hat (alte Fassung nach _alt)
+skript_aktualisieren() {
+  local neu="mac/PicSelect Bearbeitung holen.command" alt="../PicSelect Bearbeitung holen.command"
+  [[ -f "$neu" ]] || return 0
+  if [[ ! -f "$alt" ]]; then
+    cp "$neu" "$alt"; chmod +x "$alt"
+    echo "   „PicSelect Bearbeitung holen“ neben die Skripte gelegt."
+  elif ! cmp -s "$neu" "$alt"; then
+    mkdir -p ../_alt
+    cp -p "$alt" "../_alt/PicSelect Bearbeitung holen $(date +%Y-%m-%d_%H%M).command"
+    cp "$neu" "$alt"; chmod +x "$alt"
+    echo "   „PicSelect Bearbeitung holen“ aktualisiert (alte Fassung in _alt)."
+  fi
 }
 # „Was ist neu“ einer Version aus CHANGELOG.md zeigen (Datei als $1, Version als $2)
 neu_in() {

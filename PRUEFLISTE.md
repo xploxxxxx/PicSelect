@@ -329,3 +329,12 @@ Admin:
 - [ ] Bestellschluss gestern, Fenster 7 Tage → Galerie „Nachbestellung noch bis …“, Bestellung möglich; mit Aufschlag → Zeile „Nachbestell-Aufschlag“ in Übersicht und Mail
 - [ ] Ende des Fensters → Mail „Nachbestellungen“, Bearbeitungsliste neu, „Nachbestellung erstellen“
 - [ ] Übergabe am Handy: Karte scannen → Bestellung mit Betrag → „Bezahlt“ → Zähler steigt, Download-Link geht raus; Kuvert-Zettel hat den kleinen QR
+
+## Neu in 2.11.1
+
+- [ ] Einstellungen weiter unten ändern → Speichern → Seite bleibt dort, Meldung „Gespeichert“ unten
+- [ ] Bearbeitungspaket (ZIP) herunterladen → Mac-Skript nimmt es, XMP-Dateien und „_Fertig zum Hochladen“ mit Produkt-Ordnern vorhanden
+- [ ] Elternbereich und Admin: keine runden Knöpfe, Rundung überall gleich
+- [ ] Bestellschluss erreicht → Mail „Nachbestellung noch bis …“ an Eltern ohne Bestellung (Häkchen aus → keine Mail)
+- [ ] Übergabe: Karte scannen → „Bezahlt“ → Stand ausgeliefert, Zähler „übergeben“ steigt
+- [ ] Neue Version hochladen → Meldung „PicSelect Bearbeitung holen aktualisiert“

@@ -2,6 +2,14 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.11.1
+- Admin: nach dem Speichern bleibt die Seite an derselben Stelle; die Meldung erscheint unten kurz eingeblendet
+- Bearbeitung ohne Syncthing: beim Kunden „Bearbeitungspaket (ZIP)“ herunterladen – „PicSelect Bearbeitung holen“ nimmt das neueste Paket aus dem Download-Ordner, kopiert die Originale, legt die XMP-Dateien an und einen Ordner „_Fertig zum Hochladen“ mit den Produkt-Ordnern; danach im Browser hochladen
+- Design: überall dieselbe Rundung (4 px) – auch Warenkorb, Herz, Pfeile, Mengenknöpfe, Schritte, Bilder und Mails; keine runden Knöpfe mehr (Elternbereich und Admin)
+- Beim Bestellschluss eine Mail an Eltern ohne Bestellung: „Nachbestellung noch bis …“ (Einstellungen → Nachbestellung, abschaltbar)
+- Übergabe: „Bezahlt“ heißt gleich übergeben (Stand „ausgeliefert“); oben „x von y übergeben · kassiert …“; schon vorher bezahlte Bestellungen mit Knopf „Übergeben“
+- Mac: das Upload-Skript legt bei jeder neuen Version die aktuelle Fassung von „PicSelect Bearbeitung holen“ neben die Skripte (nur wenn geändert, alte Fassung in _alt)
+
 ## 2.11.0
 Neu:
 - Capture One: Der Server schreibt je Foto Stichwörter (stichwoerter.csv); „PicSelect Bearbeitung holen“ legt neben jedes Original eine XMP-Datei mit „PS 13x18“, „PS 13x18 SW“, „PS 16x Fotosticker“, „PS 20x30“, „PS 30x40“, „PS Datei-Download“ und Farbe Rot (zu bearbeiten). In Capture One: alle Bilder markieren → Bild → Metadaten laden – die intelligenten Alben der Vorlage „PicSelect“ füllen sich

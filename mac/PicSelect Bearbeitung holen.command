@@ -27,25 +27,50 @@ dialog()     { osascript -e "display dialog \"$1\" buttons {\"OK\"} default butt
 ask_folder() { osascript -e "POSIX path of (choose folder with prompt \"$1\" default location POSIX file \"$2\")" 2>/dev/null }
 save_conf()  { print -r -- "AUSTAUSCH=${(q)AUSTAUSCH}"$'\n'"ZIEL_BASIS=${(q)ZIEL_BASIS}"$'\n'"ORIGINALE=${(q)ORIGINALE}" > "$CONF" }
 
-if [[ ! -d "$AUSTAUSCH/Bearbeitung" ]]; then
-  AUSTAUSCH=$(ask_folder "Wo liegt der Syncthing-Ordner „PicSelect Austausch“?" "$HOME") || exit 1
-  AUSTAUSCH=${AUSTAUSCH%/}
-  [[ -d "$AUSTAUSCH/Bearbeitung" ]] || { dialog "In diesem Ordner gibt es keinen Unterordner „Bearbeitung“. Ist Syncthing eingerichtet?"; exit 1; }
+# Woher kommt die Bearbeitungsliste? Syncthing-Ordner (Austausch) oder – ohne Syncthing – Bearbeitungspaket (ZIP) aus dem Admin
+MODUS=""
+if [[ -d "$AUSTAUSCH/Bearbeitung" ]] && [[ -n "$(print -l "$AUSTAUSCH"/Bearbeitung/*/bearbeitung.csv(N))" ]]; then
+  MODUS=sync
+else
+  ZIP=$(print -l "$HOME"/Downloads/PicSelect-Bearbeitung_*.zip(N.om) | head -1)
+  if [[ -n "$ZIP" ]]; then
+    wahl=$(osascript -e "button returned of (display dialog \"Bearbeitungspaket verwenden?\n\n${ZIP:t}\" buttons {\"Abbrechen\", \"Anderes wählen\", \"OK\"} default button \"OK\" cancel button \"Abbrechen\" with title \"PicSelect\")" 2>/dev/null) || exit 0
+    [[ "$wahl" == "Anderes wählen" ]] && ZIP=""
+  fi
+  if [[ -z "$ZIP" ]]; then
+    ZIP=$(osascript -e 'POSIX path of (choose file with prompt "Bearbeitungspaket (ZIP) aus dem Admin wählen – oder Abbrechen, um den Syncthing-Ordner zu suchen" of type {"zip", "public.zip-archive"})' 2>/dev/null)
+  fi
+  if [[ -n "$ZIP" ]]; then
+    MODUS=zip
+    PAKET="$HOME/PicSelect/Bearbeitungspakete/${${ZIP:t}:r}"
+    mkdir -p "$PAKET" && ditto -x -k "$ZIP" "$PAKET" || { dialog "Das Bearbeitungspaket ließ sich nicht entpacken."; exit 1; }
+    BEARB="$PAKET"
+  else
+    AUSTAUSCH=$(ask_folder "Wo liegt der Syncthing-Ordner „PicSelect Austausch“?" "$HOME") || exit 1
+    AUSTAUSCH=${AUSTAUSCH%/}
+    [[ -d "$AUSTAUSCH/Bearbeitung" ]] || { dialog "In diesem Ordner gibt es keinen Unterordner „Bearbeitung“. Ist Syncthing eingerichtet?"; exit 1; }
+    MODUS=sync
+  fi
 fi
+[[ $MODUS == sync ]] && BEARB="$AUSTAUSCH/Bearbeitung"
 
 # Kunden mit Bearbeitungsliste, neueste zuerst
 typeset -a KUNDEN
-for csv in "$AUSTAUSCH"/Bearbeitung/*/bearbeitung.csv(N.om); do
+for csv in "$BEARB"/*/bearbeitung.csv(N.om); do
   KUNDEN+=("${csv:h:t}")
 done
 if (( ${#KUNDEN} == 0 )); then
-  dialog "Noch keine Bearbeitungsliste vorhanden. Sie kommt automatisch nach dem Bestellschluss (oder im Admin unter Bestellungen → Bearbeitungsliste)."
+  dialog "Noch keine Bearbeitungsliste vorhanden. Sie kommt automatisch nach dem Bestellschluss – oder im Admin beim Kunden: Bearbeitungspaket (ZIP) herunterladen."
   exit 0
 fi
-LISTE=$(printf '"%s",' "${KUNDEN[@]}"); LISTE=${LISTE%,}
-KUNDE=$(osascript -e "choose from list {$LISTE} with prompt \"Für welchen Kunden die bestellten Fotos holen?\" default items {\"${KUNDEN[1]}\"} with title \"PicSelect\"" 2>/dev/null)
-[[ -z "$KUNDE" || "$KUNDE" == "false" ]] && exit 0
-CSV="$AUSTAUSCH/Bearbeitung/$KUNDE/bearbeitung.csv"
+if (( ${#KUNDEN} == 1 )); then
+  KUNDE=${KUNDEN[1]}
+else
+  LISTE=$(printf '"%s",' "${KUNDEN[@]}"); LISTE=${LISTE%,}
+  KUNDE=$(osascript -e "choose from list {$LISTE} with prompt \"Für welchen Kunden die bestellten Fotos holen?\" default items {\"${KUNDEN[1]}\"} with title \"PicSelect\"" 2>/dev/null)
+  [[ -z "$KUNDE" || "$KUNDE" == "false" ]] && exit 0
+fi
+CSV="$BEARB/$KUNDE/bearbeitung.csv"
 
 # Zielordner: beim ersten Mal wählen, danach gemerkt – bei jedem Start änderbar
 if [[ -z "$ZIEL_GEMERKT" || ! -d "$ZIEL_BASIS" ]]; then
@@ -85,7 +110,7 @@ safe() { print -r -- "$1" | tr '/:\\' '---' | tr -s ' ' '_' }
 
 # Stichwörter je Foto (vom Server): Dateiname ohne Endung (klein) → „PS 13x18,PS Datei-Download“
 typeset -A KW
-KWCSV="$AUSTAUSCH/Bearbeitung/$KUNDE/stichwoerter.csv"
+KWCSV="$BEARB/$KUNDE/stichwoerter.csv"
 if [[ -f "$KWCSV" ]]; then
   kl=0
   while IFS=';' read -r kdatei kwords || [[ -n "$kdatei" ]]; do
@@ -152,15 +177,27 @@ while IFS=';' read -r grp kind code art datei rest || [[ -n "$grp$datei" ]]; do
 done < "$CSV"
 
 [[ $missing -eq 0 ]] && rm -f "$DST/fehlende-dateien.txt"
-FERTIG="$AUSTAUSCH/Fertig/$KUNDE"
+if [[ $MODUS == sync ]]; then
+  FERTIG="$AUSTAUSCH/Fertig/$KUNDE"
+  ZIEL_TXT="Austausch/Fertig/$KUNDE"
+else
+  # ohne Syncthing: Exportordner lokal anlegen, danach im Admin im Browser hochladen
+  FERTIG="$DST/_Fertig zum Hochladen"
+  ZIEL_TXT="$KUNDE/_Fertig zum Hochladen (danach im Admin beim Kunden im Browser hochladen)"
+  mkdir -p "$FERTIG/Datei-Download"
+  zl=0
+  while IFS=';' read -r zordner rest || [[ -n "$zordner" ]]; do
+    zl=$((zl+1)); [[ $zl -eq 1 || -z "$zordner" ]] && continue
+    mkdir -p "$FERTIG/${zordner//\//x}"
+  done < "$BEARB/$KUNDE/zuschnitt.csv"
+fi
 mkdir -p "$FERTIG"
 msg="$photos bestellte Fotos eingesammelt ($copied Dateien kopiert)."
 [[ $missing -gt 0 ]] && msg="$msg $missing nicht gefunden – siehe fehlende-dateien.txt."
 [[ $xmps -gt 0 ]] && msg="$msg\n\n$xmps XMP-Dateien mit Stichwörtern (PS …) und Farbe Rot angelegt. In Capture One alle Bilder markieren → Bild → Metadaten laden."
-
-msg="$msg\n\nNach dem Bearbeiten als JPG mit unverändertem Dateinamen exportieren:\n• ohne Zuschnitt (Datei-Download) nach Austausch/Fertig/$KUNDE/Datei-Download\n• je Produkt zugeschnitten in den Ordner mit dem Produktnamen (Liste: zuschnitt.csv)"
+msg="$msg\n\nNach dem Bearbeiten als JPG mit unverändertem Dateinamen exportieren nach $ZIEL_TXT:\n• ohne Zuschnitt in den Ordner Datei-Download\n• je Produkt zugeschnitten in den Ordner mit dem Produktnamen (Liste: zuschnitt.csv)"
 echo "${msg//\\n/$NL}"
 dialog "$msg"
 open "$DST"
 open "$FERTIG"
-[[ -f "$AUSTAUSCH/Bearbeitung/$KUNDE/zuschnitt.csv" ]] && open "$AUSTAUSCH/Bearbeitung/$KUNDE/zuschnitt.csv"
+[[ -f "$BEARB/$KUNDE/zuschnitt.csv" ]] && open "$BEARB/$KUNDE/zuschnitt.csv"

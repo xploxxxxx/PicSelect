@@ -8,7 +8,7 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=16">
+<link rel="stylesheet" href="assets/style.css?v=17">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="admin.php" title="<?= h($studio) ?> · Admin"><span class="bfull"><?= h($studio) ?> · </span>Admin</a>
@@ -34,6 +34,36 @@ function admin_head(string $title, string $nav = ''): void
 
 function admin_foot(): void
 {
+    // 2.11.1: nach dem Speichern an derselben Stelle bleiben; Meldung dann unten kurz einblenden
+    echo <<<'JS'
+<script>
+(() => {
+  const K = 'ps_scroll', here = () => location.pathname + location.search;
+  const key = u => { const p = new URLSearchParams(u.split('?')[1] || ''); return (p.get('a') || '') + '|' + (p.get('id') || '') + '|' + (p.get('tab') || ''); };
+  document.addEventListener('submit', e => {
+    const f = e.target;
+    if (e.defaultPrevented || f.target === '_blank' || f.hasAttribute('data-noscroll')) return;
+    try { sessionStorage.setItem(K, JSON.stringify({u: here(), y: window.scrollY, t: Date.now()})); } catch (_) {}
+  });
+  let st = null;
+  try { st = JSON.parse(sessionStorage.getItem(K) || 'null'); sessionStorage.removeItem(K); } catch (_) {}
+  if (!st || Date.now() - st.t > 60000 || !st.y || (st.u !== here() && key(st.u) !== key(here())) || location.hash) return;
+  const go = () => window.scrollTo(0, Math.min(st.y, document.documentElement.scrollHeight - innerHeight));
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  go(); window.addEventListener('load', go, {once: true});
+  const fl = [...document.querySelectorAll('main .flash')].filter(el => el.getBoundingClientRect().bottom < 0 || st.y > 200);
+  if (!fl.length) return;
+  const box = document.createElement('div'); box.className = 'toastbox'; document.body.appendChild(box);
+  fl.forEach(el => {
+    const c = el.cloneNode(true); c.classList.add('toast'); c.title = 'Klicken zum Schließen';
+    c.addEventListener('click', () => c.remove());
+    box.appendChild(c);
+    setTimeout(() => c.classList.add('out'), el.classList.contains('flash-err') ? 9000 : 4500);
+    setTimeout(() => c.remove(), el.classList.contains('flash-err') ? 9400 : 4900);
+  });
+})();
+</script>
+JS;
     echo '</div></main></body></html>';
 }
 
@@ -453,7 +483,7 @@ function view_kg(array $kg, string $tab): void
             <h2 style="margin-top:0">Link für die Eltern</h2>
             <div class="linkbox"><a href="<?= h($link) ?>" target="_blank"><?= h($link) ?></a></div>
             <div style="display:flex;gap:16px;align-items:center;margin-top:12px;flex-wrap:wrap">
-              <div id="regqr" style="width:130px;background:#fff;padding:6px;border-radius:6px"></div>
+              <div id="regqr" style="width:130px;background:#fff;padding:6px;border-radius:4px"></div>
               <div style="flex:1;min-width:180px">
                 <p class="small muted" style="margin-top:0">Jedes Kind bekommt einen Elternzettel mit nach Hause. Die Eltern scannen den QR-Code und melden ihr Kind selbst an, auch in ihrer Sprache. Den Link kann der Kindergarten zusätzlich per Mail oder Eltern-App verschicken.</p>
                 <a class="btn ghost" target="_blank" href="admin.php?a=reg_poster&id=<?= $id ?>&slips=1">Elternzettel zum Mitgeben (A5)</a><?= pdf_btn('admin.php?a=reg_poster&id=' . $id . '&slips=1') ?>
@@ -834,12 +864,12 @@ function view_kg(array $kg, string $tab): void
         ?>
         <div class="card" id="ablauf">
           <h2 style="margin-top:0">Nach dem Bestellschluss</h2>
-          <?php if (!$hasEx): ?><div class="flash flash-warn">Der Austausch-Ordner ist auf diesem Server nicht eingerichtet – die Schritte unten brauchen ihn.</div><?php endif; ?>
+          <?php if (!$hasEx): ?><div class="flash flash-warn">Der Austausch-Ordner (Syncthing) ist nicht eingerichtet. Geht auch ohne: Bearbeitungspaket als ZIP herunterladen (Schritt 2), bearbeitete Bilder im Browser hochladen, Labor-Ausgabe als ZIP.</div><?php endif; ?>
           <div class="tablewrap"><table class="flow">
             <tr><td>1</td><td><b>Bestellschluss</b><br><span class="small muted"><?= $kg['order_deadline'] ? date_de($kg['order_deadline']) : 'nicht gesetzt' ?></span></td>
               <td><?= is_reorder($kg) ? '<span class="badge">Nachbestellung bis ' . h(date_de(order_end_date($kg))) . '</span>' : '' ?><?= $kg['closed_at'] ? '<span class="badge bezahlt">erreicht</span>' : (ordering_open($kg) ? '<span class="badge">läuft</span>' : '<span class="badge offen">vorbei</span>') ?></td><td class="right"><?= $kg['closed_at'] ? $runBtn('reopen', 'Zurücksetzen') : '' ?></td></tr>
             <tr><td>2</td><td><b>Bearbeitungsliste</b> in Austausch/Bearbeitung/<span class="mono small"><?= h(kg_folder($kg)) ?></span><br><span class="small muted"><?= n_de(count(array_unique(array_filter(array_column(positions($id), 'photo_id')))), 'bestelltes Foto', 'bestellte Fotos') ?> zu bearbeiten · am Mac „PicSelect Bearbeitung holen“ starten</span></td>
-              <td><?= $kg['edit_exported_at'] ? '<span class="badge bezahlt">' . h(date('d.m. H:i', strtotime($kg['edit_exported_at'] . ' UTC'))) . '</span>' : '<span class="badge">offen</span>' ?></td><td class="right"><?= $runBtn('edit', $kg['edit_exported_at'] ? 'Neu schreiben' : 'Jetzt schreiben', !$kg['edit_exported_at']) ?></td></tr>
+              <td><?= $kg['edit_exported_at'] ? '<span class="badge bezahlt">' . h(date('d.m. H:i', strtotime($kg['edit_exported_at'] . ' UTC'))) . '</span>' : '<span class="badge">offen</span>' ?></td><td class="right"><?= $hasEx ? $runBtn('edit', $kg['edit_exported_at'] ? 'Neu schreiben' : 'Jetzt schreiben', !$kg['edit_exported_at']) : '' ?> <a class="btn small ghost" href="admin.php?a=edit_zip&id=<?= $id ?>" title="Listen und Stichwörter für „PicSelect Bearbeitung holen“, ohne Syncthing">Bearbeitungspaket (ZIP)</a></td></tr>
             <?php $cc = crop_check($id); $cNeed = array_sum(array_column($cc['folders'], 'need')); $cHave = array_sum(array_column($cc['folders'], 'have'));
               $batches = rows('SELECT * FROM lab_batches WHERE kg_id = ? ORDER BY id', [$id]); $allUp = (!$fs['ordered'] || !$fs['missing']) && (!$cNeed || $cc['complete']); ?>
             <tr><td>3</td><td><b>Bearbeitete Bilder hochladen</b> – ein Upload für alles<br><span class="small muted">Den ganzen Kundenordner aus Capture One wählen (oder nach Austausch/Fertig/<span class="mono"><?= h(kg_folder($kg)) ?></span>/ legen). PicSelect sortiert selbst: Ordner <b><?= h(FILE_FOLDER) ?></b> → Download-Link der Eltern, Ordner mit Produktnamen → Labor-Ausgabe. <a href="admin.php?a=positions&id=<?= $id ?>&view=produkt">Zuschnittliste</a></span>
@@ -1743,6 +1773,7 @@ function view_settings(): void
           <div><label>Nachbestell-Fenster (Tage nach Bestellschluss)</label><input type="number" min="0" max="60" name="reorder_days" value="<?= h(setting('reorder_days', '7')) ?>"></div>
           <div><label>Aufschlag je Nachbestellung (€)</label><input type="text" inputmode="decimal" name="reorder_fee" value="<?= h(number_format((int)setting('reorder_fee_cents', '0') / 100, 2, ',', '')) ?>"></div>
         </div>
+        <label style="font-weight:400"><input type="checkbox" name="reorder_mail" value="1"<?= setting('reorder_mail', '1') === '1' ? ' checked' : '' ?>> Beim Bestellschluss Mail an Eltern ohne Bestellung: „Nachbestellung noch bis …“</label>
         <p class="small muted" style="margin-top:4px">0 Tage = kein Fenster. In der Galerie steht „Nachbestellung noch bis …“. Am Ende des Fensters schreibt der Server die Nachbestellungen gesammelt in die Bearbeitung und schickt dir eine Mail; danach „Nachbestellung erstellen“ für eine gemeinsame Labor-Ausgabe. Das Fenster sollte kürzer sein als „Galerie offline nach“.</p>
         <h3>Online-Fragebogen</h3>
         <label>AGB (werden im Fragebogen angezeigt und müssen akzeptiert werden)</label><textarea name="terms_text" style="min-height:160px"><?= h(setting('terms_text')) ?></textarea>
@@ -2063,7 +2094,7 @@ function view_print_shoot(array $kg): void
   h1{font-size:15pt;margin:0 0 2mm} h2{font-size:12.5pt;margin:8mm 0 2mm;page-break-after:avoid}
   table{width:100%;border-collapse:collapse} th,td{border:.25mm solid #999;padding:1.8mm 2mm;text-align:left} th{background:#eee;font-size:9pt}
   tr{page-break-inside:avoid} .box{width:22mm;text-align:center} .no{color:#777} .muted{color:#666}
-  .bar{margin-bottom:6mm;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;background:#f3f3f3;padding:8px 10px;border-radius:6px}
+  .bar{margin-bottom:6mm;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;background:#f3f3f3;padding:8px 10px;border-radius:4px}
   .cl a{display:inline-block;padding:1px 6px;border:1px solid #999;border-radius:4px;color:#111;text-decoration:none;font-size:9pt;margin:0 2px}
   .cl a:hover{background:#eee}
   @media print{.bar,.cl{display:none}}
@@ -3263,7 +3294,7 @@ function view_handover(array $kg, string $code): void
     $id = (int)$kg['id'];
     $paidSt = ['bezahlt', 'in_produktion', 'ausgeliefert'];
     $all = rows("SELECT id, status, total_cents FROM orders WHERE kg_id = ? AND status <> 'storniert'", [$id]);
-    $nPaid = count(array_filter($all, fn($o) => in_array($o['status'], $paidSt, true)));
+    $nDone = count(array_filter($all, fn($o) => $o['status'] === 'ausgeliefert')); // 2.11.1: bezahlt = übergeben
     $sumPaid = array_sum(array_map(fn($o) => in_array($o['status'], $paidSt, true) ? (int)$o['total_cents'] : 0, $all));
     $sumOpen = array_sum(array_map(fn($o) => $o['status'] === 'offen' ? (int)$o['total_cents'] : 0, $all));
     $self = 'admin.php?a=handover&id=' . $id;
@@ -3271,7 +3302,7 @@ function view_handover(array $kg, string $code): void
     ?>
     <p class="small"><a href="admin.php?a=kg&tab=orders&id=<?= $id ?>">← <?= h($kg['name']) ?></a></p>
     <h1 style="margin-bottom:4px">Übergabe</h1>
-    <div class="hocount"><b><?= $nPaid ?> von <?= count($all) ?></b> bezahlt · kassiert <b><?= money($sumPaid) ?></b><?= $sumOpen ? ' · offen ' . money($sumOpen) : '' ?></div>
+    <div class="hocount"><b><?= $nDone ?> von <?= count($all) ?></b> übergeben · kassiert <b><?= money($sumPaid) ?></b><?= $sumOpen ? ' · offen ' . money($sumOpen) : '' ?></div>
     <?php
     if ($code !== '') {
         $c = row('SELECT c.*, g.name AS gname FROM children c LEFT JOIN groups_ g ON g.id = c.group_id WHERE c.code = ?', [$code]);
@@ -3287,24 +3318,24 @@ function view_handover(array $kg, string $code): void
             if (!$orders) {
                 echo '<p class="flash flash-warn" style="margin:10px 0 0">Keine Bestellung für dieses Kind.</p>';
             } else {
-                $open = array_values(array_filter($orders, fn($o) => $o['status'] === 'offen'));
-                $openSum = array_sum(array_map(fn($o) => (int)$o['total_cents'], $open));
+                $open = array_values(array_filter($orders, fn($o) => $o['status'] !== 'ausgeliefert')); // noch nicht übergeben
+                $openSum = array_sum(array_map(fn($o) => $o['status'] === 'offen' ? (int)$o['total_cents'] : 0, $open));
                 echo '<table class="hotab">';
                 foreach ($orders as $o) {
-                    $paid = in_array($o['status'], $paidSt, true);
-                    echo '<tr><td><a href="admin.php?a=order&id=' . (int)$o['id'] . '">' . h($o['order_no']) . '</a><br><span class="small muted">' . h($o['parent_name']) . '</span></td><td class="right"><b>' . money((int)$o['total_cents']) . '</b><br>' .
-                        ($paid ? '<span class="badge bezahlt">bezahlt</span>' : '<span class="badge offen">' . h(ORDER_STATUS[$o['status']] ?? $o['status']) . '</span>') . '</td></tr>';
+                    $badge = $o['status'] === 'ausgeliefert' ? '<span class="badge bezahlt">übergeben</span>'
+                        : (in_array($o['status'], $paidSt, true) ? '<span class="badge">bezahlt, noch nicht übergeben</span>' : '<span class="badge offen">offen</span>');
+                    echo '<tr><td><a href="admin.php?a=order&id=' . (int)$o['id'] . '">' . h($o['order_no']) . '</a><br><span class="small muted">' . h($o['parent_name']) . '</span></td><td class="right"><b>' . money((int)$o['total_cents']) . '</b><br>' . $badge . '</td></tr>';
                 }
                 echo '</table>';
                 if ($open) {
-                    echo '<form method="post" action="admin.php?a=order_status">' . csrf_field() . '<input type="hidden" name="status" value="bezahlt"><input type="hidden" name="back" value="' . h($self . '&c=' . $code) . '">';
+                    echo '<form method="post" action="admin.php?a=order_status">' . csrf_field() . '<input type="hidden" name="status" value="ausgeliefert"><input type="hidden" name="back" value="' . h($self . '&c=' . $code) . '">';
                     foreach ($open as $o) {
                         echo '<input type="hidden" name="order[]" value="' . (int)$o['id'] . '">';
                     }
-                    echo '<button class="btn hopay">Bezahlt · ' . money($openSum) . '</button></form>';
+                    echo '<button class="btn hopay">' . ($openSum > 0 ? 'Bezahlt · ' . money($openSum) : 'Übergeben') . '</button></form>';
                     echo '<p class="small muted" style="margin:6px 0 0">Bestellte Dateien gehen danach gleich per Download-Link raus, sobald sie fertig sind.</p>';
                 } else {
-                    echo '<p class="hook">✓ Alles bezahlt</p>';
+                    echo '<p class="hook">✓ Bezahlt und übergeben</p>';
                 }
             }
         }

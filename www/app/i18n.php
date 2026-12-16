@@ -206,7 +206,7 @@ function lang_legal_note(): string
 /** Standardtexte aus der Datenbank (Paket-, Produktnamen, Hinweise), die über t() übersetzt werden, solange du sie nicht änderst. */
 const I18N_EXTRA = [
     // Überschriften und Knöpfe der Eltern-Mails (MAIL_LOOK in mail.php)
-    'Die Fotos sind online', 'Bald ist Bestellschluss', 'Deine Dateien sind fertig', 'Dateien herunterladen', 'Danke für die Anmeldung!', 'Abmeldung erhalten', 'Am Fototag nicht da',
+    'Die Fotos sind online', 'Bald ist Bestellschluss', 'Deine Dateien sind fertig', 'Dateien herunterladen', 'Danke für die Anmeldung!', 'Abmeldung erhalten', 'Am Fototag nicht da', 'Nachbestellung noch möglich',
     'Bezahlung bei Abholung', 'Bezahlung bar bei Abholung', 'Bezahlung bar bei Abholung im Kindergarten', 'Bezahlung bar bei Abholung in der Schule',
     'Gruppenbild', 'Nur das Gruppenfoto als Abzug.',
     'Standard-Paket', '1 Wunschfoto in mehreren Größen und das Gruppenfoto.',

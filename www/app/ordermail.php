@@ -29,7 +29,7 @@ function bw_tag(bool $bw, bool $mail = false): string
     if (!$bw) {
         return '';
     }
-    return $mail ? ' <span style="display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:99px;background:#1f2328;color:#fff">' . h(t('SW')) . '</span>'
+    return $mail ? ' <span style="display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;background:#1f2328;color:#fff">' . h(t('SW')) . '</span>'
         : ' <span class="swtag">' . h(t('SW')) . '</span>';
 }
 
@@ -133,7 +133,7 @@ function summary_html(array $s, callable $img, array $edit = [], bool $mail = fa
         return summary_mail_html($s, $img);
     }
     // 2.11: Dateiname klein unter der Zeile statt in einer eigenen Spalte
-    $th = fn(?int $pid, string $file, bool $bw = false) => '<td class="sth">' . ($pid ? '<img src="' . h($img($pid, $bw)) . '" alt="" width="56" height="70" style="width:56px;height:70px;object-fit:cover;border-radius:3px;display:block" draggable="false">' : '') . '</td>';
+    $th = fn(?int $pid, string $file, bool $bw = false) => '<td class="sth">' . ($pid ? '<img src="' . h($img($pid, $bw)) . '" alt="" width="56" height="70" style="width:56px;height:70px;object-fit:cover;border-radius:4px;display:block" draggable="false">' : '') . '</td>';
     $sub = fn(string $file) => $file !== '' ? '<span class="sfile-sub" dir="ltr">' . h(pathinfo($file, PATHINFO_FILENAME)) . '</span>' : '';
     $sec = fn(string $title, string $editKey, string $right = '') => '<tr class="ssec"><th colspan="4">' . h($title) . ($editKey !== '' && isset($edit[$editKey]) ? ' <a href="' . h($edit[$editKey]) . '" class="sedit">' . h(t('ändern')) . '</a>' : '') . '</th><th class="sn">' . $right . '</th></tr>';
     $h = '<table class="sumtab" role="table"><tbody>';
@@ -173,7 +173,7 @@ function summary_html(array $s, callable $img, array $edit = [], bool $mail = fa
 function summary_mail_html(array $s, callable $img): string
 {
     $td = 'padding:8px 6px;border-bottom:1px solid #e5e5ea;vertical-align:middle;';
-    $pic = fn(?int $pid, bool $bw = false) => '<td style="' . $td . 'width:52px">' . ($pid ? '<img src="' . h($img($pid, $bw)) . '" alt="" width="48" height="60" style="width:48px;height:60px;object-fit:cover;border-radius:6px;display:block">' : '') . '</td>';
+    $pic = fn(?int $pid, bool $bw = false) => '<td style="' . $td . 'width:52px">' . ($pid ? '<img src="' . h($img($pid, $bw)) . '" alt="" width="48" height="60" style="width:48px;height:60px;object-fit:cover;border-radius:4px;display:block">' : '') . '</td>';
     $small = fn(string $t) => '<div style="font-size:12px;color:#6e6e73;margin-top:2px">' . $t . '</div>';
     $sec = fn(string $title, string $right = '') => '<tr><td colspan="2" style="padding:14px 6px 6px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#6e6e73;border-bottom:1px solid #e5e5ea">' . h($title) . '</td>' .
         '<td style="padding:14px 6px 6px;text-align:right;font-weight:700;white-space:nowrap;border-bottom:1px solid #e5e5ea">' . $right . '</td></tr>';
@@ -215,7 +215,7 @@ function summary_css(): string
         '.sumtab .ssec th{background:#f1efe9;font-weight:700;padding-top:9px;padding-bottom:9px}.sumtab .sn{text-align:end;white-space:nowrap}.sumtab .sq{white-space:nowrap;width:40px}' .
         '.sumtab .sth{width:60px}.sumtab .sfile{width:150px;font-size:12px;color:#555;word-break:break-all}.sumtab .snone{color:#6b6f76}.sumtab .smuted{color:#6b6f76;font-size:12px}' .
         '.sumtab .stotal td{font-weight:800;font-size:16px;border-bottom:0;padding-top:12px}.sumtab .sedit{font-weight:400;font-size:13px;margin-inline-start:8px}' .
-        '.swtag{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:99px;background:#1f2328;color:#fff;vertical-align:1px}.bwnote{font-size:12px;color:#6b6f76;margin:6px 0 0}';
+        '.swtag{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;background:#1f2328;color:#fff;vertical-align:1px}.bwnote{font-size:12px;color:#6b6f76;margin:6px 0 0}';
 }
 
 /** Kopfbereich mit Logo bzw. Studio-Name und Kontaktdaten. */

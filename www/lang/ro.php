@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Termenul de comandă a expirat. Comenzile ulterioare sunt posibile până la {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'Pentru o comandă ulterioară se adaugă un supliment de {betrag}.',
     'Nachbestell-Aufschlag' => 'Supliment comandă ulterioară',
+    'Nachbestellung noch möglich' => 'Comanda ulterioară este încă posibilă',
+    'Hier geht es zur Galerie:' => 'Aici ajungi la galerie:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'După aceea, fotografiile sunt vizibile din nou pe acest dispozitiv doar cu codul de pe card. Coșul și fotografiile preferate rămân salvate.',
     'SW' => 'A/N',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Previzualizare A/N – prelucrarea alb-negru se face în studio.',

@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Afati i porosisë ka kaluar. Porosi shtesë është ende e mundur deri më {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'Për porosinë shtesë shtohet një tarifë prej {betrag}.',
     'Nachbestell-Aufschlag' => 'Tarifë për porosi shtesë',
+    'Nachbestellung noch möglich' => 'Porosia shtesë është ende e mundur',
+    'Hier geht es zur Galerie:' => 'Këtu është lidhja për galerinë:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Pas kësaj, fotot në këtë pajisje shihen përsëri vetëm me kodin nga karta. Shporta dhe fotot e preferuara mbeten të ruajtura.',
     'SW' => 'BZ',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Pamje paraprake BZ – përpunimi bardh e zi bëhet në studio.',

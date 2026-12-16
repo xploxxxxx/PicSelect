@@ -295,3 +295,11 @@ Beim Hochladen prüft PicSelect Auflösung (Abzüge: dpi beim Druckformat, Stand
 - **Nachbestell-Fenster:** Einstellungen → Fristen: Tage nach dem Bestellschluss (0 = aus) und Aufschlag (0 € = keiner). Die Galerie zeigt „Nachbestellung noch bis …“. Am Ende des Fensters schreibt der Server die Bearbeitungsliste neu und schickt dir eine Mail; dann bearbeiten und „Nachbestellung erstellen“ – eine Labor-Ausgabe für alle Nachbestellungen. Kunden mit Bestellschluss vor dem Update bleiben geschlossen.
 - **Übergabe:** Im Kunden unter Bestellungen → „Übergabe (Handy, QR scannen)“. Am Handy im Admin angemeldet die Seite öffnen, Kamera erlauben, Karte oder Kuvert-Zettel (kleiner QR rechts oben) scannen. Betrag prüfen, „Bezahlt“ tippen – fertige Dateien gehen sofort per Link raus. Ohne Kamera den Code eintippen.
 - **Systemzustand:** Die Startseite im Admin zeigt eine Ampel für Sicherung, Speicher, Hintergrunddienst, Austausch-Ordner und Mail; Details unter System.
+
+## Neu in 2.11.1
+
+- **Ohne Syncthing bearbeiten:** Beim Kunden unter Bestellungen → Nach dem Bestellschluss, Schritt 2: **Bearbeitungspaket (ZIP)**. Dann am Mac „PicSelect Bearbeitung holen“ starten – es nimmt das neueste Paket aus dem Download-Ordner. Neben den Originalen liegen die XMP-Dateien, dazu der Ordner „_Fertig zum Hochladen“ mit „Datei-Download“ und je Produkt einem Ordner. Dorthin exportieren und den ganzen Ordner im Admin im Browser hochladen. Ist Syncthing eingerichtet, nimmt das Skript automatisch den Austausch-Ordner.
+- **Speichern im Admin:** Die Seite bleibt an der Stelle; die Meldung erscheint unten.
+- **Übergabe:** „Bezahlt“ setzt die Bestellung gleich auf „ausgeliefert“. Oben siehst du, wie viele Kuverts schon übergeben sind.
+- **Hinweis-Mail Nachbestellung:** Einstellungen → Nachbestellung, Häkchen „Mail an Eltern ohne Bestellung“.
+- **Mac-Skript aktuell:** Das Upload-Skript legt „PicSelect Bearbeitung holen“ neben die Skripte, wenn es eine neue Fassung gibt (alte in _alt).

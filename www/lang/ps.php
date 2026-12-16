@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'د فرمایش وروستۍ نېټه تېره شوې. اضافي فرمایش لا هم تر {datum} پورې ممکن دی.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'د اضافي فرمایش لپاره {betrag} اضافي فیس اخیستل کېږي.',
     'Nachbestell-Aufschlag' => 'د اضافي فرمایش فیس',
+    'Nachbestellung noch möglich' => 'اضافي فرمایش لا هم ممکن دی',
+    'Hier geht es zur Galerie:' => 'دلته د ګالرۍ لینک دی:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'له دې وروسته انځورونه په دې وسیله کې یوازې د کارت له کوډ سره بیا لیدل کېږي. ستاسو ټوکرۍ او خوښ انځورونه خوندي پاتې کېږي.',
     'SW' => 'تور او سپین',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'د تور او سپین مخکتنه – تور او سپین چمتو کول په سټوډیو کې کیږي.',

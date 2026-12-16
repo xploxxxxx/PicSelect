@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'La date limite de commande est passée. Une commande supplémentaire est encore possible jusqu’au {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'Un supplément de {betrag} s’applique aux commandes supplémentaires.',
     'Nachbestell-Aufschlag' => 'Supplément commande tardive',
+    'Nachbestellung noch möglich' => 'Commande supplémentaire encore possible',
+    'Hier geht es zur Galerie:' => 'Voici le lien vers la galerie :',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Ensuite, les photos ne seront de nouveau visibles sur cet appareil qu\'avec le code de la carte. Ton panier et tes photos préférées restent enregistrés.',
     'SW' => 'N&B',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Aperçu N&B – le rendu noir et blanc est réalisé au studio.',

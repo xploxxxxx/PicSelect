@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Il termine per gli ordini è scaduto. Puoi ancora riordinare fino al {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'Per un riordino si aggiunge un supplemento di {betrag}.',
     'Nachbestell-Aufschlag' => 'Supplemento riordino',
+    'Nachbestellung noch möglich' => 'Riordino ancora possibile',
+    'Hier geht es zur Galerie:' => 'Ecco il link alla galleria:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Dopo, le foto su questo dispositivo saranno di nuovo visibili solo con il codice della scheda. Il carrello e le foto preferite restano salvati.',
     'SW' => 'B/N',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Anteprima B/N – l\'elaborazione in bianco e nero viene eseguita in studio.',

@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Termin zamówień minął. Zamówienie dodatkowe jest możliwe jeszcze do {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'Do zamówienia dodatkowego doliczana jest dopłata {betrag}.',
     'Nachbestell-Aufschlag' => 'Dopłata za zamówienie dodatkowe',
+    'Nachbestellung noch möglich' => 'Zamówienie dodatkowe jest jeszcze możliwe',
+    'Hier geht es zur Galerie:' => 'Tutaj przejdziesz do galerii:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Potem zdjęcia na tym urządzeniu będą znowu widoczne dopiero po wpisaniu kodu z karty. Twój koszyk i ulubione zdjęcia pozostaną zapisane.',
     'SW' => 'CZ-B',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Podgląd CZ-B – obróbka czarno-biała jest wykonywana w studiu.',

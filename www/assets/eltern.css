@@ -5,7 +5,7 @@
 .eltern{
   --bg:#f5f5f7; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea;
   --accent:#2f6f5e; --accent-soft:color-mix(in srgb,var(--accent) 10%,#fff);
-  --radius:6px; --radius-s:5px;
+  --radius:4px; --radius-s:4px;
   --shadow:0 1px 2px rgba(0,0,0,.04),0 6px 24px rgba(0,0,0,.06);
   --shadow-lift:0 2px 6px rgba(0,0,0,.06),0 12px 32px rgba(0,0,0,.10);
   --ease-out:cubic-bezier(.23,1,.32,1);
@@ -31,7 +31,7 @@
 .eltern header.top nav{flex:1;min-width:0}
 .eltern .langsw select{max-width:7.6rem;border:0;background:rgba(0,0,0,.05);border-radius:4px;padding:6px 28px 6px 12px;min-height:34px}
 .eltern .langlbl>span[aria-hidden]{display:inline-flex;align-items:center;color:var(--muted)} /* 2.11: Globus als Zeichen für „Sprache“ */
-.cartbtn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;
+.cartbtn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:4px;
   color:var(--ink);background:rgba(0,0,0,.05);text-decoration:none;flex:0 0 auto;transition:transform 160ms var(--ease-out)}
 .cartbtn:active{transform:scale(.94)}
 .cartn{position:absolute;top:-3px;right:-3px;min-width:19px;height:19px;padding:0 5px;border-radius:4px;background:var(--accent);color:#fff;
@@ -46,14 +46,14 @@
 .eltern .step{font-size:.72rem;letter-spacing:.08em}
 
 /* Knöpfe: rund, mit Druck-Rückmeldung */
-.eltern .btn{border-radius:5px;padding:11px 18px;font-weight:600;transition:transform 160ms var(--ease-out),background-color 200ms ease,opacity 200ms ease}
+.eltern .btn{border-radius:4px;padding:11px 18px;font-weight:600;transition:transform 160ms var(--ease-out),background-color 200ms ease,opacity 200ms ease}
 .eltern .btn:active:not([disabled]){transform:scale(.97)}
 .eltern .btn:hover{filter:none}
 @media (hover:hover) and (pointer:fine){.eltern .btn:not(.ghost):hover{background:color-mix(in srgb,var(--accent) 88%,#000)}}
 .eltern .btn.ghost{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
 .eltern .btn.small{border-radius:4px;padding:7px 12px}
 .eltern input[type=text],.eltern input[type=email],.eltern input[type=tel],.eltern input[type=password],.eltern select,.eltern textarea{
-  border-radius:5px;border-color:var(--line);padding:11px 13px;min-height:44px;font-size:16px}
+  border-radius:4px;border-color:var(--line);padding:11px 13px;min-height:44px;font-size:16px}
 .eltern label{font-size:.92rem}
 
 /* Fortschritt: schmale Leiste, darunter „Schritt 2 von 5 · …“ */
@@ -87,7 +87,7 @@
 .eltern .pkg{border:0;border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;position:relative;transition:box-shadow 200ms ease}
 .eltern .pkg:hover{border-color:transparent}
 .eltern .pkg.on{box-shadow:0 0 0 2px var(--accent),var(--shadow)}
-.eltern .pkg.on::after{content:"✓";position:absolute;top:16px;right:16px;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;
+.eltern .pkg.on::after{content:"✓";position:absolute;top:16px;right:16px;width:26px;height:26px;border-radius:4px;background:var(--accent);color:#fff;
   font-size:.85rem;font-weight:700;display:flex;align-items:center;justify-content:center}
 [dir=rtl] .eltern .pkg.on::after{right:auto;left:16px}
 .eltern .pkg .pkg-name{font-size:1.05rem;font-weight:600}
@@ -101,7 +101,7 @@
 .eltern .slots{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;
   margin:6px -18px 12px;padding:6px 18px 10px;scrollbar-width:none}
 .eltern .slots::-webkit-scrollbar{display:none}
-.eltern .slot{flex:0 0 auto;width:96px;border:0;border-radius:5px;background:var(--card);box-shadow:var(--shadow);scroll-snap-align:start;
+.eltern .slot{flex:0 0 auto;width:96px;border:0;border-radius:4px;background:var(--card);box-shadow:var(--shadow);scroll-snap-align:start;
   padding:6px 6px 8px;color:var(--muted);transition:transform 160ms var(--ease-out),box-shadow 200ms ease}
 .eltern .slot:active{transform:scale(.97)}
 .eltern .slot img,.eltern .slot .ph0{width:84px;height:104px;border-radius:4px}
@@ -117,11 +117,11 @@
 .eltern .xtab img,.eltern .sumtab img{border-radius:4px}
 
 /* Leiste unten: schwebend, mit runden Ecken */
-.eltern .cartbar{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:10px 0;border-radius:6px;
+.eltern .cartbar{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:10px 0;border-radius:4px;
   background:color-mix(in srgb,var(--ink) 88%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
   box-shadow:0 10px 30px rgba(0,0,0,.22);max-width:1056px;margin:0 auto}
 .eltern .cartbar .wrap{padding:0 10px 0 16px}
-.eltern .cartbar .btn{border-radius:5px;padding:9px 16px}
+.eltern .cartbar .btn{border-radius:4px;padding:9px 16px}
 .eltern .cartbar .tonext{background:rgba(255,255,255,.14);color:#fff;border-color:transparent}
 .eltern .nextend{margin:26px 0 0}
 .eltern .nextend .btn{padding:13px 22px;font-size:1.02rem}
@@ -144,7 +144,7 @@
 html:has(body.eltern){background:#f5f5f7;scroll-padding:72px 0 110px}
 .eltern input[type=checkbox],.eltern input[type=radio]{width:20px;height:20px;accent-color:var(--accent);vertical-align:-4px;margin:0 6px 0 0}
 [dir=rtl] .eltern input[type=checkbox],[dir=rtl] .eltern input[type=radio]{margin:0 0 0 6px}
-.eltern .terms{border-radius:5px}
+.eltern .terms{border-radius:4px}
 @media (max-width:560px){.eltern .row>*{flex:1 1 100%}}
 
 /* Übersicht am Handy: jede Position als Zeile mit Bild links, Name daneben, Preis und Menge rechts – keine enge Tabelle */
@@ -173,11 +173,11 @@ html:has(body.eltern){background:#f5f5f7;scroll-padding:72px 0 110px}
 
 /* Erklärung zum Abmelden: ⓘ zum Antippen, Sprechblase darüber */
 .tip{display:inline-block;position:relative;margin-inline-start:4px}
-.tip summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+.tip summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:4px;
   color:var(--muted);font-size:.9rem;line-height:1}
 .tip summary::-webkit-details-marker{display:none}
 .tip[open] summary{color:var(--ink)}
-.tip>span{position:absolute;bottom:calc(100% + 8px);right:-6px;width:min(260px,80vw);padding:10px 12px;border-radius:5px;
+.tip>span{position:absolute;bottom:calc(100% + 8px);right:-6px;width:min(260px,80vw);padding:10px 12px;border-radius:4px;
   background:var(--ink);color:#fff;font-size:.8rem;line-height:1.4;text-align:start;box-shadow:0 8px 24px rgba(0,0,0,.2);z-index:5}
 .tip>span::after{content:"";position:absolute;top:100%;right:11px;border:6px solid transparent;border-top-color:var(--ink)}
 [dir=rtl] .tip>span{right:auto;left:-6px}[dir=rtl] .tip>span::after{right:auto;left:11px}
@@ -230,7 +230,7 @@ html:has(body.eltern){-webkit-tap-highlight-color:transparent}
 .eltern .galh2{font-size:1.1rem;margin:.6em 0 .2em}
 
 /* Paket füllen: „Gewählt“ als klares Abzeichen statt ausgegrautem Knopf */
-.eltern .chosen{display:flex;flex:1;align-items:center;justify-content:center;min-height:44px;border-radius:5px;background:var(--accent);color:#fff;font-weight:600}
+.eltern .chosen{display:flex;flex:1;align-items:center;justify-content:center;min-height:44px;border-radius:4px;background:var(--accent);color:#fff;font-weight:600}
 
 /* Lightbox: Einblenden, dunklere Pfeile, Seite dahinter steht still */
 html.lbopen,html.lbopen body{overflow:hidden}

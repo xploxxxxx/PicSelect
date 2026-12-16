@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Rok za porudžbinu je prošao. Naknadna porudžbina je moguća još do {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'Za naknadnu porudžbinu dodaje se doplata od {betrag}.',
     'Nachbestell-Aufschlag' => 'Doplata za naknadnu porudžbinu',
+    'Nachbestellung noch möglich' => 'Naknadna porudžbina je još moguća',
+    'Hier geht es zur Galerie:' => 'Ovde je link do galerije:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Nakon toga su fotografije na ovom uređaju ponovo vidljive tek uz kod sa kartice. Tvoja korpa i omiljene fotografije ostaju sačuvane.',
     'SW' => 'C/B',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'C/B pregled – crno-bela obrada radi se u studiju.',

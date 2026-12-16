@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Заказан хан чекхъяьлла. ТӀаьхьа заказ {datum} кхаччалц йан мега.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'ТӀаьхьа заказна {betrag} тӀетохар ду.',
     'Nachbestell-Aufschlag' => 'ТӀаьхьа заказан тӀетохар',
+    'Nachbestellung noch möglich' => 'ТӀаьхьа заказ хӀинца а йан мега',
+    'Hier geht es zur Galerie:' => 'Галерейн хьажорг кхузахь ю:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'ТӀаккха и суьрташ хӀокху гӀирсехь карточкин кодаца бен гур дац. Хьан корзина а, хьоме суьрташ а Ӏалашдина дуьсу.',
     'SW' => 'Ч/Б',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Ч/Б хьалхара хьажар – Ӏаьржа-кӀайн кечдар студехь до.',

@@ -542,11 +542,12 @@ function reminders_run(bool $ignoreHour = false): int
 // ---- Nach dem Bestellschluss --------------------------------------------------------------
 
 /** Liste der bestellten Fotos in den Austausch-Ordner schreiben (für den Mac). */
-function export_edit(array $kg): array
+function export_edit(array $kg, ?string $intoDir = null): array
 {
-    $dir = exchange_dir('Bearbeitung', $kg);
-    $fertig = exchange_dir('Fertig', $kg);
-    if (!$dir || !$fertig) {
+    // 2.11.1: mit $intoDir nur die Listen in diesen Ordner schreiben (Bearbeitungspaket als ZIP, ohne Syncthing)
+    $dir = $intoDir ?? exchange_dir('Bearbeitung', $kg);
+    $fertig = $intoDir ? null : exchange_dir('Fertig', $kg);
+    if (!$dir || (!$intoDir && !$fertig)) {
         return ['ok' => false, 'msg' => 'Austausch-Ordner ist nicht eingerichtet'];
     }
     $list = ordered_photos((int)$kg['id']);
@@ -614,6 +615,9 @@ function export_edit(array $kg): array
         "bearbeitung.csv = alle ausgewählten Fotos (jedes einmal), stueckliste.csv = welches Foto in welchem Produkt wie oft,\n" .
         "zuschnitt.csv = welche Fotos je Produkt zuzuschneiden sind,\n" .
         "stichwoerter.csv = Stichwörter je Foto für Capture One (das Mac-Skript legt daraus XMP-Dateien an; in Capture One „Bild → Metadaten laden“).\n");
+    if ($intoDir) {
+        return ['ok' => true, 'n' => count($list), 'msg' => count($list) . ' bestellte Fotos'];
+    }
     // Zielordner gleich anlegen: „Datei-Download“ (ohne Zuschnitt) und je bestelltem Produkt ein Ordner für die Zuschnitte
     @mkdir($fertig . '/' . FILE_FOLDER, 0775, true);
     foreach (array_keys(crop_plan($pos)) as $folder) {
@@ -626,6 +630,41 @@ function export_edit(array $kg): array
     q('UPDATE kindergartens SET edit_exported_at = CURRENT_TIMESTAMP WHERE id = ?', [$kg['id']]);
     worker_log("Bearbeitungsliste für „{$kg['name']}“ geschrieben (" . count($list) . ' Fotos)');
     return ['ok' => true, 'n' => count($list), 'msg' => count($list) . ' bestellte Fotos in Austausch/Bearbeitung/' . kg_folder($kg) . ' geschrieben'];
+}
+
+/** 2.11.1: Beim Bestellschluss einmal an Eltern ohne Bestellung: „Nachbestellung noch bis …“ (abschaltbar). */
+function reorder_mails(array $kg): int
+{
+    if (setting('reorder_mail', '1') !== '1' || !is_reorder($kg)) {
+        return 0;
+    }
+    $list = rows("SELECT c.* FROM children c LEFT JOIN packages pk ON pk.id = c.package_id
+        WHERE c.kg_id = ? AND IFNULL(c.parent_email, '') <> '' AND c.group_absent = 0 AND c.revoked_at IS NULL AND " . card_needed_sql('c') . "
+          AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.child_id = c.id AND o.status <> 'storniert')
+          AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.child_id = c.id AND r.kind = 'reorder')
+          AND EXISTS (SELECT 1 FROM photos p WHERE p.hidden = 0 AND p.child_id = c.id)", [$kg['id']]);
+    $n = 0;
+    $fee = max(0, (int)setting('reorder_fee_cents', '0'));
+    foreach ($list as $c) {
+        q('INSERT OR IGNORE INTO reminders (child_id, kind) VALUES (?, ?)', [$c['id'], 'reorder']);
+        $prev = lang_set($c['lang'] ?: 'de');
+        $link = base_url() . '/?c=' . $c['code'] . (lang() !== 'de' ? '&lang=' . lang() : '');
+        $subj = t('Nachbestellung noch bis {datum}', ['datum' => date_de(order_end_date($kg))]) . ' – ' . trim($c['first_name'] . ' ' . $c['last_name']);
+        $plain = t('Hallo {eltern},', ['eltern' => (string)$c['parent_name']]) . "\n\n" .
+            t('Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.', ['datum' => date_de(order_end_date($kg))]) .
+            ($fee > 0 ? ' ' . t('Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.', ['betrag' => money($fee)]) : '') . "\n\n" .
+            t('Hier geht es zur Galerie:') . "\n" . $link;
+        $body = $plain . "\n\n" . setting('studio_name') . "\n" . implode("\n", function_exists('studio_contact_lines') ? studio_contact_lines() : []) . "\n";
+        $lang = lang();
+        lang_set($prev);
+        if (send_parent_mail('reorder', (string)$c['parent_email'], $subj, $body, $plain, $link, 'child:' . $c['id'], $lang)) {
+            $n++;
+        }
+    }
+    if ($n) {
+        worker_log("$n Eltern auf die Nachbestellung hingewiesen");
+    }
+    return $n;
 }
 
 /** Kunden, deren Bestellschluss vorbei ist, abschließen. */
@@ -643,6 +682,7 @@ function close_due(): int
             $msg .= ' – ' . $r['msg'];
         }
         worker_log($msg);
+        reorder_mails($kg); // 2.11.1: Eltern ohne Bestellung auf das Nachbestell-Fenster hinweisen
         $orders = (int)val("SELECT COUNT(*) FROM orders WHERE kg_id = ? AND status <> 'storniert'", [$kg['id']]);
         $sum = (int)val("SELECT IFNULL(SUM(total_cents),0) FROM orders WHERE kg_id = ? AND status <> 'storniert'", [$kg['id']]);
         if (setting('admin_email') !== '' && setting('admin_mail_deadline', '1') === '1') {

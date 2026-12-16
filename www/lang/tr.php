@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Sipariş son tarihi geçti. Ek sipariş {datum} tarihine kadar hâlâ mümkün.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'Ek siparişler için {betrag} ek ücret alınır.',
     'Nachbestell-Aufschlag' => 'Ek sipariş ücreti',
+    'Nachbestellung noch möglich' => 'Ek sipariş hâlâ mümkün',
+    'Hier geht es zur Galerie:' => 'Galeriye buradan ulaşabilirsiniz:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Bundan sonra fotoğraflar bu cihazda ancak karttaki kodla tekrar görünür. Sepetiniz ve favori fotoğraflarınız kayıtlı kalır.',
     'SW' => 'S/B',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'S/B önizleme – siyah-beyaz işleme stüdyoda yapılır.',

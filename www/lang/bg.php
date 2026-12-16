@@ -412,6 +412,8 @@ return [
     'Der Bestellschluss ist vorbei. Nachbestellung noch bis {datum}.' => 'Крайният срок за поръчки изтече. Допълнителна поръчка е възможна до {datum}.',
     'Für eine Nachbestellung kommt ein Aufschlag von {betrag} dazu.' => 'За допълнителна поръчка се начислява надценка от {betrag}.',
     'Nachbestell-Aufschlag' => 'Надценка за допълнителна поръчка',
+    'Nachbestellung noch möglich' => 'Допълнителна поръчка все още е възможна',
+    'Hier geht es zur Galerie:' => 'Ето връзката към галерията:',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'След това снимките на това устройство ще се виждат отново само с кода от картата. Количката и любимите ти снимки остават запазени.',
     'SW' => 'Ч/Б',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Ч/Б преглед – черно-бялата обработка се прави в студиото.',

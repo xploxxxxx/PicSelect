@@ -238,7 +238,7 @@ if (!$isOpen) {
       </div>
       <?php endforeach; ?>
       <p class="small muted pkg-hint" hidden><?= h(t('Bitte zuerst die Gruppe wählen.')) ?></p>
-      <fieldset class="groupq" hidden style="border:2px solid var(--accent);border-radius:10px;padding:12px 14px;margin:14px 0 0">
+      <fieldset class="groupq" hidden style="border:2px solid var(--accent);border-radius:4px;padding:12px 14px;margin:14px 0 0">
         <legend style="font-weight:700;padding:0 6px"><?= h(t('Darf dein Kind beim Gruppenfoto dabei sein?')) ?></legend>
         <label style="font-weight:400"><input type="radio" name="group_ok" value="1" <?= ($_POST['group_ok'] ?? '') === '1' ? 'checked' : '' ?>> <?= h(t('Ja, ich erlaube, dass mein Kind beim Gruppenfoto fotografiert wird. Das Gruppenfoto sehen alle Eltern der Gruppe.')) ?></label>
         <label style="font-weight:400"><input type="radio" name="group_ok" value="0" <?= ($_POST['group_ok'] ?? '') === '0' ? 'checked' : '' ?>> <?= h(t('nein, nicht aufs Gruppenfoto')) ?></label>

@@ -23,7 +23,7 @@ paket_auspacken() {
 # wenn sie neu sind oder sich geändert haben (alte Fassung nach _alt). Deine „PicSelect Seitenverhältnisse.txt“ bleibt unberührt.
 skript_aktualisieren() {
   local f neu alt
-  for f in "PicSelect Bearbeitung holen.command" "PicSelect Capture One vorbereiten.command" "_gemeinsam.zsh"; do
+  for f in "PicSelect Bearbeitung holen.command" "PicSelect Capture One vorbereiten.command" "PicSelect ausgeben.command" "_gemeinsam.zsh"; do
     neu="mac/$f"; alt="../$f"
     [[ -f "$neu" ]] || continue
     if [[ ! -f "$alt" ]]; then

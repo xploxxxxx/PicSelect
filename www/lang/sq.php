@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'Pamja: automatike',
     'Darstellung: hell' => 'Pamja: e çelët',
     'Darstellung: dunkel' => 'Pamja: e errët',
+    'Fototag vom {von} bis {bis}' => 'Dita e fotografimit nga {von} deri më {bis}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Pas kësaj, fotot në këtë pajisje shihen përsëri vetëm me kodin nga karta. Shporta dhe fotot e preferuara mbeten të ruajtura.',
     'SW' => 'BZ',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Pamje paraprake BZ – përpunimi bardh e zi bëhet në studio.',

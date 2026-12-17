@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'Apariencia: automática',
     'Darstellung: hell' => 'Apariencia: clara',
     'Darstellung: dunkel' => 'Apariencia: oscura',
+    'Fototag vom {von} bis {bis}' => 'Día de fotos del {von} al {bis}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Después, las fotos solo volverán a verse en este dispositivo con el código de la tarjeta. Tu cesta y tus fotos favoritas quedan guardadas.',
     'SW' => 'B/N',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Vista previa B/N – el revelado en blanco y negro se hace en el estudio.',

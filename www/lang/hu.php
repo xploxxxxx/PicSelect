@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'Megjelenés: automatikus',
     'Darstellung: hell' => 'Megjelenés: világos',
     'Darstellung: dunkel' => 'Megjelenés: sötét',
+    'Fototag vom {von} bis {bis}' => 'Fotózás napja: {von} – {bis}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Ezután a fotók ezen az eszközön csak a kártyán lévő kóddal láthatók újra. A kosarad és a kedvenc fotóid megmaradnak.',
     'SW' => 'FF',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'FF előnézet – a fekete-fehér kidolgozás a stúdióban készül.',

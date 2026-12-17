@@ -183,7 +183,7 @@ if (!$isOpen) {
 ?>
 <div style="max-width:760px;margin:0 auto">
   <h1><?= h(t('Anmeldung zum Fototag')) ?></h1>
-  <p class="muted"><?= h($kg['name']) ?><?= $kg['shoot_date'] ? ' · ' . h(t('Fototag am {datum}', ['datum' => date_de($kg['shoot_date'])])) : '' ?><?= $kg['reg_deadline'] ? ' · ' . h(t('Anmeldung bis {datum}', ['datum' => date_de($kg['reg_deadline'])])) : '' ?></p>
+  <p class="muted"><?= h($kg['name']) ?><?= $kg['shoot_date'] ? ' · ' . h(shoot_label($kg)) : '' ?><?= $kg['reg_deadline'] ? ' · ' . h(t('Anmeldung bis {datum}', ['datum' => date_de($kg['reg_deadline'])])) : '' ?></p>
   <?php foreach ($errors as $e): ?><div class="flash flash-err"><?= h($e) ?></div><?php endforeach; ?>
   <form method="post" action="<?= h($self) ?>">
     <?= csrf_field() ?>

@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'نمایش: خودکار',
     'Darstellung: hell' => 'نمایش: روشن',
     'Darstellung: dunkel' => 'نمایش: تاریک',
+    'Fototag vom {von} bis {bis}' => 'روز عکاسی از {von} تا {bis}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'بعد از آن، عکس‌ها روی این دستگاه فقط با کد روی کارت دوباره دیده می‌شوند. سبد خرید و عکس‌های دلخواهت ذخیره می‌مانند.',
     'SW' => 'سیاه و سفید',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'پیش‌نمایش سیاه و سفید – پردازش سیاه و سفید در استدیو انجام می‌شود.',

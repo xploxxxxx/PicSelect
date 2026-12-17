@@ -899,6 +899,21 @@ function progress_html(int $n, ?int $expected, string $label = 'angemeldet'): st
 const SQL_PKG_NAME = "COALESCE(pk.name, CASE WHEN c.no_order = 1 THEN 'Keine Bestellung' END)";
 
 
+/** Überschrift für Eltern: „Fototag am 12.03.2027“ oder „Fototag vom 12.03. bis 14.03.2027“ (übersetzt). */
+function shoot_label(array $kg): string
+{
+    $a = (string)($kg['shoot_date'] ?? '');
+    $b = (string)($kg['shoot_date_to'] ?? '');
+    if ($a === '') {
+        return t('Fototag');
+    }
+    if ($b === '' || $b <= $a) {
+        return t('Fototag am {datum}', ['datum' => date_de($a)]);
+    }
+    $von = substr($a, 0, 4) === substr($b, 0, 4) ? date('d.m.', strtotime($a)) : date_de($a);
+    return t('Fototag vom {von} bis {bis}', ['von' => $von, 'bis' => date_de($b)]);
+}
+
 /** Fototag als Text: „12.03.2027“ oder „12.03.–14.03.2027“ (das Ende ist optional). */
 function shoot_dates(array $kg): string
 {

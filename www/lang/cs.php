@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'Vzhled: automaticky',
     'Darstellung: hell' => 'Vzhled: světlý',
     'Darstellung: dunkel' => 'Vzhled: tmavý',
+    'Fototag vom {von} bis {bis}' => 'Focení od {von} do {bis}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Poté budou fotky na tomto zařízení znovu vidět až s kódem z karty. Tvůj košík a oblíbené fotky zůstanou uložené.',
     'SW' => 'ČB',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'ČB náhled – černobílé zpracování se provádí ve studiu.',

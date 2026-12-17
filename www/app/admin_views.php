@@ -1902,7 +1902,7 @@ function view_reg_slips(array $kg, string $link, array $packages): void
 <form class="bar" method="get"><input type="hidden" name="a" value="reg_poster"><input type="hidden" name="id" value="<?= (int)$kg['id'] ?>"><input type="hidden" name="slips" value="1">
   Anzahl Zettel <input type="number" name="n" min="2" max="400" value="<?= $n ?>"><button>Übernehmen</button> · 2 Zettel (A5) pro A4-Blatt, in der Mitte schneiden <button type="button" onclick="print()">Drucken</button><?= pdf_here() ?></form>
 <?php
-    $slip = '<div class="slip"><div class="studio">' . h($studio) . '</div><h1>Fototag' . ($kg['shoot_date'] ? ' am ' . h(date_de($kg['shoot_date'])) : '') . '</h1>' .
+    $slip = '<div class="slip"><div class="studio">' . h($studio) . '</div><h1>' . h(shoot_label($kg)) . '</h1>' .
         '<div class="sub">' . h($kg['name']) . '</div><div class="main"><div class="qr">%QR%</div><div><h2>Bitte melde dein Kind online an</h2><ol>' .
         '<li>QR-Code mit dem Handy scannen</li><li>Kind eintragen und Paket wählen</li><li>Am Fototag bekommt dein Kind die Karte zur Online-Galerie</li></ol>' .
         ($kg['reg_deadline'] ? '<div class="dl">Anmeldung bis ' . h(date_de($kg['reg_deadline'])) . '</div>' : '') . '<div class="link">' . h($link) . '</div></div></div>';
@@ -1970,7 +1970,7 @@ function view_reg_poster(array $kg): void
 </style></head><body>
 <div class="bar"><button onclick="print()">Drucken</button><?= pdf_here() ?></div>
 <div class="studio"><?= h($studio) ?></div>
-<h1>Fototag<?= $kg['shoot_date'] ? ' am ' . h(shoot_dates($kg)) : '' ?></h1>
+<h1><?= h(shoot_label($kg)) ?></h1>
 <div class="sub"><?= h($kg['name']) ?></div>
 <div class="main">
   <div class="qr" id="qr"></div>

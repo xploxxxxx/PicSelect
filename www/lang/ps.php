@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'بڼه: اتوماتیک',
     'Darstellung: hell' => 'بڼه: روښانه',
     'Darstellung: dunkel' => 'بڼه: تیاره',
+    'Fototag vom {von} bis {bis}' => 'د عکاسۍ ورځ له {von} څخه تر {bis} پورې',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'له دې وروسته انځورونه په دې وسیله کې یوازې د کارت له کوډ سره بیا لیدل کېږي. ستاسو ټوکرۍ او خوښ انځورونه خوندي پاتې کېږي.',
     'SW' => 'تور او سپین',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'د تور او سپین مخکتنه – تور او سپین چمتو کول په سټوډیو کې کیږي.',

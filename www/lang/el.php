@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'Εμφάνιση: αυτόματη',
     'Darstellung: hell' => 'Εμφάνιση: φωτεινή',
     'Darstellung: dunkel' => 'Εμφάνιση: σκοτεινή',
+    'Fototag vom {von} bis {bis}' => 'Ημέρα φωτογράφισης από {von} έως {bis}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Μετά, οι φωτογραφίες σε αυτή τη συσκευή θα φαίνονται ξανά μόνο με τον κωδικό της κάρτας. Το καλάθι και οι αγαπημένες φωτογραφίες σου παραμένουν αποθηκευμένα.',
     'SW' => 'Α/Μ',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Προεπισκόπηση Α/Μ – η ασπρόμαυρη επεξεργασία γίνεται στο στούντιο.',

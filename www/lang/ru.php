@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'Оформление: автоматически',
     'Darstellung: hell' => 'Оформление: светлое',
     'Darstellung: dunkel' => 'Оформление: тёмное',
+    'Fototag vom {von} bis {bis}' => 'День фотосъёмки с {von} по {bis}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'После этого фото на этом устройстве снова будут видны только с кодом с карточки. Твоя корзина и избранные фото сохранятся.',
     'SW' => 'Ч/Б',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Ч/Б предпросмотр – чёрно-белая обработка выполняется в студии.',

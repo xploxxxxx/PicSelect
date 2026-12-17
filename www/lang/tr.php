@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'Görünüm: otomatik',
     'Darstellung: hell' => 'Görünüm: açık',
     'Darstellung: dunkel' => 'Görünüm: koyu',
+    'Fototag vom {von} bis {bis}' => 'Fotoğraf günü {von} – {bis} tarihleri arasında',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Bundan sonra fotoğraflar bu cihazda ancak karttaki kodla tekrar görünür. Sepetiniz ve favori fotoğraflarınız kayıtlı kalır.',
     'SW' => 'S/B',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'S/B önizleme – siyah-beyaz işleme stüdyoda yapılır.',

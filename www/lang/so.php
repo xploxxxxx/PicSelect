@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'Muuqaalka: toos',
     'Darstellung: hell' => 'Muuqaalka: iftiin',
     'Darstellung: dunkel' => 'Muuqaalka: madow',
+    'Fototag vom {von} bis {bis}' => 'Maalinta sawirka laga bilaabo {von} ilaa {bis}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'Kadib, sawirrada qalabkan waxaa dib loo arki karaa oo keliya koodka kaarka. Dambiishaada iyo sawirrada aad jeceshahay way kaydsan yihiin.',
     'SW' => 'Madow & cad',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Muuqaal madow & cad – habaynta madow iyo cadda waxaa lagu sameeyaa istuudiyaha.',

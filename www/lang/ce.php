@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'Хьалхе: автоматически',
     'Darstellung: hell' => 'Хьалхе: серла',
     'Darstellung: dunkel' => 'Хьалхе: бода',
+    'Fototag vom {von} bis {bis}' => 'Сурт даьккхина де {von} – {bis}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'ТӀаккха и суьрташ хӀокху гӀирсехь карточкин кодаца бен гур дац. Хьан корзина а, хьоме суьрташ а Ӏалашдина дуьсу.',
     'SW' => 'Ч/Б',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Ч/Б хьалхара хьажар – Ӏаьржа-кӀайн кечдар студехь до.',

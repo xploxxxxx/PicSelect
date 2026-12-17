@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'Aspect: automat',
     'Darstellung: hell' => 'Aspect: luminos',
     'Darstellung: dunkel' => 'Aspect: întunecat',
+    'Fototag vom {von} bis {bis}' => 'Ziua foto: de la {von} până la {bis}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'După aceea, fotografiile sunt vizibile din nou pe acest dispozitiv doar cu codul de pe card. Coșul și fotografiile preferate rămân salvate.',
     'SW' => 'A/N',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'Previzualizare A/N – prelucrarea alb-negru se face în studio.',

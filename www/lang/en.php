@@ -417,6 +417,7 @@ return [
     'Darstellung: automatisch' => 'Appearance: automatic',
     'Darstellung: hell' => 'Appearance: light',
     'Darstellung: dunkel' => 'Appearance: dark',
+    'Fototag vom {von} bis {bis}' => 'Photo day from {von} to {bis}',
     'Danach sind die Fotos auf diesem Gerät erst wieder mit dem Code von der Karte sichtbar. Dein Warenkorb und deine Lieblingsfotos bleiben gespeichert.' => 'After that, the photos are only visible on this device again with the code from the card. Your basket and favourite photos remain saved.',
     'SW' => 'B&W',
     'SW-Vorschau – die Schwarz-Weiß-Ausarbeitung erfolgt im Studio.' => 'B&W preview – the black-and-white rendering is done in the studio.',

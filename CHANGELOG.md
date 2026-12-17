@@ -2,6 +2,9 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.12.1
+- Aufträge, Kundenseite: Großansicht, Übersicht und Danke-Seite lagen unsichtbar über der Galerie und blockierten das Antippen – behoben (beim Testlauf gefunden)
+
 ## 2.12.0
 - Neuer Bereich „Aufträge“ (Ersatz für picdrop): Unter Kunden gibt es jetzt zwei Reiter, „Kindergärten & Schulen“ (unverändert) und „Aufträge“ für Firmen, Architektur, Hochzeiten und Privatkunden. Aufbau Kunde → Auftrag → Tage/Sets → Bilder; ein neues Shooting ist ein neuer Auftrag beim selben Kunden. Anrede je Kunde (Sie oder Du)
 - Vorschau-Ordner in den Browser ziehen wie beim Import: Unterordner werden zu Sets, „Tag 1“ mit Unterordnern ergibt Tag und Set. Die Bilder werden im Browser auf 2400 px verkleinert; 5 Sterne aus Capture One = Titelbild (sonst das erste Querformat), im Admin änderbar, mit wichtigster Stelle für den Zuschnitt

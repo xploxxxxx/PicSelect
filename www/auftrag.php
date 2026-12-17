@@ -174,7 +174,7 @@ function auftrag_head(string $title, string $studio): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · <?= h($studio) ?></title>
-<link rel="stylesheet" href="assets/auftrag.css?v=1">
+<link rel="stylesheet" href="assets/auftrag.css?v=2">
 <meta name="theme-color" content="#f4f5f4">
 <script>(() => {
   let m = 'auto';

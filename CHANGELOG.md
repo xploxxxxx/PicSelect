@@ -2,6 +2,10 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.11.5
+- Elternzettel, Aushang und Online-Fragebogen: Fototag über mehrere Tage als „Fototag vom 03.02. bis 06.02.2027“ (bisher am Elternzettel nur der erste Tag, am Aushang mit Bindestrich)
+- Mac: neues Skript „PicSelect ausgeben“ – gibt grüne (fertige) Varianten mit dem passenden Exportrezept aus und stellt sie auf Blau; Zuordnung in „PicSelect Exportrezepte.txt“. Wird wie die anderen Mac-Skripte automatisch aktuell gehalten
+
 ## 2.11.4
 - Dunkelmodus verfeinert (nur Farben): gewähltes Geschwisterkind gut lesbar, aktueller Schritt oben hervorgehoben, grüne Knöpfe mit mehr Kontrast, kleine grüne Beschriftungen heller, Zwischenüberschriften der Übersicht heller, „+ Hinzufügen“ ohne Auswahl sichtbar
 - Kopfzeile im Elternbereich: Sprachwahl, Darstellung und Warenkorb einheitlich 44 px hoch

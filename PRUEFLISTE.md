@@ -358,3 +358,8 @@ Admin:
 - [ ] Kopfzeile am Handy: Sprachwahl, Darstellung, Warenkorb gleich hoch
 - [ ] Übergabe am Handy: drei Kästchen ohne Umbruch, breiter Knopf „Suchen“
 - [ ] „PicSelect Bearbeitung holen“ zweimal starten → „0 Dateien kopiert, x schon vorhanden“
+
+## Neu in 2.11.5
+
+- [ ] Kunde mit Fototag von–bis: Elternzettel, Aushang und Fragebogen zeigen „Fototag vom … bis …“
+- [ ] „PicSelect ausgeben“: grüne Varianten werden mit dem passenden Rezept ausgegeben und blau

@@ -323,3 +323,11 @@ Ohne eigene Session (Originale woanders) gibt es weiterhin „PicSelect Bearbeit
 ## Neu in 2.11.3
 
 - **Dunkelmodus im Elternbereich:** Steht das Handy oder der Computer der Eltern auf dunkel, erscheint die Galerie dunkel. Oben neben der Sprachwahl schalten die Eltern um: Automatisch → Hell → Dunkel (gemerkt auf diesem Gerät). Nur die Farben ändern sich. Admin, Mails und Ausdrucke bleiben hell.
+
+## Neu in 2.11.5 – Ausgeben aus Capture One
+
+Farbablauf: Rot = zu bearbeiten → Grün = fertig (setzt du) → Blau = ausgegeben.
+1. Fertige Varianten auf Grün stellen, links den Ordner mit den Aufnahmen wählen.
+2. **„PicSelect ausgeben“** starten: zeigt, was ausgegeben wird, dann „Ausgeben“. Jede Variante geht mit genau dem Rezept zu ihrem Stichwort in die Warteschlange und wird blau.
+3. Zuordnung Stichwort → Rezept in „PicSelect Exportrezepte.txt“ neben den Skripten. Speicherort, Unterordner und Dateiname bestimmt das Rezept (z. B. Sitzung Standard Output, Unterordner = Produktname, SW mit `[Bildname]_SW`).
+4. Danach die Produktordner im Admin im Browser hochladen.

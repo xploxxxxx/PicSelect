@@ -161,7 +161,7 @@ XMP
 }
 xmps=0
 
-copied=0; photos=0; missing=0; line=0
+copied=0; vorhanden=0; photos=0; missing=0; line=0
 : > "$DST/fehlende-dateien.txt"
 while IFS=';' read -r grp kind code art datei rest || [[ -n "$grp$datei" ]]; do
   line=$((line+1))
@@ -182,7 +182,11 @@ while IFS=';' read -r grp kind code art datei rest || [[ -n "$grp$datei" ]]; do
   fi
   mkdir -p "$dir"
   for src in ${(f)found}; do
-    cp -pn "$src" "$dir/${src:t}" && copied=$((copied+1))
+    if [[ -e "$dir/${src:t}" ]]; then
+      vorhanden=$((vorhanden+1)) # schon da (z. B. zweiter Lauf) – wird nicht überschrieben
+    else
+      cp -p "$src" "$dir/${src:t}" && copied=$((copied+1))
+    fi
   done
   if [[ -n "${KW[$key]:-}" ]]; then
     for src in ${(f)found}; do
@@ -209,7 +213,7 @@ else
   done < "$BEARB/$KUNDE/zuschnitt.csv"
 fi
 mkdir -p "$FERTIG"
-msg="$photos bestellte Fotos eingesammelt ($copied Dateien kopiert)."
+msg="$photos bestellte Fotos eingesammelt ($copied Dateien kopiert$( (( vorhanden > 0 )) && print -n ", $vorhanden schon vorhanden"))."
 [[ $missing -gt 0 ]] && msg="$msg $missing nicht gefunden – siehe fehlende-dateien.txt."
 [[ $xmps -gt 0 ]] && msg="$msg\n\n$xmps XMP-Dateien mit Stichwörtern (PS …) und Farbe Rot angelegt. In Capture One alle Bilder markieren → Bild → Metadaten laden."
 msg="$msg\n\nNach dem Bearbeiten als JPG mit unverändertem Dateinamen exportieren nach $ZIEL_TXT:\n• ohne Zuschnitt in den Ordner Datei-Download\n• je Produkt zugeschnitten in den Ordner mit dem Produktnamen (Liste: zuschnitt.csv)"

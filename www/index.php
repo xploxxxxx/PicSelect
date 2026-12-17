@@ -948,8 +948,8 @@ function page_head(string $title, bool $cart = true): void
 <html lang="<?= h(lang() === 'prs' ? 'fa-AF' : lang()) ?>" dir="<?= lang_dir() ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · <?= h($studio) ?></title>
-<link rel="stylesheet" href="assets/style.css?v=17">
-<link rel="stylesheet" href="assets/eltern.css?v=10">
+<link rel="stylesheet" href="assets/style.css?v=18">
+<link rel="stylesheet" href="assets/eltern.css?v=11">
 <meta name="theme-color" content="#f5f5f7">
 <script>/* 2.11.3: Darstellung – automatisch nach Gerät oder von Hand (Hell/Dunkel), vor dem ersten Zeichnen */
 (() => {

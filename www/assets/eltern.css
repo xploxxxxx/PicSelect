@@ -288,8 +288,9 @@ html.lbopen,html.lbopen body{overflow:hidden}
 }
 
 /* Tippflächen mindestens 44 px */
-.eltern .langsw select{min-height:40px}
+.eltern .langsw select{min-height:44px}
 .cartbtn{width:44px;height:44px}
+.themebtn{width:44px;height:44px}  /* 2.11.4: Kopfzeile einheitlich 44 px */
 .eltern .sedit{display:inline-block;padding:12px 6px;margin:-12px 0}
 .eltern footer.foot a{display:inline-block;padding:10px 2px}
 .tip summary{width:32px;height:32px}
@@ -318,7 +319,7 @@ html.dark{color-scheme:dark}
 html.dark:has(body.eltern){background:#121214}
 html.dark .eltern{
   --bg:#121214; --card:#1c1c1e; --ink:#f2f2f7; --muted:#a1a1a6; --line:#38383a;
-  --accent:#3d8a74; --accent-soft:color-mix(in srgb,var(--accent) 22%,#1c1c1e);
+  --accent:#34806a; --accent-soft:color-mix(in srgb,var(--accent) 22%,#1c1c1e);
   --shadow:0 1px 2px rgba(0,0,0,.5),0 6px 24px rgba(0,0,0,.45);
   --shadow-lift:0 2px 6px rgba(0,0,0,.55),0 12px 32px rgba(0,0,0,.6);
   color:var(--ink)
@@ -362,3 +363,12 @@ html.dark .eltern header.top .brand,html.dark .eltern .langlbl{color:var(--ink)}
 @media print{html.dark{color-scheme:light}html.dark:has(body.eltern){background:#fff}
   html.dark .eltern{--bg:#fff;--card:#fff;--ink:#1d1d1f;--muted:#6e6e73;--line:#e5e5ea;--accent:#2f6f5e}
   html.dark .eltern a:not(.btn):not(.cartbtn){color:var(--accent)}}
+
+/* 2.11.4: Dunkelmodus – Korrekturen aus der Design-Durchsicht (nur Farben) */
+html.dark .eltern .childtabs a{color:var(--ink)}
+html.dark .eltern .childtabs a.on{background:#f2f2f7;color:#121214}
+html.dark .stepbar li.done{background:var(--accent)}
+html.dark .stepbar li.cur{background:#8fd1bc}
+html.dark .eltern .step,html.dark .eltern .xsum,html.dark .eltern .xin{color:#8fd1bc}
+html.dark .eltern .sumtab .ssec,html.dark .eltern .sumtab .ssec th{background:#2c2c2e}
+html.dark .eltern .btn[disabled]{opacity:1;background:#2c2c2e;color:#8e8e93;border-color:#48484a}

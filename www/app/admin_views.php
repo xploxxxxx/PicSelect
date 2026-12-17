@@ -8,7 +8,7 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=17">
+<link rel="stylesheet" href="assets/style.css?v=18">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="admin.php" title="<?= h($studio) ?> · Admin"><span class="bfull"><?= h($studio) ?> · </span>Admin</a>
@@ -3302,7 +3302,7 @@ function view_handover(array $kg, string $code): void
     ?>
     <p class="small"><a href="admin.php?a=kg&tab=orders&id=<?= $id ?>">← <?= h($kg['name']) ?></a></p>
     <h1 style="margin-bottom:4px">Übergabe</h1>
-    <div class="hocount"><b><?= $nDone ?> von <?= count($all) ?></b> übergeben · kassiert <b><?= money($sumPaid) ?></b><?= $sumOpen ? ' · offen ' . money($sumOpen) : '' ?></div>
+    <div class="hocount"><div><span>übergeben</span><b><?= $nDone ?> von <?= count($all) ?></b></div><div><span>kassiert</span><b><?= money($sumPaid) ?></b></div><div><span>offen</span><b><?= money($sumOpen) ?></b></div></div>
     <?php
     if ($code !== '') {
         $c = row('SELECT c.*, g.name AS gname FROM children c LEFT JOIN groups_ g ON g.id = c.group_id WHERE c.code = ?', [$code]);
@@ -3345,14 +3345,19 @@ function view_handover(array $kg, string $code): void
     <div class="card">
       <div class="hocam"><video id="hoVid" playsinline muted></video><div class="hoframe"></div></div>
       <p id="hoMsg" class="small muted" style="margin:8px 0 0">Kamera startet … QR-Code der Karte oder des Kuvert-Zettels ins Bild halten.</p>
-      <form method="get" action="admin.php" class="row" style="margin-top:10px">
+      <form method="get" action="admin.php" class="hosearch">
         <input type="hidden" name="a" value="handover"><input type="hidden" name="id" value="<?= $id ?>">
-        <div><input type="text" name="c" placeholder="Code eintippen, z. B. ABCD-1234" autocapitalize="characters" autocomplete="off"></div>
-        <div class="shrink"><button class="btn ghost">Suchen</button></div>
+        <input type="text" name="c" placeholder="Code eintippen, z. B. ABCD-1234" autocapitalize="characters" autocomplete="off">
+        <button class="btn ghost">Suchen</button>
       </form>
     </div>
     <style>
-      .hocount{font-size:1.05rem;margin:0 0 12px}
+      .hocount{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+      .hocount>div{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-width:0}
+      .hocount span{display:block;font-size:.75rem;color:var(--muted)}
+      .hocount b{display:block;font-size:1.05rem;white-space:nowrap}
+      .hosearch{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+      .hosearch .btn{width:100%;min-height:44px;justify-content:center}
       .hores .honame{font-size:1.4rem;font-weight:800}
       .hotab{width:100%;margin-top:10px} .hotab td{padding:8px 4px;vertical-align:top}
       .hopay{width:100%;font-size:1.2rem;padding:16px;margin-top:12px}

@@ -2,6 +2,13 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.11.4
+- Dunkelmodus verfeinert (nur Farben): gewähltes Geschwisterkind gut lesbar, aktueller Schritt oben hervorgehoben, grüne Knöpfe mit mehr Kontrast, kleine grüne Beschriftungen heller, Zwischenüberschriften der Übersicht heller, „+ Hinzufügen“ ohne Auswahl sichtbar
+- Kopfzeile im Elternbereich: Sprachwahl, Darstellung und Warenkorb einheitlich 44 px hoch
+- Übergabe am Handy: Zähler als drei Kästchen (übergeben · kassiert · offen), Knopf „Suchen“ in voller Breite
+- Admin: Schritte auf der Startseite ohne Lichtkranz, Kontrollkästchen im Markengrün
+- Mac: „PicSelect Bearbeitung holen“ meldet beim zweiten Lauf richtig, wie viele Dateien kopiert und wie viele schon vorhanden waren
+
 ## 2.11.3
 - Elternbereich mit Dunkelmodus: automatisch, wenn das Gerät auf dunkel steht; oben neben der Sprachwahl ein Knopf zum Umschalten Automatisch · Hell · Dunkel (wird im Browser gemerkt). Nur die Farben ändern sich, Knöpfe und Aufbau bleiben gleich; Admin, Mails und Druck bleiben hell
 

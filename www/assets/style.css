@@ -305,7 +305,7 @@ body.shield .gal img,body.shield .lightbox img,body.shield .slot img{filter:blur
 .process li.done::before,.process li.now::before{background:var(--accent)}
 .process .dot{position:relative;z-index:1;width:28px;height:28px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.8rem;background:var(--card);border:2px solid var(--line);color:var(--muted)}
 .process li.done .dot{background:var(--accent);border-color:var(--accent);color:#fff}
-.process li.now .dot{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent)}
+.process li.now .dot{border-color:var(--accent);color:var(--accent);border-width:3px}  /* 2.11.4: ohne Lichtkranz */
 .process b{font-weight:600}
 .process li.todo b{color:var(--muted);font-weight:500}
 .process small{color:var(--muted);font-size:.72rem}
@@ -445,3 +445,6 @@ header.top nav a{padding:6px 8px;font-size:.93rem}
 .toast{margin:0;box-shadow:0 6px 24px rgba(0,0,0,.14);cursor:pointer;transition:opacity 300ms ease,transform 300ms cubic-bezier(.23,1,.32,1)}
 @starting-style{.toast{opacity:0;transform:translateY(8px)}}
 .toast.out{opacity:0;transform:translateY(8px)}
+
+/* 2.11.4: Kontrollkästchen und Auswahlknöpfe im Markengrün */
+input[type=checkbox],input[type=radio]{accent-color:var(--accent)}

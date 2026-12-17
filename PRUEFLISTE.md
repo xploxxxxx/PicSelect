@@ -351,3 +351,10 @@ Admin:
 - [ ] Knopf neben der Sprachwahl: Automatisch → Hell → Dunkel, bleibt nach dem Neuladen
 - [ ] Hinweise (grün/rot/orange), Warenkorb-Leiste unten, Eingabefelder im Dunkelmodus lesbar
 - [ ] Admin bleibt hell
+
+## Neu in 2.11.4
+
+- [ ] Dunkelmodus: Geschwister-Schaltflächen lesbar, aktueller Schritt hellgrün, Übersicht-Zwischenüberschriften heller, „+ Hinzufügen“ sichtbar
+- [ ] Kopfzeile am Handy: Sprachwahl, Darstellung, Warenkorb gleich hoch
+- [ ] Übergabe am Handy: drei Kästchen ohne Umbruch, breiter Knopf „Suchen“
+- [ ] „PicSelect Bearbeitung holen“ zweimal starten → „0 Dateien kopiert, x schon vorhanden“

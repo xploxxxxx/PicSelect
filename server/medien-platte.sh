@@ -87,7 +87,7 @@ if [[ -f "$ENV" ]]; then
     mkdir -p "$2"; echo "   $1 → $2"
     rsync -a "$1"/ "$2"/ && rm -rf "$1"
   }
-  for d in photos finals cache; do move "$OLD_MEDIA/$d" "$MNT/$d"; done
+  for d in photos finals cache jobs; do move "$OLD_MEDIA/$d" "$MNT/$d"; done
   move "$OLD_SYNC" "$MNT/sync"
   move "$OLD_BACKUP" "$MNT/backup"
   envset MEDIA_PATH "$MNT"; envset SYNC_PATH "$MNT/sync"; envset BACKUP_PATH "$MNT/backup"; envset KF_MEDIA_REQUIRED 1

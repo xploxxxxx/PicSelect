@@ -88,6 +88,10 @@ const LOG_NAMES = [
     'product_delete' => 'Produkt gelöscht', 'password' => 'Passwort geändert', 'import_job_save' => 'Import geprüft', 'import_job_delete' => 'Import gelöscht',
     'import_rescan' => 'Import neu eingelesen', 'auto_save' => 'Automatik geändert', 'mail_tpl_save' => 'Mailvorlage geändert', 'mail_test' => 'Testmail', 'kg_run' => 'Schritt ausgelöst',
     'system_update' => 'Update angestoßen', 'dl_resend' => 'Download-Link erneut gesendet', 'child_card' => 'Karte nachträglich erstellt', 'child_absent' => '„War nicht da“ geändert', 'dl_extend' => 'Download-Link verlängert', 'calc_save' => 'Preiskalkulation geändert', 'final_done' => 'Fertige Dateien im Browser hochgeladen',
+    'job_new' => 'Auftrag angelegt', 'job_save' => 'Auftrag geändert', 'job_client_save' => 'Auftragskunde geändert', 'job_client_delete' => 'Auftragskunde gelöscht',
+    'job_set_save' => 'Set geändert', 'job_set_delete' => 'Set gelöscht', 'job_photo' => 'Auftragsbild geändert', 'job_focus' => 'Titelbild-Ausschnitt geändert', 'job_mail' => 'Mail an Auftragskunde',
+    'job_reopen' => 'Auswahl wieder geöffnet', 'job_lock' => 'Auswahl abgeschlossen', 'job_final_delete' => 'Fertige Datei gelöscht', 'job_finals_until' => 'Download-Frist geändert',
+    'job_delete_plan' => 'Löschen geplant', 'job_delete_cancel' => 'Löschen abgebrochen', 'job_delete_now' => 'Auftrag sofort gelöscht', 'job_remove' => 'Auftrag entfernt', 'job_mails_save' => 'Mailtexte Aufträge geändert',
     'export_lab' => 'Stückliste exportiert', 'export_edit' => 'Bearbeitungsliste exportiert', 'pdf' => 'PDF erstellt', 'child_info' => 'Auskunft zu einem Kind erstellt',
 ];
 $logSkip = ['order_status', 'order_mail', 'settings_save']; // protokollieren selbst genauer
@@ -207,6 +211,13 @@ $id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
 if (($n0 = (int)setting('notice_extra0', '0')) > 0 && $_SERVER['REQUEST_METHOD'] === 'GET') { // einmaliger Hinweis nach dem Update auf 2.10
     flash($n0 . ($n0 === 1 ? ' Paket hatte' : ' Pakete hatten') . ' beim Datei-Upgrade einen Überhang-Preis von 0,00 €. Das gilt jetzt als „leer“: es zählt der normale Preis der Datei. Bitte bei Bedarf unter Gruppen & Pakete bzw. Vorlagen einen Überhang-Preis eintragen.', 'warn');
     q("DELETE FROM settings WHERE k = 'notice_extra0'");
+}
+
+// ---- Aufträge (2.12): eigener Bereich, eigene Datei ----
+if (str_starts_with($a, 'job')) {
+    require __DIR__ . '/app/admin_jobs.php';
+    jobs_admin_route($a, $id, $post);
+    exit;
 }
 
 switch ($a) {

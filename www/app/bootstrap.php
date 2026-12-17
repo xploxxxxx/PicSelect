@@ -106,3 +106,4 @@ require APP_DIR . '/receipt.php';
 require APP_DIR . '/ordermail.php';
 require APP_DIR . '/translate.php';
 require APP_DIR . '/crops.php';
+require APP_DIR . '/jobs.php';

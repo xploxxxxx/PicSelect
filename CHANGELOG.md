@@ -2,6 +2,17 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.12.0
+- Neuer Bereich „Aufträge“ (Ersatz für picdrop): Unter Kunden gibt es jetzt zwei Reiter, „Kindergärten & Schulen“ (unverändert) und „Aufträge“ für Firmen, Architektur, Hochzeiten und Privatkunden. Aufbau Kunde → Auftrag → Tage/Sets → Bilder; ein neues Shooting ist ein neuer Auftrag beim selben Kunden. Anrede je Kunde (Sie oder Du)
+- Vorschau-Ordner in den Browser ziehen wie beim Import: Unterordner werden zu Sets, „Tag 1“ mit Unterordnern ergibt Tag und Set. Die Bilder werden im Browser auf 2400 px verkleinert; 5 Sterne aus Capture One = Titelbild (sonst das erste Querformat), im Admin änderbar, mit wichtigster Stelle für den Zuschnitt
+- Galerie für den Kunden: Reihen gleicher Höhe, Bilder unbeschnitten, Größe „Kompakt“ oder „Groß“; eckiges Häkchen zum Auswählen; im großen Bild Punkte mit Kommentar setzen oder hineinzeichnen; Ansicht nach Tagen oder Themen, „Nur Auswahl“; Übersicht mit Preis und „Auswahl verbindlich abschicken“; hell/dunkel wie im Elternbereich
+- Preisanzeige je Auftrag: Aus, Stückpreis oder Pauschale mit Inklusivbildern (Firmen exkl. MwSt., Privat inkl. MwSt.)
+- Nach dem Abschicken ist die Auswahl gesperrt; „Auswahl wieder öffnen“ – was schon abgeschickt ist, bleibt fest, Neues kommt als nächste Auswahl dazu. Retuscheliste mit allen Kommentaren und Zeichnungen, Dateiliste der Auswahl (.txt)
+- Fertige Bilder: Ordner in den Browser ziehen (volle Größe, auch große TIFFs), der Kunde lädt sie unter demselben Link herunter (einzeln oder als ZIP), standardmäßig 1 Jahr
+- Löschen: planen mit Hinweis-Mail an den Kunden, gelöscht wird nach der Frist (Standard 14 Tage), abbrechbar; „Sofort löschen“ ohne Mail für Tests
+- Mails an den Kunden: Link zur Auswahl, Erinnerung, Auswahl erhalten, Bilder fertig, Hinweis vor dem Löschen – je mit Sie- und Du-Fassung auf einer eigenen Seite „Mailtexte für Aufträge“; die Mails an Eltern bleiben unberührt. Du bekommst eine Mail, sobald eine Auswahl da ist
+- System: Wenn eine Version die Datenbank nur erweitert (wie diese), empfiehlt „Zurück“ jetzt „Daten behalten“; kamen seit dem Umstieg echte Anmeldungen oder Bestellungen dazu, warnt „Datenbank zurücksetzen“ deutlich
+
 ## 2.11.5
 - Elternzettel, Aushang und Online-Fragebogen: Fototag über mehrere Tage als „Fototag vom 03.02. bis 06.02.2027“ (bisher am Elternzettel nur der erste Tag, am Aushang mit Bindestrich)
 - Mac: neues Skript „PicSelect ausgeben“ – gibt grüne (fertige) Varianten mit dem passenden Exportrezept aus und stellt sie auf Blau; Zuordnung in „PicSelect Exportrezepte.txt“. Wird wie die anderen Mac-Skripte automatisch aktuell gehalten

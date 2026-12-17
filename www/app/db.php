@@ -573,7 +573,103 @@ SQL);
         $pdo->exec('PRAGMA user_version = 20');
         $pdo->commit();
     }
+    if ($v < 21) {
+        // 2.12: Bereich „Aufträge“ (Auswahlgalerie für Firmen, Architektur, Hochzeiten, Privat).
+        // Nur NEUE Tabellen – am Kindergartenbereich ändert sich nichts. Steht in SCHEMA_ADDITIVE.
+        $pdo->beginTransaction();
+        $pdo->exec(<<<SQL
+CREATE TABLE IF NOT EXISTS job_clients (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'firma',
+  salutation TEXT NOT NULL DEFAULT 'sie',
+  contact TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  price_cents INTEGER NOT NULL DEFAULT 0,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  client_id INTEGER NOT NULL REFERENCES job_clients(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  token TEXT UNIQUE NOT NULL,
+  size TEXT NOT NULL DEFAULT 'kompakt',
+  price_mode TEXT NOT NULL DEFAULT 'aus',
+  price_cents INTEGER NOT NULL DEFAULT 0,
+  included INTEGER NOT NULL DEFAULT 0,
+  watermark INTEGER NOT NULL DEFAULT 0,
+  round INTEGER NOT NULL DEFAULT 1,
+  locked INTEGER NOT NULL DEFAULT 0,
+  submitted_at TEXT,
+  sent_at TEXT,
+  opened INTEGER NOT NULL DEFAULT 0,
+  opened_at TEXT,
+  cover_photo_id INTEGER,
+  cover_x INTEGER NOT NULL DEFAULT 50,
+  cover_y INTEGER NOT NULL DEFAULT 50,
+  finals_at TEXT,
+  finals_until TEXT,
+  finals_notified_at TEXT,
+  delete_at TEXT,
+  deleted_at TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS job_sets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  day TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0,
+  cover_photo_id INTEGER,
+  cover_x INTEGER NOT NULL DEFAULT 50,
+  cover_y INTEGER NOT NULL DEFAULT 50
+);
+CREATE TABLE IF NOT EXISTS job_photos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  set_id INTEGER NOT NULL REFERENCES job_sets(id) ON DELETE CASCADE,
+  orig_name TEXT NOT NULL,
+  file TEXT NOT NULL,
+  width INTEGER NOT NULL DEFAULT 0,
+  height INTEGER NOT NULL DEFAULT 0,
+  rating INTEGER NOT NULL DEFAULT 0,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS job_photos_job ON job_photos(job_id, set_id, sort);
+CREATE TABLE IF NOT EXISTS job_picks (
+  photo_id INTEGER PRIMARY KEY REFERENCES job_photos(id) ON DELETE CASCADE,
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  round INTEGER NOT NULL DEFAULT 1,
+  picked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS job_marks (
+  photo_id INTEGER PRIMARY KEY REFERENCES job_photos(id) ON DELETE CASCADE,
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  points TEXT NOT NULL DEFAULT '[]',
+  strokes TEXT NOT NULL DEFAULT '[]',
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS job_finals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  orig_name TEXT NOT NULL,
+  file TEXT NOT NULL,
+  bytes INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+SQL);
+        $pdo->exec("INSERT OR IGNORE INTO settings (k, v) VALUES ('job_delete_days', '14')");
+        $pdo->exec("INSERT OR IGNORE INTO settings (k, v) VALUES ('job_finals_days', '365')");
+        $pdo->exec('PRAGMA user_version = 21');
+        $pdo->commit();
+    }
 }
+
+/** Datenbank-Stände, die nur Tabellen/Einstellungen HINZUFÜGEN (2.12). Eine ältere Version läuft damit unverändert weiter. */
+const SCHEMA_ADDITIVE = [21];
 
 function q(string $sql, array $params = []): PDOStatement
 {

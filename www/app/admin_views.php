@@ -8,7 +8,7 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=18">
+<link rel="stylesheet" href="assets/style.css?v=19">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="admin.php" title="<?= h($studio) ?> · Admin"><span class="bfull"><?= h($studio) ?> · </span>Admin</a>
@@ -125,11 +125,14 @@ function view_dashboard(): void
         (SELECT IFNULL(SUM(total_cents),0) FROM orders o WHERE o.kg_id = k.id AND o.status = 'offen') AS open_cents
         FROM kindergartens k ORDER BY COALESCE(k.shoot_date, k.created_at) DESC");
     admin_head('Kunden', 'dash');
+    $jobsTab = ($_GET['tab'] ?? '') === 'jobs';
     ?>
     <h1>Kunden</h1>
     <?php $hs = system_health(); ?>
     <div class="health" aria-label="Systemzustand"><?php foreach ($hs as $x): ?><span class="hl hl-<?= $x['state'] ?>" title="<?= h($x['text']) ?>"><i></i><b><?= h($x['label']) ?></b> <?= h($x['short']) ?></span><?php endforeach; ?>
       <a class="small" href="admin.php?a=system">System →</a></div>
+    <nav class="tabs custtabs" aria-label="Bereich"><a href="admin.php" class="<?= $jobsTab ? '' : 'on' ?>"<?= $jobsTab ? '' : ' aria-current="page"' ?>>Kindergärten &amp; Schulen</a><a href="admin.php?tab=jobs" class="<?= $jobsTab ? 'on' : '' ?>"<?= $jobsTab ? ' aria-current="page"' : '' ?>>Aufträge<?php $nSel = (int)val("SELECT COUNT(*) FROM jobs j WHERE j.locked = 1 AND j.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM job_finals f WHERE f.job_id = j.id)"); echo $nSel ? ' <span class="badge offen" title="Auswahl da, noch nicht fertig">' . $nSel . '</span>' : ''; ?></a></nav>
+    <?php if ($jobsTab) { require_once APP_DIR . '/admin_jobs.php'; view_jobs(); admin_foot(); return; } ?>
     <p class="muted">Ein Kunde ist ein Auftrag: ein Kindergarten, eine Schule, ein Verein. Darunter liegen seine Gruppen, in jeder Gruppe die Pakete und die QR-Karten.</p>
     <?php if (!worker_alive()): ?><div class="flash flash-warn">Der Hintergrunddienst meldet sich nicht. Import, Erinnerungen und Download-Links laufen erst, wenn er läuft. <a href="admin.php?a=auto">Details</a></div><?php endif; ?>
     <?php if ($kgs): ?>
@@ -2579,13 +2582,24 @@ function view_system(): void
           <div class="actions"><?= $btn('test', 'Version ' . h($latestTest) . ' ausprobieren', "Version $latestTest zum Ausprobieren installieren? Der Stand von Version $vPrev bleibt für die Rückkehr gemerkt.", false) ?></div>
           <?php endif; ?>
           <p class="small"><b>Nein:</b> zurück zu <b class="mono">Version <?= h($latest ?? $vPrev) ?></b>.</p>
+          <?php
+          // 2.12: Wurde die Datenbank nur ERWEITERT (neue Tabellen), läuft die alte Version damit unverändert – dann ist „Daten behalten“ der richtige Weg.
+          $schemaChanged = $schemaNow > (int)$ch['schema'];
+          $additive = $schemaChanged && count(array_diff(range((int)$ch['schema'] + 1, $schemaNow), SCHEMA_ADDITIVE)) === 0;
+          $keepFirst = !$schemaChanged || $additive;
+          $realData = $newOrders + $newRegs > 0;
+          $lose = "Seitdem: $newOrders Bestellungen, $newRegs Anmeldungen. Diese gehen dabei verloren (der Stand wird aber als Sicherung aufgehoben).";
+          $restoreConfirm = ($realData ? "ACHTUNG: Seit dem Umstieg sind echte Daten dazugekommen – $newOrders Bestellungen und $newRegs Anmeldungen. Sie wären danach aus dem laufenden System weg.\n\n" . ($keepFirst ? "Empfohlen ist „Daten behalten“.\n\n" : '') : '')
+              . "Zurück zu Version " . ($latest ?? $vPrev) . " und die Datenbank auf den Stand vom " . ($ch['since'] ? date('d.m.Y H:i', $ch['since']) : '?') . " zurücksetzen?\n\n" . $lose;
+          ?>
           <div class="actions">
+            <?= $btn('main', 'Zurück zu Version ' . h($latest ?? $vPrev) . ', Daten behalten', "Zurück zu Version " . ($latest ?? $vPrev) . ", alle Daten seit dem Umstieg bleiben?" . ($schemaChanged && !$additive ? "\n\nAchtung: Version $cur hat die Datenbank umgebaut. Version " . ($latest ?? $vPrev) . " kommt damit meist zurecht, sicherer ist aber „Datenbank zurücksetzen“." : ''), $keepFirst) ?>
             <?php if ($ch['backup'] !== ''): ?>
-            <?= $btn('restore', 'Zurück zu Version ' . h($latest ?? $vPrev) . ', Datenbank zurücksetzen', "Zurück zu Version " . ($latest ?? $vPrev) . " und die Datenbank auf den Stand vom " . ($ch['since'] ? date('d.m.Y H:i', $ch['since']) : '?') . " zurücksetzen?\n\nSeitdem: $newOrders Bestellungen, $newRegs Anmeldungen. Diese gehen dabei verloren (der Stand wird aber als Sicherung aufgehoben).", $schemaNow > $ch['schema']) ?>
+            <?= $btn('restore', 'Zurück zu Version ' . h($latest ?? $vPrev) . ', Datenbank zurücksetzen', $restoreConfirm, !$keepFirst && !$realData) ?>
             <?php endif; ?>
-            <?= $btn('main', 'Zurück zu Version ' . h($latest ?? $vPrev) . ', Daten behalten', "Zurück zu Version " . ($latest ?? $vPrev) . ", alle Daten seit dem Umstieg bleiben?" . ($schemaNow > $ch['schema'] ? "\n\nAchtung: Version $cur hat die Datenbank umgebaut. Version " . ($latest ?? $vPrev) . " kommt damit meist zurecht, sicherer ist aber „Datenbank zurücksetzen“." : ''), $schemaNow <= $ch['schema']) ?>
           </div>
-          <p class="small muted">Seit dem Umstieg auf Version <?= h($cur) ?>: <b><?= $newOrders ?></b> Bestellungen und <b><?= $newRegs ?></b> Anmeldungen.<?= $schemaNow > $ch['schema'] ? ' Version ' . h($cur) . ' hat die Datenbank umgebaut (Stand ' . $ch['schema'] . ' → ' . $schemaNow . '), deshalb ist Zurücksetzen empfohlen.' : ' Die Datenbank wurde nicht umgebaut, „Daten behalten“ ist gefahrlos.' ?></p>
+          <?php if ($realData): ?><div class="flash flash-warn small" style="margin-top:8px"><b>Echte Daten seit dem Umstieg:</b> <?= $newOrders ?> Bestellungen, <?= $newRegs ?> Anmeldungen. „Datenbank zurücksetzen“ würde sie aus dem laufenden System nehmen<?= $keepFirst ? ' – nimm „Daten behalten“' : '' ?>.</div><?php endif; ?>
+          <p class="small muted">Seit dem Umstieg auf Version <?= h($cur) ?>: <b><?= $newOrders ?></b> Bestellungen und <b><?= $newRegs ?></b> Anmeldungen.<?= !$schemaChanged ? ' Die Datenbank wurde nicht umgebaut, „Daten behalten“ ist gefahrlos.' : ($additive ? ' Version ' . h($cur) . ' hat nur neue Tabellen dazugelegt (Stand ' . (int)$ch['schema'] . ' → ' . $schemaNow . '), die alte Version läuft damit unverändert – „Daten behalten“ ist gefahrlos.' : ' Version ' . h($cur) . ' hat die Datenbank umgebaut (Stand ' . (int)$ch['schema'] . ' → ' . $schemaNow . '), deshalb ist Zurücksetzen empfohlen.') ?></p>
           <?php endif; ?>
         <?php endif; ?>
         <p class="small muted">Ein Update holt das Programm von GitHub, sichert vorher die Datenbank und baut die Container neu. Fotos und Einstellungen bleiben erhalten.</p>

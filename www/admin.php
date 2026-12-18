@@ -1034,18 +1034,45 @@ case 'print_parts': // seit 2.6 in den Bestellpositionen (Ansicht „je Produkt�
     }
     redirect('admin.php?a=positions&id=' . $id . '&view=produkt');
 
-case 'wm_preview': // Vorschau des Wasserzeichens in den Einstellungen
-    $im = imagecreatetruecolor(600, 400);
-    for ($y = 0; $y < 400; $y++) {
-        $c = imagecolorallocate($im, 70 + (int)($y / 6), 110 + (int)($y / 8), 150 + (int)($y / 10));
-        imageline($im, 0, $y, 599, $y, $c);
+case 'wm_preview': // Vorschau des Wasserzeichens in den Einstellungen (2.12.2: Porträt oder Gruppenfoto, Werte live aus dem Formular)
+    $group = ($_GET['scene'] ?? '') === 'gruppe';
+    [$pw, $ph] = $group ? [600, 400] : [400, 600];
+    $im = imagecreatetruecolor($pw, $ph);
+    for ($y = 0; $y < $ph; $y++) {
+        imageline($im, 0, $y, $pw - 1, $y, imagecolorallocate($im, 70 + (int)($y / 7), 110 + (int)($y / 9), 150 + (int)($y / 11)));
     }
-    imagefilledellipse($im, 300, 170, 150, 170, imagecolorallocate($im, 236, 196, 164));
-    imagefilledellipse($im, 300, 420, 320, 260, imagecolorallocate($im, 200, 90, 110));
-    apply_watermark($im, setting('watermark_code', '0') === '1' ? 'ABCD-1234' : '');
+    $skin = imagecolorallocate($im, 236, 196, 164);
+    $shirt = imagecolorallocate($im, 200, 90, 110);
+    if ($group) { // zwei Reihen Kinder
+        foreach ([[90, 150], [210, 150], [330, 150], [450, 150], [150, 250], [270, 250], [390, 250], [510, 250]] as $i => [$x, $y]) {
+            imagefilledellipse($im, $x, $y + 70, 90, 120, imagecolorallocate($im, 120 + $i * 15, 90, 150 - $i * 8));
+            imagefilledellipse($im, $x, $y, 52, 60, $skin);
+        }
+    } else {
+        imagefilledellipse($im, 200, 210, 150, 180, $skin);
+        imagefilledellipse($im, 200, 610, 340, 380, $shirt);
+    }
+    $over = [];
+    if (isset($_GET['live'])) {
+        $over = ['style' => (string)($_GET['style'] ?? 'schrift'), 'opacity' => (int)($_GET['op'] ?? 37), 'size' => (int)($_GET['size'] ?? 35),
+            'pos' => (string)($_GET['pos'] ?? 'unten'), 'hide' => ($_GET['hide'] ?? '0') === '1', 'text' => mb_substr(trim((string)($_GET['text'] ?? '')), 0, 60)];
+    }
+    $useCode = isset($_GET['live']) ? ($_GET['code'] ?? '0') === '1' : setting('watermark_code', '0') === '1';
+    apply_watermark($im, $useCode ? 'ABCD-1234' : '', wm_config($over));
     header('Content-Type: image/jpeg');
     header('Cache-Control: no-store');
     imagejpeg($im, null, 85);
+    exit;
+
+case 'wm_logo': // aktuell gespeichertes Logo anzeigen
+    $f = DATA_DIR . '/watermark.png';
+    if (!is_file($f)) {
+        http_response_code(404);
+        exit;
+    }
+    header('Content-Type: image/png');
+    header('Cache-Control: no-store');
+    readfile($f);
     exit;
 
 case 'pdf': // Druckansicht als PDF (headless Chromium im Container)
@@ -1392,10 +1419,16 @@ case 'settings_save':
     }
     set_setting('file_min_px', (string)max(800, min(20000, (int)($_POST['file_min_px'] ?? 3000))));
     $wmChanged = $oldWm !== trim((string)($_POST['watermark_text'] ?? ''));
-    $wmNew = ['watermark_style' => in_array($_POST['watermark_style'] ?? 'a', ['a', 'b', 'd'], true) ? (string)$_POST['watermark_style'] : 'a',
-        'watermark_strength' => (string)max(1, min(3, (int)($_POST['watermark_strength'] ?? 2))), 'watermark_code' => isset($_POST['watermark_code']) ? '1' : '0'];
+    $style = ($_POST['watermark_style'] ?? '') === 'waben' ? 'b' : 'a'; // gespeichert bleibt a (Schriftzug) bzw. b (Wabenmuster)
+    $pos = (string)($_POST['watermark_logo_pos'] ?? 'unten');
+    $wmNew = ['watermark_style' => $style,
+        'watermark_opacity' => (string)max(10, min(60, (int)($_POST['watermark_opacity'] ?? 37))),
+        'watermark_logo_size' => (string)max(20, min(60, (int)($_POST['watermark_logo_size'] ?? 35))),
+        'watermark_logo_pos' => in_array($pos, ['unten', 'mitte', 'rechts'], true) ? $pos : 'unten',
+        'watermark_logo_hide' => isset($_POST['watermark_logo_hide']) ? '1' : '0',
+        'watermark_code' => isset($_POST['watermark_code']) ? '1' : '0'];
     foreach ($wmNew as $k => $v) {
-        if (setting($k, $k === 'watermark_style' ? 'a' : ($k === 'watermark_strength' ? '2' : '0')) !== $v) {
+        if (setting($k) !== $v) {
             set_setting($k, $v);
             $wmChanged = true;
         }
@@ -1414,14 +1447,17 @@ case 'settings_save':
     if (!empty($_FILES['watermark']['tmp_name']) && $_FILES['watermark']['error'] === UPLOAD_ERR_OK) {
         $info = @getimagesize($_FILES['watermark']['tmp_name']);
         if ($info && $info[2] === IMAGETYPE_PNG) {
-            move_uploaded_file($_FILES['watermark']['tmp_name'], DATA_DIR . '/watermark.png');
+            move_uploaded_file($_FILES['watermark']['tmp_name'], DATA_DIR . '/watermark.png'); // ersetzt das bisherige Logo
+            set_setting('watermark_logo_name', mb_substr(basename((string)$_FILES['watermark']['name']), 0, 120));
+            set_setting('watermark_logo_at', date('Y-m-d H:i'));
             $wmChanged = true;
         } else {
             flash('Wasserzeichen-Logo muss eine PNG-Datei (mit Transparenz) sein.', 'err');
         }
-    }
-    if (isset($_POST['remove_watermark'])) {
+    } elseif (isset($_POST['delete_watermark'])) { // wirklich löschen (Ausblenden geht über den Schalter)
         @unlink(DATA_DIR . '/watermark.png');
+        set_setting('watermark_logo_name', '');
+        set_setting('watermark_logo_at', '');
         $wmChanged = true;
     }
     if ($wmChanged) {

@@ -948,8 +948,8 @@ function page_head(string $title, bool $cart = true): void
 <html lang="<?= h(lang() === 'prs' ? 'fa-AF' : lang()) ?>" dir="<?= lang_dir() ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · <?= h($studio) ?></title>
-<link rel="stylesheet" href="assets/style.css?v=18">
-<link rel="stylesheet" href="assets/eltern.css?v=11">
+<link rel="stylesheet" href="assets/style.css?v=19">
+<link rel="stylesheet" href="assets/eltern.css?v=12">
 <meta name="theme-color" content="#f5f5f7">
 <script>/* 2.11.3: Darstellung – automatisch nach Gerät oder von Hand (Hell/Dunkel), vor dem ersten Zeichnen */
 (() => {
@@ -975,7 +975,7 @@ function page_head(string $title, bool $cart = true): void
   };
 })();
 </script>
-</head><body class="eltern<?= setting('watermark_style', 'a') === 'd' ? ' wm-d' : '' ?>">
+</head><body class="eltern">
 <header class="top"><div class="wrap">
   <a class="brand" href="index.php"><?= h($studio) ?></a>
   <nav></nav>
@@ -1007,11 +1007,18 @@ function theme_button(): string
         '</button><script>(()=>{const b=document.getElementById("themeBtn"),m=document.documentElement.dataset.theme||"auto";b.title=b.dataset[m];b.setAttribute("aria-label",b.dataset[m]);})()</script>';
 }
 
+/** 2.12.2: Querformate in Kacheln und kleinen Vorschauen ganz zeigen (nicht beschneiden) – markiert jedes Bild im Querformat. */
+function landscape_script(): string
+{
+    return '<script>(()=>{const m=i=>{if(i.tagName==="IMG"&&i.naturalWidth>i.naturalHeight*1.05)i.classList.add("land")};' .
+        'document.addEventListener("load",e=>m(e.target),true);document.querySelectorAll("img").forEach(i=>{if(i.complete)m(i)});})()</script>';
+}
+
 function page_foot(): void
 {
     global $kids;
     $c = setting('contact');
-    echo '</div></main><footer class="foot"><div class="wrap">' . h(setting('studio_name')) . ($c ? ' · ' . h($c) : '') .
+    echo landscape_script() . '</div></main><footer class="foot"><div class="wrap">' . h(setting('studio_name')) . ($c ? ' · ' . h($c) : '') .
         '<br>' . h(t(setting('privacy_text'))) . '<br><a href="index.php?p=datenschutz">' . h(t('Datenschutz')) . '</a> · <a href="index.php?p=impressum">' . h(t('Impressum')) . '</a>' .
         ($kids ? ' · <a href="index.php?p=revoke">' . h(t('Einwilligung widerrufen')) . '</a> · ' . logout_link() : '') . '</div></footer>' . shield_script() . '</body></html>';
 }
@@ -1567,7 +1574,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
         }
         if ($groupPhotos) {
             $gHearts = $open && count($groupPhotos) > 1; // mehrere Gruppenfotos: Lieblingsfoto markieren
-            echo '<h2>' . h(t('Gruppenfoto')) . '</h2>' . ($gHearts ? '<p class="muted small">' . h(t('Welches Gruppenfoto gefällt dir am besten? Tippe auf ♥.')) . '</p>' : '') . '<div class="gal">';
+            echo '<h2>' . h(t('Gruppenfoto')) . '</h2>' . ($gHearts ? '<p class="muted small">' . h(t('Welches Gruppenfoto gefällt dir am besten? Tippe auf ♥.')) . '</p>' : '') . '<div class="gal groupgal">';
             foreach ($groupPhotos as $ph) {
                 $on = in_array((int)$ph['id'], $favG, true);
                 $heart = $gHearts ? '<form method="post" action="index.php?p=fav" class="favform">' . csrf_field() . $hidden . '<input type="hidden" name="photo" value="' . $ph['id'] . '">' .
@@ -1687,7 +1694,7 @@ if (in_array($p, ['gallery', 'package', 'fill', 'extras', 'review'], true) && $k
             unset($_SESSION['newfav'][$cid]);
             echo '<div class="card done-card"><h2 style="margin-top:0">✓ ' . h(t('Dein Paket ist fertig.')) . '</h2>' . ($st['slots'] ? '<p class="muted" style="margin:0">' . h(t('Tippe oben auf einen Platz, um ein Foto zu tauschen.')) . '</p>' : '') . '</div>';
         } elseif ($cur === 'group') {
-            echo '<div class="wizhead"><span class="step">' . h(t('Gruppenfoto')) . '</span><h2>' . h(t('Welches Gruppenfoto möchtest du?')) . '</h2></div><div class="gal">';
+            echo '<div class="wizhead"><span class="step">' . h(t('Gruppenfoto')) . '</span><h2>' . h(t('Welches Gruppenfoto möchtest du?')) . '</h2></div><div class="gal groupgal">';
             foreach ($groupPhotos as $ph) {
                 $on = in_array((int)$ph['id'], $st['group'], true);
                 echo $tile($ph, $on ? '<span class="pickmark">✓ ' . h(t('Gewählt')) . '</span>' : '', '<form method="post" action="index.php?p=group_set" class="pick">' . csrf_field() . $hidden .

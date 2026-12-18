@@ -330,9 +330,16 @@ function thumb_small(string $file): string
     }
     $w = imagesx($im);
     $hh = imagesy($im);
-    $s = min(1, 160 / max($w, $hh));
-    $d = imagecreatetruecolor(max(1, (int)round($w * $s)), max(1, (int)round($hh * $s)));
-    imagecopyresampled($d, $im, 0, 0, 0, 0, imagesx($d), imagesy($d), $w, $hh);
+    if ($w > $hh * 1.05) { // 2.12.2: Querformat ganz zeigen – in eine 4:5-Fläche setzen, damit die Mail nichts beschneidet oder verzerrt
+        $d = imagecreatetruecolor(128, 160);
+        imagefill($d, 0, 0, imagecolorallocate($d, 236, 236, 238));
+        $nh = (int)round($hh * 128 / $w);
+        imagecopyresampled($d, $im, 0, (int)((160 - $nh) / 2), 0, 0, 128, $nh, $w, $hh);
+    } else {
+        $s = min(1, 160 / max($w, $hh));
+        $d = imagecreatetruecolor(max(1, (int)round($w * $s)), max(1, (int)round($hh * $s)));
+        imagecopyresampled($d, $im, 0, 0, 0, 0, imagesx($d), imagesy($d), $w, $hh);
+    }
     ob_start();
     imagejpeg($d, null, 78);
     return (string)ob_get_clean();

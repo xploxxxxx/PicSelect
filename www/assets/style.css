@@ -425,11 +425,6 @@ header.top nav a{padding:6px 8px;font-size:.93rem}
 .cs-ok{background:#e9f6ee;border-color:#b9e0c6;color:#1d5c33}
 .cs-miss{background:#fbeceb;border-color:#f0c4bf;color:#7a1a12}
 .cs-ratio{background:#fdf3e6;border-color:#f2d3a6;color:#8a4b0f}
-/* 2.11: Wasserzeichen-Stil D – Waben als eigene Ebene über den Vorschauen, blenden bei Maus/Antippen aus */
-.wm-d .gal .ph .img::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:1;transition:opacity .25s ease;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0 L56 16 L56 48 L28 64 L0 48 L0 16 Z M28 64 L28 97' fill='none' stroke='rgba(255,255,255,0.55)' stroke-width='1.6'/%3E%3C/svg%3E");background-size:56px 97px}
-.wm-d .gal .ph .img:hover::after,.wm-d .gal .ph .img:active::after{opacity:0}
-.wm-d .lightbox .lbwrap{position:relative}
 /* 2.11: Sprachwahl mit Globus, Dateiname klein unter der Zeile */
 .langglobe{font-size:1.05em;margin-inline-end:4px}
 .sfile-sub{display:block;font-size:.75rem;color:var(--muted);font-weight:400;margin-top:2px}
@@ -515,3 +510,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
 .jb-rtext li{margin-bottom:4px}
 @media (max-width:700px){.jb-ritem{grid-template-columns:1fr}}
 @media print{header.top,.crumbs,#onlyNotes,.toastbox{display:none!important}.jb-ritem{border-color:#ccc}}
+
+/* 2.12.2: Wasserzeichen in den Einstellungen – aktuelles Logo, Regler, Vorschau Porträt + Gruppenfoto */
+.wmset input[type=range]{width:100%;accent-color:var(--accent);padding:0;border:0;min-height:32px}
+.wmset output{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.wmlogo{display:flex;gap:12px;align-items:center;margin:0 0 8px}
+.wmlogo img{max-width:180px;max-height:90px;padding:8px;border:1px solid var(--line);border-radius:4px;
+  background:repeating-conic-gradient(#e7e7e7 0 25%,#fff 0 50%) 0 0/16px 16px}
+.wmprev{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.wmprev img{border:1px solid var(--line);border-radius:4px;max-width:100%}
+.wmprev img:first-child{width:200px}
+.wmprev img:last-child{width:300px}

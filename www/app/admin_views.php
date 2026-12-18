@@ -8,7 +8,7 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=19">
+<link rel="stylesheet" href="assets/style.css?v=20">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="admin.php" title="<?= h($studio) ?> · Admin"><span class="bfull"><?= h($studio) ?> · </span>Admin</a>
@@ -1800,17 +1800,59 @@ function view_settings(): void
           <div><label>Dateien: mindestens Pixel an der langen Seite</label><input type="number" min="800" max="20000" name="file_min_px" value="<?= h(setting('file_min_px', '3000')) ?>"></div>
         </div>
         <h3>Wasserzeichen</h3>
-        <label>Text (leer = kein Text)</label><input type="text" name="watermark_text" value="<?= h(setting('watermark_text')) ?>">
-        <label>Logo als PNG mit Transparenz (optional, wird mittig eingeblendet)</label><input type="file" name="watermark" accept="image/png">
-        <?php if (is_file(DATA_DIR . '/watermark.png')): ?><label style="font-weight:400"><input type="checkbox" name="remove_watermark"> Logo entfernen</label><?php endif; ?>
-        <div class="row" style="align-items:flex-end">
-          <div><label>Stil</label><select name="watermark_style">
-            <?php foreach (['a' => 'A – Schriftzug schräg, wiederholt', 'b' => 'B – Wabenmuster mit Text/Logo in der Mitte', 'd' => 'D – Waben, die bei Maus/Antippen ausblenden (leichter Schriftzug bleibt)'] as $k => $l): ?><option value="<?= $k ?>"<?= setting('watermark_style', 'a') === $k ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
-          <div class="shrink" style="width:160px"><label>Stärke</label><select name="watermark_strength">
-            <?php foreach ([1 => 'leicht', 2 => 'mittel', 3 => 'kräftig'] as $k => $l): ?><option value="<?= $k ?>"<?= (int)setting('watermark_strength', '2') === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
+        <?php $wc = wm_config(); $hasLogo = is_file(DATA_DIR . '/watermark.png'); ?>
+        <div class="wmset" id="wmset">
+          <div class="row" style="align-items:flex-end">
+            <div><label for="wmstyle">Stil</label><select id="wmstyle" name="watermark_style">
+              <option value="schrift"<?= $wc['style'] === 'schrift' ? ' selected' : '' ?>>Schriftzug – schräg über das ganze Bild</option>
+              <option value="waben"<?= $wc['style'] === 'waben' ? ' selected' : '' ?>>Wabenmuster – Text beim Logo</option></select></div>
+            <div><label for="wmtext">Text (leer = kein Text)</label><input type="text" id="wmtext" name="watermark_text" value="<?= h(setting('watermark_text')) ?>"></div>
+          </div>
+          <label for="wmop">Deckkraft <output id="wmopv"><?= $wc['opacity'] ?> %</output></label>
+          <input type="range" id="wmop" name="watermark_opacity" min="10" max="60" step="1" value="<?= $wc['opacity'] ?>">
+          <p class="small muted" style="margin:2px 0 0">Gilt für Schriftzug bzw. Waben und das Logo.</p>
+
+          <h4 style="margin:16px 0 6px">Logo</h4>
+          <?php if ($hasLogo): ?>
+          <div class="wmlogo"><img src="admin.php?a=wm_logo&v=<?= h(setting('wm_version', '1')) ?>" alt="Aktuelles Logo">
+            <span class="small">Aktuelles Logo<?= setting('watermark_logo_name') !== '' ? ': <b>' . h(setting('watermark_logo_name')) . '</b>' : '' ?><?= setting('watermark_logo_at') !== '' ? '<br><span class="muted">hochgeladen ' . h(date('d.m.Y H:i', strtotime(setting('watermark_logo_at')))) . '</span>' : '' ?></span></div>
+          <?php else: ?><p class="small muted" style="margin:0 0 6px">Noch kein Logo gespeichert.</p><?php endif; ?>
+          <label for="wmfile"><?= $hasLogo ? 'Neues Logo wählen (ersetzt das aktuelle)' : 'Logo wählen' ?> – PNG mit Transparenz</label>
+          <input type="file" id="wmfile" name="watermark" accept="image/png">
+          <?php if ($hasLogo): ?>
+          <label style="font-weight:400"><input type="checkbox" id="wmhide" name="watermark_logo_hide" <?= $wc['hide'] ? 'checked' : '' ?>> Logo ausblenden (bleibt gespeichert, kommt nur nicht ins Wasserzeichen)</label>
+          <div class="row" style="align-items:flex-end">
+            <div><label for="wmsize">Logo-Größe <output id="wmsizev"><?= $wc['size'] ?> %</output> der Bildbreite</label><input type="range" id="wmsize" name="watermark_logo_size" min="20" max="60" step="1" value="<?= $wc['size'] ?>"></div>
+            <div><label for="wmpos">Position</label><select id="wmpos" name="watermark_logo_pos">
+              <?php foreach (['unten' => 'unteres Drittel', 'mitte' => 'Mitte', 'rechts' => 'unten rechts'] as $k => $l): ?><option value="<?= $k ?>"<?= $wc['pos'] === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
+          </div>
+          <label style="font-weight:400"><input type="checkbox" name="delete_watermark" id="wmdel"> Logo löschen (Datei wird entfernt)</label>
+          <?php else: ?>
+          <input type="hidden" name="watermark_logo_size" value="<?= $wc['size'] ?>"><input type="hidden" name="watermark_logo_pos" value="<?= h($wc['pos']) ?>">
+          <?php endif; ?>
+          <label style="font-weight:400;margin-top:12px"><input type="checkbox" id="wmcode" name="watermark_code" <?= setting('watermark_code', '0') === '1' ? 'checked' : '' ?>> Persönliches Wasserzeichen: Kartencode des Kindes mit einblenden (so erkennst du, aus welcher Galerie ein Bildschirmfoto stammt)</label>
+          <p class="small muted" style="margin-bottom:4px">Vorschau – ändert sich sofort beim Schieben, gespeichert wird erst mit „Speichern“:</p>
+          <div class="wmprev"><img id="wmp1" src="admin.php?a=wm_preview&scene=portrait&v=<?= h(setting('wm_version', '1')) ?>" alt="Vorschau Porträt"><img id="wmp2" src="admin.php?a=wm_preview&scene=gruppe&v=<?= h(setting('wm_version', '1')) ?>" alt="Vorschau Gruppenfoto"></div>
         </div>
-        <label style="font-weight:400"><input type="checkbox" name="watermark_code" <?= setting('watermark_code', '0') === '1' ? 'checked' : '' ?>> Persönliches Wasserzeichen: Kartencode des Kindes mit einblenden (so erkennst du, aus welcher Galerie ein Bildschirmfoto stammt)</label>
-        <p class="small muted">Vorschau (gespeicherte Einstellung): <br><img src="admin.php?a=wm_preview&v=<?= h(setting('wm_version', '1')) ?>" alt="Vorschau Wasserzeichen" style="max-width:360px;border:1px solid var(--line);border-radius:4px;margin-top:4px"></p>
+        <script>(() => {
+          const $ = id => document.getElementById(id);
+          const op = $('wmop'), size = $('wmsize'), t = {};
+          let tm = null;
+          const upd = () => {
+            $('wmopv').textContent = op.value + ' %';
+            if (size) $('wmsizev').textContent = size.value + ' %';
+            clearTimeout(tm);
+            tm = setTimeout(() => {
+              const q = new URLSearchParams({live: 1, style: $('wmstyle').value, op: op.value, size: size ? size.value : 35, pos: $('wmpos') ? $('wmpos').value : 'unten',
+                hide: ($('wmhide') && $('wmhide').checked) || ($('wmdel') && $('wmdel').checked) ? 1 : 0, text: $('wmtext').value, code: $('wmcode').checked ? 1 : 0, r: Date.now()});
+              $('wmp1').src = 'admin.php?a=wm_preview&scene=portrait&' + q;
+              $('wmp2').src = 'admin.php?a=wm_preview&scene=gruppe&' + q;
+            }, 150);
+          };
+          $('wmset').addEventListener('input', upd);
+          $('wmset').addEventListener('change', upd);
+          if ($('wmdel')) $('wmdel').addEventListener('change', e => { if (e.target.checked && !confirm('Logo beim Speichern wirklich löschen? Zum vorübergehenden Weglassen gibt es „Logo ausblenden“.')) e.target.checked = false; });
+        })();</script>
         <p class="small muted">Ein Bildschirmfoto lässt sich im Browser nicht verhindern. Das Wasserzeichen sorgt dafür, dass es nicht brauchbar ist.</p>
         <p class="small muted">E-Mail-Versand, Erinnerungen und Mailtexte stellst du unter <a href="admin.php?a=auto">Automatik</a> ein.</p>
         <div class="actions"><button class="btn">Speichern</button></div>

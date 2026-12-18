@@ -317,28 +317,68 @@ function photo_variant(array $p, string $size): ?string
 }
 
 /**
- * Wasserzeichen in eine Vorschau (2.11: Stil wählbar).
- * a = Schriftzug schräg wiederholt, b = Wabenmuster + Text/Logo in der Mitte,
- * d = leichter Schriftzug fest im Bild, die Waben liegen in der Galerie als eigene Ebene darüber (blenden bei Maus/Antippen aus).
- * Stärke 1–3 (leicht/mittel/kräftig). $code = Kartencode für das persönliche Wasserzeichen.
+ * Einstellungen des Wasserzeichens (2.12.2). Stil „schrift“ (Schriftzug schräg, wiederholt) oder „waben“ (Wabenmuster);
+ * die alten Werte a/b/d werden übernommen (d → Wabenmuster). Deckkraft 10–60 %, Logo-Größe 20–60 % der Bildbreite,
+ * Logo-Position unten (unteres Drittel) / mitte / rechts (unten rechts), Logo ausblenden.
  */
-function apply_watermark($img, string $code = ''): void
+function wm_config(array $over = []): array
 {
+    $style = setting('watermark_style', 'a');
+    $style = in_array($style, ['b', 'd', 'waben'], true) ? 'waben' : 'schrift';
+    $op = setting('watermark_opacity', '');
+    if ($op === '') { // bisher leicht/mittel/kräftig
+        $op = (string)([1 => 21, 2 => 37, 3 => 54][max(1, min(3, (int)setting('watermark_strength', '2')))]);
+    }
+    $c = [
+        'style' => $style,
+        'opacity' => (int)$op,
+        'size' => (int)setting('watermark_logo_size', '35'),
+        'pos' => setting('watermark_logo_pos', 'unten'),
+        'hide' => setting('watermark_logo_hide', '0') === '1',
+        'text' => trim(setting('watermark_text', 'MUSTER')),
+    ];
+    $c = array_merge($c, $over);
+    $c['style'] = $c['style'] === 'waben' ? 'waben' : 'schrift';
+    $c['opacity'] = max(10, min(60, (int)$c['opacity']));
+    $c['size'] = max(20, min(60, (int)$c['size']));
+    $c['pos'] = in_array($c['pos'], ['unten', 'mitte', 'rechts'], true) ? $c['pos'] : 'unten';
+    return $c;
+}
+
+/**
+ * Wasserzeichen in eine Vorschau (2.12.2): Schriftzug oder Wabenmuster dezent übers ganze Bild,
+ * Logo (und beim Wabenmuster der Text) im unteren Drittel, in der Mitte oder unten rechts, mit derselben Deckkraft.
+ * $code = Kartencode für das persönliche Wasserzeichen. $cfg = abweichende Einstellungen (Vorschau im Admin).
+ */
+function apply_watermark($img, string $code = '', ?array $cfg = null): void
+{
+    $c = $cfg ?? wm_config();
     $w = imagesx($img);
     $hgt = imagesy($img);
     imagealphablending($img, true);
-    $style = in_array(setting('watermark_style', 'a'), ['a', 'b', 'd'], true) ? setting('watermark_style', 'a') : 'a';
-    $strength = max(1, min(3, (int)setting('watermark_strength', '2')));
-    $alpha = [1 => 100, 2 => 80, 3 => 58][$strength]; // GD: 0 = deckend, 127 = durchsichtig
-    if ($style === 'd') {
-        $alpha = 104; // nur leichter Grundschutz im Bild, die Waben kommen als Ebene in der Galerie dazu
-    }
+    $op = $c['opacity'] / 100;
+    $alpha = (int)round(127 * (1 - $op)); // GD: 0 = deckend, 127 = durchsichtig
     $font = APP_DIR . '/fonts/DejaVuSans-Bold.ttf';
     $ttf = function_exists('imagettftext') && is_file($font);
-    $text = trim(setting('watermark_text', 'MUSTER'));
-    $logo = DATA_DIR . '/watermark.png';
-    if ($style === 'b') { // Waben über das ganze Bild
-        $r = max(14, (int)(min($w, $hgt) / 16));
+    $text = (string)$c['text'];
+    $white = imagecolorallocatealpha($img, 255, 255, 255, $alpha);
+    $dark = imagecolorallocatealpha($img, 0, 0, 0, min(127, $alpha + 30));
+    $short = min($w, $hgt);
+
+    // Stelle für Logo bzw. Text: Mittelpunkt (x, y)
+    $anchor = function (int $bw, int $bh) use ($c, $w, $hgt): array {
+        if ($c['pos'] === 'mitte') {
+            return [(int)($w / 2), (int)($hgt / 2)];
+        }
+        if ($c['pos'] === 'rechts') {
+            $m = (int)(min($w, $hgt) * 0.05);
+            return [$w - $m - (int)($bw / 2), $hgt - $m - (int)($bh / 2)];
+        }
+        return [(int)($w / 2), (int)min($hgt * 0.78, $hgt - $bh / 2 - $hgt * 0.04)];
+    };
+
+    if ($c['style'] === 'waben') {
+        $r = max(14, (int)($short / 16));
         $line = imagecolorallocatealpha($img, 255, 255, 255, $alpha);
         imagesetthickness($img, max(1, (int)round($r / 16)));
         $hw = sqrt(3) * $r;
@@ -356,60 +396,95 @@ function apply_watermark($img, string $code = ''): void
             }
         }
         imagesetthickness($img, 1);
+    } elseif (($text !== '' || $code !== '') && $ttf) {
+        // Schriftzug schräg (30°), Abstände aus der echten Textbreite: nichts überlappt
+        $str = trim($text . ($code !== '' ? ' · ' . $code : ''), ' ·');
+        $size = max(10, (int)($short / 22));
+        $bb = imagettfbbox($size, 0, $font, $str);
+        $tw = abs($bb[2] - $bb[0]);
+        $th = abs($bb[7] - $bb[1]);
+        $stepU = $tw + $size * 3;     // Abstand entlang der Schrift
+        $stepV = $th * 4.5;           // Abstand zwischen den Zeilen
+        $ang = deg2rad(30);
+        $du = [cos($ang), -sin($ang)]; // Schreibrichtung (GD dreht gegen den Uhrzeigersinn)
+        $dv = [sin($ang), cos($ang)];  // senkrecht dazu
+        $diag = (int)hypot($w, $hgt);
+        for ($v = -$diag; $v <= $diag; $v += $stepV) {
+            $odd = ((int)round($v / $stepV)) % 2 ? $stepU / 2 : 0;
+            for ($u = -$diag; $u <= $diag; $u += $stepU) {
+                $x = (int)round($w / 2 + ($u + $odd) * $du[0] + $v * $dv[0]);
+                $y = (int)round($hgt / 2 + ($u + $odd) * $du[1] + $v * $dv[1]);
+                if ($x < -$tw || $x > $w + $tw || $y < -$tw || $y > $hgt + $tw) {
+                    continue;
+                }
+                imagettftext($img, $size, 30, $x + 1, $y + 1, $dark, $font, $str);
+                imagettftext($img, $size, 30, $x, $y, $white, $font, $str);
+            }
+        }
+    } elseif ($text !== '' || $code !== '') {
+        for ($y = 10; $y < $hgt; $y += 60) {
+            for ($x = 10; $x < $w; $x += 160) {
+                imagestring($img, 5, $x, $y, trim($text . ' ' . $code), $white);
+            }
+        }
     }
-    if (is_file($logo) && $style !== 'd' && ($wm = @imagecreatefrompng($logo))) {
-        // Logo zentriert, ca. 60 % (Waben: 40 %) der Bildbreite
-        $lw = imagesx($wm);
-        $lh = imagesy($wm);
-        $tw = (int)($w * ($style === 'b' ? 0.4 : 0.6));
-        $th = (int)($lh * $tw / max(1, $lw));
-        $tmp = imagecreatetruecolor($tw, $th);
+
+    // Logo: Größe in % der Bildbreite (höchstens 30 % der Bildhöhe), Deckkraft wie eingestellt
+    $logo = DATA_DIR . '/watermark.png';
+    $lw = $lh = 0;
+    $tmp = null;
+    if (empty($c['hide']) && is_file($logo) && ($wm = @imagecreatefrompng($logo))) {
+        $ow = imagesx($wm);
+        $oh = imagesy($wm);
+        $lw = (int)($w * $c['size'] / 100);
+        $lh = (int)($oh * $lw / max(1, $ow));
+        if ($lh > $hgt * 0.3) {
+            $lh = (int)($hgt * 0.3);
+            $lw = (int)($ow * $lh / max(1, $oh));
+        }
+        $tmp = imagecreatetruecolor(max(1, $lw), max(1, $lh));
         imagealphablending($tmp, false);
         imagesavealpha($tmp, true);
-        imagecopyresampled($tmp, $wm, 0, 0, 0, 0, $tw, $th, $lw, $lh);
-        imagecopy($img, $tmp, (int)(($w - $tw) / 2), (int)(($hgt - $th) / 2), 0, 0, $tw, $th);
+        imagecopyresampled($tmp, $wm, 0, 0, 0, 0, $lw, $lh, $ow, $oh);
+        for ($yy = 0; $yy < $lh; $yy++) { // Deckkraft: Transparenz jedes Bildpunkts anheben
+            for ($xx = 0; $xx < $lw; $xx++) {
+                $px = imagecolorat($tmp, $xx, $yy);
+                $a = ($px >> 24) & 0x7F;
+                if ($a < 127) {
+                    imagesetpixel($tmp, $xx, $yy, ($px & 0xFFFFFF) | ((127 - (int)round((127 - $a) * $op)) << 24));
+                }
+            }
+        }
     }
-    if ($text === '' && $code === '') {
+
+    // Wabenmuster: Text (und Code) beim Logo – darunter bzw. allein an der Logo-Stelle
+    $lines = $c['style'] === 'waben' ? array_values(array_filter([$text, $code], fn($t) => $t !== '')) : [];
+    $tsize = max(10, (int)($short / 18));
+    $blockH = $lh + ($lines ? (int)(count($lines) * $tsize * 1.6) + ($lh ? (int)($tsize * 0.6) : 0) : 0);
+    $blockW = max($lw, $lines && $ttf ? max(array_map(fn($t) => abs(imagettfbbox($tsize, 0, $font, $t)[2]), $lines)) : 0);
+    if ($blockH === 0) {
         return;
     }
-    $white = imagecolorallocatealpha($img, 255, 255, 255, $alpha);
-    $dark = imagecolorallocatealpha($img, 0, 0, 0, min(127, $alpha + 25));
-    if ($style === 'b') { // Text (und Code) in der Mitte
+    [$ax, $ay] = $anchor($blockW, $blockH);
+    $top = (int)($ay - $blockH / 2);
+    if ($tmp) {
+        imagealphablending($img, true);
+        imagecopy($img, $tmp, (int)($ax - $lw / 2), $top, 0, 0, $lw, $lh);
+        $top += $lh + (int)($tsize * 0.6);
+    }
+    foreach ($lines as $i => $t) {
+        $sz = $i === 0 ? $tsize : (int)($tsize * 0.6);
         if (!$ttf) {
-            imagestring($img, 5, 10, (int)($hgt / 2), trim($text . ' ' . $code), $white);
-            return;
+            imagestring($img, 5, (int)($ax - strlen($t) * 4.5), $top, $t, $white);
+            $top += 20;
+            continue;
         }
-        $lines = array_values(array_filter([$text, $code], fn($t) => $t !== ''));
-        $size = max(10, (int)(min($w, $hgt) / 16));
-        $y0 = (int)($hgt / 2 - (count($lines) - 1) * $size * 0.8);
-        foreach ($lines as $i => $t) {
-            $sz = $i === 0 ? $size : (int)($size * 0.6);
-            $bb = imagettfbbox($sz, 0, $font, $t);
-            $x = (int)(($w - ($bb[2] - $bb[0])) / 2);
-            $y = $y0 + (int)($i * $size * 1.5);
-            imagettftext($img, $sz, 0, $x + 2, $y + 2, $dark, $font, $t);
-            imagettftext($img, $sz, 0, $x, $y, $white, $font, $t);
-        }
-        return;
-    }
-    $line = trim($text . ($code !== '' ? ' · ' . $code : ''), ' ·');
-    $size = max(10, (int)(min($w, $hgt) / ($style === 'd' ? 16 : 12)));
-    if ($ttf) {
-        $stepX = (int)($size * (mb_strlen($line) * 0.9 + 3));
-        $stepY = (int)($size * 4);
-        for ($y = -$hgt; $y < $hgt * 2; $y += $stepY) {
-            for ($x = -$w; $x < $w * 2; $x += $stepX) {
-                $ox = $x + (intdiv($y, $stepY) % 2 ? intdiv($stepX, 2) : 0);
-                imagettftext($img, $size, 30, $ox + 2, $y + 2, $dark, $font, $line);
-                imagettftext($img, $size, 30, $ox, $y, $white, $font, $line);
-            }
-        }
-    } else {
-        for ($y = 10; $y < $hgt; $y += 60) {
-            for ($x = 10; $x < $w; $x += 140) {
-                imagestring($img, 5, $x, $y, $line, $white);
-            }
-        }
+        $bb = imagettfbbox($sz, 0, $font, $t);
+        $x = (int)($ax - ($bb[2] - $bb[0]) / 2);
+        $y = $top + $sz;
+        imagettftext($img, $sz, 0, $x + 2, $y + 2, $dark, $font, $t);
+        imagettftext($img, $sz, 0, $x, $y, $white, $font, $t);
+        $top += (int)($tsize * 1.6);
     }
 }
 

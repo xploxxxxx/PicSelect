@@ -372,3 +372,9 @@ html.dark .stepbar li.cur{background:#8fd1bc}
 html.dark .eltern .step,html.dark .eltern .xsum,html.dark .eltern .xin{color:#8fd1bc}
 html.dark .eltern .sumtab .ssec,html.dark .eltern .sumtab .ssec th{background:#2c2c2e}
 html.dark .eltern .btn[disabled]{opacity:1;background:#2c2c2e;color:#8e8e93;border-color:#48484a}
+
+/* 2.12.2: Querformate ganz zeigen – Kacheln bleiben 4:5, das Bild sitzt ganz darin (oben/unten ruhige Fläche);
+   Gruppenfotos in Querformat-Kacheln 3:2. Gilt auch für Paket füllen, Extras, Übersicht. */
+.eltern img.land{object-fit:contain!important;background:#ececee}
+html.dark .eltern img.land{background:#2c2c2e}
+.eltern .gal.groupgal .ph .img{aspect-ratio:3/2}

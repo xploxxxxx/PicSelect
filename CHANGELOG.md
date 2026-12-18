@@ -2,6 +2,12 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.12.2
+- Wasserzeichen: nur noch zwei Stile mit Namen – „Schriftzug“ (schräg über das ganze Bild, Abstände neu berechnet, nichts überlappt mehr) und „Wabenmuster“ (Text jetzt beim Logo). Der bisherige Stil D (Waben zum Wegtippen) fällt weg, wer ihn eingestellt hatte, bekommt das Wabenmuster
+- Wasserzeichen-Logo nicht mehr mitten im Gesicht: Standard ist das untere Drittel, wählbar Mitte oder unten rechts; Schieberegler für Deckkraft (10–60 %, gilt auch fürs Logo) und Logo-Größe (20–60 % der Bildbreite) statt leicht/mittel/kräftig
+- Einstellungen → Wasserzeichen: aktuelles Logo wird angezeigt (mit Dateiname und Datum), „Neues Logo wählen“ ersetzt es, „Logo ausblenden“ lässt es gespeichert, aber weg, „Logo löschen“ (mit Rückfrage) entfernt die Datei; Vorschau mit Porträt und Gruppenfoto ändert sich sofort beim Schieben
+- Elternbereich: Querformate werden in den Kacheln nicht mehr beschnitten, sondern ganz gezeigt (Raster bleibt 4:5); Gruppenfotos in Querformat-Kacheln; ebenso bei Paket füllen, Extras, Übersicht und in der Bestellmail
+
 ## 2.12.1
 - Aufträge, Kundenseite: Großansicht, Übersicht und Danke-Seite lagen unsichtbar über der Galerie und blockierten das Antippen – behoben (beim Testlauf gefunden)
 

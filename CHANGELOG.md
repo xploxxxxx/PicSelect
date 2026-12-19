@@ -2,6 +2,13 @@
 
 Je Version die Änderungen, die man sieht. Die neueste steht oben. Der Admin zeigt beim Update den Abschnitt der jeweiligen Version an.
 
+## 2.13.0
+- Preiskalkulation neu: Prognose je Paket statt fix Gruppenbild/Standard/Premium – das Deluxe Paket und jedes weitere Paket zählen mit ihrem eigenen Preis; oben wählst du das Vorlagen-Set, jeder Kunde wird mit den Paketen seines eigenen Sets verglichen
+- Testkunden: neues Häkchen beim Kunden „Testkunde – zählt nicht in Statistik, Prognose und Erfahrung“; Kunden mit „TEST“ im Namen sind beim Update schon so markiert (abwählbar)
+- Bestellquote wie auf der Startseite (ohne „Keine Bestellung“, „war nicht da“ und Widerrufe); „Keine Bestellung“ als eigene Kennzahl
+- PicSelect lernt dazu: Nach dem Ende der Bestellphase merkt es sich von jedem Kunden nur die Quoten (Bestellquote, Anteil je Paket, Datei-Upgrade, Einzelkäufe je Besteller) und die damaligen Preise – keine Umsätze, keine Namen, auch nicht der Kundenname; bleibt erhalten, wenn der Kunde gelöscht wird. Die Annahmen starten mit den gelernten Werten („gelernt aus n Kunden“); Liste der Erfahrungen mit „ausschließen“ und Knopf „Erfahrung zurücksetzen“
+- Neu „Preise durchspielen“ (aus der Umsatzsimulation Ried): erfundene Haushalte ohne Namen reagieren auf deine Preise – Szenarien, Preisempfindlichkeit, Sweetspot, Preiskurve, Raster für zwei Pakete, Paketmix und ein typischer Durchlauf, mit allen Paketen des Sets und der Kinderzahl, die du eingibst. Sobald Erfahrungen mit unterschiedlichen Preisen da sind, gibt es die Preisempfindlichkeit „Gelernt“. Nichts davon wird gespeichert
+
 ## 2.12.2
 - Wasserzeichen: nur noch zwei Stile mit Namen – „Schriftzug“ (schräg über das ganze Bild, Abstände neu berechnet, nichts überlappt mehr) und „Wabenmuster“ (Text jetzt beim Logo). Der bisherige Stil D (Waben zum Wegtippen) fällt weg, wer ihn eingestellt hatte, bekommt das Wabenmuster
 - Wasserzeichen-Logo nicht mehr mitten im Gesicht: Standard ist das untere Drittel, wählbar Mitte oder unten rechts; Schieberegler für Deckkraft (10–60 %, gilt auch fürs Logo) und Logo-Größe (20–60 % der Bildbreite) statt leicht/mittel/kräftig

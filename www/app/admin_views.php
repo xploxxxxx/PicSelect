@@ -8,7 +8,7 @@ function admin_head(string $title, string $nav = ''): void
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title><?= h($title) ?> · Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=20">
+<link rel="stylesheet" href="assets/style.css?v=21">
 </head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="admin.php" title="<?= h($studio) ?> · Admin"><span class="bfull"><?= h($studio) ?> · </span>Admin</a>
@@ -345,6 +345,8 @@ function view_kg(array $kg, string $tab): void
             </div>
             <p class="small muted" style="margin:.2em 0 .6em"><?= h(gallery_offline_info($kg)) ?>. Die Frist stellst du unter <a href="admin.php?a=settings">Einstellungen</a> ein.</p>
             <label style="font-weight:400"><input type="checkbox" name="active" <?= (int)$kg['active'] ? 'checked' : '' ?>> Kunde aktiv (Karten und Fragebogen funktionieren)</label>
+            <label style="font-weight:400"><input type="checkbox" name="is_test" <?= (int)($kg['is_test'] ?? 0) ? 'checked' : '' ?>> Testkunde – zählt nicht in Statistik, Prognose und Erfahrung</label>
+            <?php if (!(int)($kg['is_test'] ?? 0) && stripos($kg['name'], 'test') !== false): ?><p class="small muted" style="margin:0 0 .4em">Der Name enthält „Test“ – ist das ein Testkunde?</p><?php endif; ?>
             <p class="small" style="margin:.4em 0">Online-Galerie: <?= !empty($kg['published_at']) ? '<span class="badge bezahlt">online seit ' . h(date('d.m.Y', strtotime($kg['published_at'] . ' UTC'))) . '</span> <button class="btn small ghost" form="unpub">offline nehmen</button>' : '<span class="badge">offline</span> ' . ((int)val('SELECT COUNT(*) FROM photos WHERE kg_id = ?', [$id]) ? '<a class="btn small" href="#publishbar">zur Freigabe ↑</a>' : '<button class="btn small" form="pub">jetzt freigeben</button>') ?></p>
             <label>Interne Notizen (Ansprechperson, Ausgabetermin …)</label><textarea name="notes"><?= h($kg['notes']) ?></textarea>
             <div class="actions"><button class="btn">Speichern</button></div>
@@ -2666,211 +2668,7 @@ function view_system(): void
     admin_foot();
 }
 
-// ---- Preiskalkulation: Prognose gegen echte Bestellungen -----------------------------------
-
-const CALC_DEFAULTS = ['part' => 80, 'sG' => 15, 'sS' => 50, 'sP' => 35, 'digS' => 15, 'digP' => 30, 'extra' => 6.0];
-const CALC_LABELS = [
-    'part' => ['Bestellquote', '% der Kinder'], 'sG' => ['Anteil Gruppenbild', '% der Besteller'], 'sS' => ['Anteil Standard', '% der Besteller'],
-    'sP' => ['Anteil Premium', '% der Besteller'], 'digS' => ['Datei-Upgrade bei Standard', '%'], 'digP' => ['Datei-Upgrade bei Premium', '%'],
-    'extra' => ['Einzelkäufe je Besteller', '€ (Überhang, Nachbestellung, „Noch ein Abzug“)'],
-];
-
-function calc_params(): array
-{
-    $p = json_decode(setting('calc_params', ''), true);
-    return array_merge(CALC_DEFAULTS, is_array($p) ? array_intersect_key($p, CALC_DEFAULTS) : []);
-}
-
-/** Preise der Vorlage: Gruppenbild (0 Wunschfotos), Standard (1), Premium (mehr) – jeweils das erste aktive Paket. */
-function calc_prices(): array
-{
-    $pr = ['G' => 0, 'S' => 0, 'P' => 0, 'dS' => 0, 'dP' => 0];
-    foreach (rows('SELECT * FROM packages WHERE group_id IS NULL AND active = 1 ORDER BY sort, price_cents, id') as $pk) {
-        $k = (int)$pk['n_photos'] === 0 ? 'G' : ((int)$pk['n_photos'] === 1 ? 'S' : 'P');
-        if (!$pr[$k]) {
-            $pr[$k] = (int)$pk['price_cents'] / 100;
-            if ($k !== 'G') {
-                $pr['d' . $k] = (int)($pk['digital_price_cents'] ?? 0) / 100;
-            }
-        }
-    }
-    return $pr;
-}
-
-/** Echte Zahlen je Kunde (für Prognose-Vergleich und Kalibrierung). */
-function calc_actuals(): array
-{
-    $out = [];
-    foreach (rows('SELECT * FROM kindergartens ORDER BY COALESCE(shoot_date, created_at)') as $kg) {
-        $id = (int)$kg['id'];
-        $kids = (int)($kg['expected'] ?: val('SELECT SUM(expected) FROM groups_ WHERE kg_id = ?', [$id]))
-            ?: (int)val('SELECT COUNT(*) FROM children c WHERE c.kg_id = ? AND (EXISTS (SELECT 1 FROM photos p WHERE p.child_id = c.id) OR ' . SQL_REGISTERED . ')', [$id]);
-        $orders = rows("SELECT o.id, o.created_at, o.total_cents,
-                (SELECT pk.n_photos FROM order_items i JOIN packages pk ON pk.id = i.package_id WHERE i.order_id = o.id AND i.kind = 'package' LIMIT 1) AS np,
-                (SELECT SUM(unit_cents * qty) FROM order_items i WHERE i.order_id = o.id AND i.kind = 'package') AS pkg_c,
-                (SELECT SUM(unit_cents * qty) FROM order_items i WHERE i.order_id = o.id AND i.kind = 'addon') AS dig_c
-            FROM orders o WHERE o.kg_id = ? AND o.status <> 'storniert' ORDER BY o.created_at", [$id]);
-        if (!$kids && !$orders) {
-            continue;
-        }
-        $a = ['id' => $id, 'name' => $kg['name'], 'kids' => $kids, 'closed' => !empty($kg['closed_at']), 'start' => $kg['published_at'] ?: ($orders[0]['created_at'] ?? null),
-            'end' => $kg['order_deadline'], 'orders' => 0, 'G' => 0, 'S' => 0, 'P' => 0, 'digS' => 0, 'digP' => 0, 'rev' => 0, 'pkgRev' => 0, 'digRev' => 0, 'events' => []];
-        foreach ($orders as $o) {
-            $a['rev'] += (int)$o['total_cents'] / 100;
-            $a['pkgRev'] += (int)$o['pkg_c'] / 100;
-            $a['digRev'] += (int)$o['dig_c'] / 100;
-            $kind = $o['np'] === null ? null : ((int)$o['np'] === 0 ? 'G' : ((int)$o['np'] === 1 ? 'S' : 'P'));
-            if ($kind) {
-                $a['orders']++;
-                $a[$kind]++;
-                if ((int)$o['dig_c'] && $kind !== 'G') {
-                    $a['dig' . $kind]++;
-                }
-            }
-            $a['events'][] = [substr((string)$o['created_at'], 0, 10), (int)$o['total_cents'] / 100, $kind ? 1 : 0, (int)$o['dig_c'] ? 1 : 0];
-        }
-        $out[] = $a;
-    }
-    return $out;
-}
-
-/** Kennzahlen aus abgeschlossenen Kunden (für „Prognose anpassen“). */
-function calc_calibrated(array $actuals): ?array
-{
-    $c = array_filter($actuals, fn($a) => $a['closed'] && $a['orders'] > 0 && $a['kids'] > 0);
-    if (!$c) {
-        return null;
-    }
-    $sum = fn(string $k) => array_sum(array_column($c, $k));
-    $o = max(1, $sum('orders'));
-    return [
-        'part' => round(min(100, $o / max(1, $sum('kids')) * 100)), 'sG' => round($sum('G') / $o * 100), 'sS' => round($sum('S') / $o * 100), 'sP' => round($sum('P') / $o * 100),
-        'digS' => $sum('S') ? round($sum('digS') / $sum('S') * 100) : CALC_DEFAULTS['digS'], 'digP' => $sum('P') ? round($sum('digP') / $sum('P') * 100) : CALC_DEFAULTS['digP'],
-        'extra' => round(max(0, $sum('rev') - $sum('pkgRev') - $sum('digRev')) / $o, 2), 'n' => count($c),
-    ];
-}
-
-function view_calc(): void
-{
-    $par = calc_params();
-    $pr = calc_prices();
-    $act = calc_actuals();
-    $cal = calc_calibrated($act);
-    $sel = (int)($_GET['kg'] ?? 0);
-    if (!$sel && $act) {
-        $sel = (int)end($act)['id'];
-    }
-    admin_head('Preiskalkulation', 'calc');
-    ?>
-    <h1>Preiskalkulation</h1>
-    <p class="muted">Prognose aus deinen Annahmen und den aktuellen Paketpreisen der Vorlage, verglichen mit den echten Bestellungen. So siehst du, wo Annahme und Wirklichkeit auseinanderlaufen – je Kennzahl, im Verlauf der Bestellphase und über alle Kunden.</p>
-    <div class="grid2">
-      <div class="card">
-        <h2 style="margin-top:0">Annahmen</h2>
-        <form method="post" action="admin.php?a=calc_save">
-          <?= csrf_field() ?>
-          <div class="tablewrap"><table>
-            <?php foreach (CALC_LABELS as $k => [$l, $u]): ?>
-            <tr><td><label for="c_<?= $k ?>" style="margin:0"><?= h($l) ?></label><span class="small muted"><?= h($u) ?></span></td>
-              <td class="right" style="width:110px"><input type="number" step="<?= $k === 'extra' ? '0.5' : '1' ?>" min="0" max="<?= $k === 'extra' ? 500 : 100 ?>" id="c_<?= $k ?>" name="<?= $k ?>" value="<?= h((string)$par[$k]) ?>" data-calc></td>
-              <td class="small muted nowrap"><?= $cal ? 'echt: ' . h((string)$cal[$k]) : '' ?></td></tr>
-            <?php endforeach; ?>
-          </table></div>
-          <p class="small muted">Die Anteile Gruppenbild + Standard + Premium werden auf 100 % gerechnet. Preise aus der Vorlage: Gruppenbild <?= money((int)round($pr['G'] * 100)) ?>, Standard <?= money((int)round($pr['S'] * 100)) ?> (+ <?= money((int)round($pr['dS'] * 100)) ?> Datei), Premium <?= money((int)round($pr['P'] * 100)) ?> (+ <?= money((int)round($pr['dP'] * 100)) ?> Datei).</p>
-          <div class="actions"><button class="btn">Annahmen speichern</button>
-            <?php if ($cal): ?><button class="btn ghost" name="calibrate" value="1">Aus <?= $cal['n'] ?> abgeschlossenen <?= $cal['n'] === 1 ? 'Kunden' : 'Kunden' ?> übernehmen</button><?php endif; ?>
-            <button class="btn ghost" name="reset" value="1">Standardwerte</button></div>
-        </form>
-      </div>
-      <div class="card">
-        <h2 style="margin-top:0">Prognose je Kind</h2>
-        <div id="perKid"></div>
-        <label for="nk">Rechnen für</label>
-        <div class="row"><div><input type="number" id="nk" min="1" max="2000" value="80"></div><div class="shrink" style="align-self:center">Kinder</div></div>
-        <div id="perKg" style="margin-top:10px"></div>
-      </div>
-    </div>
-    <?php if (!$act): ?><div class="card"><p class="muted" style="margin:0">Noch keine Kunden mit Bestellungen – die Grafiken erscheinen mit den ersten Bestellungen.</p></div><?php else: ?>
-    <div class="card">
-      <div class="grphead"><h2 style="margin:0">Verlauf der Bestellphase</h2>
-        <select id="kgSel" aria-label="Kunde"><?php foreach ($act as $a): ?><option value="<?= $a['id'] ?>" <?= $a['id'] === $sel ? 'selected' : '' ?>><?= h($a['name']) ?></option><?php endforeach; ?></select>
-        <select id="metSel" aria-label="Kennzahl"><option value="rev">Umsatz</option><option value="orders">Bestellungen</option><option value="dig">Datei-Upgrades</option></select></div>
-      <div id="chartTime" class="chart"></div>
-      <p class="small muted">Linie: echt (kumuliert je Tag). Gestrichelt: Prognose, verteilt über die Bestellphase nach dem Verlauf der abgeschlossenen Kunden (ohne diese ein üblicher Verlauf: viele Bestellungen in den ersten Tagen und kurz vor Bestellschluss).</p>
-    </div>
-    <div class="grid2">
-      <div class="card"><h2 style="margin-top:0">Kennzahlen: Prognose und echt</h2><div id="chartMetrics" class="chart"></div></div>
-      <div class="card"><h2 style="margin-top:0">Über alle Kunden</h2><div id="chartKgs" class="chart"></div><p class="small muted">Abweichung des Umsatzes von der Prognose in %. Laufende Kunden sind heller.</p></div>
-    </div>
-    <?php endif; ?>
-    <script>
-    (function(){
-      const PR = <?= json_encode($pr) ?>, ACT = <?= json_encode($act, JSON_UNESCAPED_UNICODE) ?>;
-      const $ = id => document.getElementById(id), eur = v => v.toLocaleString('de-AT', {style: 'currency', currency: 'EUR', maximumFractionDigits: v >= 1000 ? 0 : 2});
-      const par = () => { const o = {}; document.querySelectorAll('[data-calc]').forEach(i => o[i.name] = parseFloat(i.value) || 0); const s = o.sG + o.sS + o.sP || 1; o.sG /= s; o.sS /= s; o.sP /= s; return o; };
-      // Erwartung je Kind
-      function perKid(p){ const q = p.part / 100;
-        const r = {orders: q, G: q * p.sG, S: q * p.sS, P: q * p.sP, dig: q * (p.sS * p.digS + p.sP * p.digP) / 100};
-        r.rev = q * (p.sG * PR.G + p.sS * (PR.S + p.digS / 100 * PR.dS) + p.sP * (PR.P + p.digP / 100 * PR.dP) + p.extra);
-        r.avg = q ? r.rev / q : 0; return r; }
-      // Anteil der Bestellungen bis zum Zeitpunkt x (0…1) der Bestellphase
-      const closed = ACT.filter(a => a.closed && a.start && a.end && a.events.length >= 5);
-      function shareAt(x){ if (closed.length) { let s = 0; closed.forEach(a => { const t0 = Date.parse(a.start.slice(0, 10)), t1 = Date.parse(a.end) + 864e5, n = a.events.length;
-          s += a.events.filter(e => (Date.parse(e[0]) - t0) / (t1 - t0) <= x).length / n; }); return s / closed.length; }
-        return 0.55 * (1 - Math.exp(-6 * x)) / (1 - Math.exp(-6)) + 0.45 * Math.pow(x, 5); }
-      const NS = 'http://www.w3.org/2000/svg';
-      const el = (n, a, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
-      function svg(box, w, h){ box.innerHTML = ''; return el('svg', {viewBox: `0 0 ${w} ${h}`, width: '100%', role: 'img'}, box); }
-      function text(s, x, y, t, a){ const e = el('text', Object.assign({x, y, 'font-size': 11, fill: 'var(--muted)'}, a || {}), s); e.textContent = t; return e; }
-      function drawTime(){ const a = ACT.find(k => String(k.id) === $('kgSel').value); if (!a) return;
-        const m = $('metSel').value, f = perKid(par()), tot = (m === 'rev' ? f.rev : m === 'orders' ? f.orders : f.dig) * (a.kids || 0);
-        const t0 = Date.parse((a.start || (a.events[0] || ['2000-01-01'])[0]).slice(0, 10)), t1 = a.end ? Date.parse(a.end) + 864e5 : Math.max(Date.now(), t0 + 14 * 864e5);
-        const days = Math.max(1, Math.round((t1 - t0) / 864e5)), W = 640, H = 260, L = 56, B = 28, T = 12, R = 12;
-        const real = [], fc = []; let cum = 0, ei = 0; const ev = a.events.slice().sort((x, y) => x[0] < y[0] ? -1 : 1), today = Date.now();
-        for (let d = 0; d <= days; d++) { const t = t0 + d * 864e5; while (ei < ev.length && Date.parse(ev[ei][0]) <= t) { cum += m === 'rev' ? ev[ei][1] : m === 'orders' ? ev[ei][2] : ev[ei][3]; ei++; }
-          if (t <= today + 864e5) real.push([d, cum]); fc.push([d, tot * shareAt(d / days)]); }
-        const max = Math.max(1, tot, cum) * 1.08, X = d => L + (W - L - R) * d / days, Y = v => T + (H - T - B) * (1 - v / max);
-        const s = svg($('chartTime'), W, H);
-        for (let i = 0; i <= 4; i++) { const v = max * i / 4; el('line', {x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: 'var(--line)'}, s); text(s, L - 6, Y(v) + 4, m === 'rev' ? eur(v) : Math.round(v), {'text-anchor': 'end'}); }
-        [0, Math.round(days / 2), days].forEach(d => text(s, X(d), H - 8, new Date(t0 + d * 864e5).toLocaleDateString('de-AT', {day: '2-digit', month: '2-digit'}), {'text-anchor': 'middle'}));
-        el('polyline', {points: fc.map(p => X(p[0]) + ',' + Y(p[1])).join(' '), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 2, 'stroke-dasharray': '5 4'}, s);
-        if (real.length) el('polyline', {points: real.map(p => X(p[0]) + ',' + Y(p[1])).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5}, s);
-        const last = real[real.length - 1], fNow = last ? fc[last[0]][1] : 0;
-        if (last) { el('circle', {cx: X(last[0]), cy: Y(last[1]), r: 4, fill: 'var(--accent)'}, s);
-          const dv = fNow ? Math.round((last[1] / fNow - 1) * 100) : 0; text(s, Math.min(X(last[0]) + 8, W - 150), Y(last[1]) - 8, 'echt ' + (m === 'rev' ? eur(last[1]) : Math.round(last[1])) + (fNow ? ' (' + (dv >= 0 ? '+' : '') + dv + ' %)' : ''), {fill: 'var(--ink)', 'font-weight': 700}); }
-        text(s, W - R, Y(tot) - 6, 'Prognose ' + (m === 'rev' ? eur(tot) : Math.round(tot)), {'text-anchor': 'end'});
-        drawMetrics(a, f); }
-      function drawMetrics(a, f){ const o = Math.max(1, a.orders), rows = [
-          ['Bestellquote', f.orders * 100, a.kids ? a.orders / a.kids * 100 : 0, '%'], ['Gruppenbild', f.G / (f.orders || 1) * 100, a.G / o * 100, '%'],
-          ['Standard', f.S / (f.orders || 1) * 100, a.S / o * 100, '%'], ['Premium', f.P / (f.orders || 1) * 100, a.P / o * 100, '%'],
-          ['Datei-Upgrade', f.dig / (f.orders || 1) * 100, (a.digS + a.digP) / o * 100, '%'], ['Ø Bestellwert', f.avg, a.orders ? a.rev / a.orders : 0, '€']];
-        const W = 420, rh = 34, H = rows.length * rh + 22, L = 110, R = 64, s = svg($('chartMetrics'), W, H);
-        rows.forEach((r, i) => { const max = Math.max(r[1], r[2], r[3] === '%' ? 100 : 1), y = 18 + i * rh, X = v => (W - L - R) * v / max;
-          text(s, 0, y + 12, r[0], {fill: 'var(--ink)'});
-          el('rect', {x: L, y: y, width: Math.max(1, X(r[1])), height: 10, fill: 'var(--line)'}, s);
-          el('rect', {x: L, y: y + 12, width: Math.max(1, X(r[2])), height: 10, fill: 'var(--accent)'}, s);
-          const fmt = v => r[3] === '€' ? eur(v) : Math.round(v) + ' %'; text(s, W - R + 6, y + 9, fmt(r[1])); text(s, W - R + 6, y + 21, fmt(r[2]), {fill: 'var(--ink)', 'font-weight': 700}); });
-        text(s, L, 10, '▬ Prognose', {}); text(s, L + 80, 10, '▬ echt', {fill: 'var(--accent)'}); }
-      function drawKgs(){ const box = $('chartKgs'); if (!box) return; const f = perKid(par()), list = ACT.filter(a => a.kids && a.orders);
-        const W = 420, rh = 26, H = Math.max(60, list.length * rh + 20), L = 130, mid = L + (W - L - 10) / 2, s = svg(box, W, H);
-        el('line', {x1: mid, x2: mid, y1: 4, y2: H - 4, stroke: 'var(--muted)'}, s);
-        list.forEach((a, i) => { const fc = f.rev * a.kids, dv = fc ? (a.rev / fc - 1) * 100 : 0, w = Math.min(1, Math.abs(dv) / 60) * (W - L - 10) / 2, y = 10 + i * rh;
-          text(s, 0, y + 12, a.name.length > 20 ? a.name.slice(0, 19) + '…' : a.name, {fill: 'var(--ink)'});
-          el('rect', {x: dv >= 0 ? mid : mid - w, y, width: Math.max(1, w), height: 16, fill: dv >= 0 ? 'var(--ok)' : 'var(--bad)', opacity: a.closed ? 1 : 0.45}, s);
-          text(s, dv >= 0 ? mid + w + 4 : mid - w - 4, y + 12, (dv >= 0 ? '+' : '') + Math.round(dv) + ' %', {'text-anchor': dv >= 0 ? 'start' : 'end', fill: 'var(--ink)'}); }); }
-      function upd(){ const f = perKid(par()), n = parseInt($('nk').value) || 0;
-        $('perKid').innerHTML = '<p style="margin-top:0">Umsatz je Kind: <b>' + eur(f.rev) + '</b> · je Besteller: <b>' + eur(f.avg) + '</b></p>';
-        $('perKg').innerHTML = '<table><tr><td>Bestellungen</td><td class="right"><b>' + Math.round(f.orders * n) + '</b></td></tr><tr><td>Gruppenbild / Standard / Premium</td><td class="right">' +
-          Math.round(f.G * n) + ' / ' + Math.round(f.S * n) + ' / ' + Math.round(f.P * n) + '</td></tr><tr><td>Datei-Upgrades</td><td class="right">' + Math.round(f.dig * n) + '</td></tr><tr><td>Umsatz</td><td class="right"><b>' + eur(f.rev * n) + '</b></td></tr></table>';
-        if ($('kgSel')) { drawTime(); drawKgs(); } }
-      document.querySelectorAll('[data-calc], #nk').forEach(i => i.addEventListener('input', upd));
-      ['kgSel', 'metSel'].forEach(id => $(id) && $(id).addEventListener('change', drawTime));
-      upd();
-    })();
-    </script>
-    <?php
-    admin_foot();
-}
+// ---- Preiskalkulation: seit 2.13 in app/calc.php ----
 
 /** „Als PDF“-Link für die gerade angezeigte Druckansicht (in der Druckleiste; im PDF selbst unsichtbar). */
 function pdf_here(): string

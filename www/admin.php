@@ -87,7 +87,7 @@ const LOG_NAMES = [
     'upload' => 'Fotos hochgeladen', 'photos_action' => 'Fotos bearbeitet', 'order_note' => 'Bestellnotiz geändert', 'product_save' => 'Produkt gespeichert',
     'product_delete' => 'Produkt gelöscht', 'password' => 'Passwort geändert', 'import_job_save' => 'Import geprüft', 'import_job_delete' => 'Import gelöscht',
     'import_rescan' => 'Import neu eingelesen', 'auto_save' => 'Automatik geändert', 'mail_tpl_save' => 'Mailvorlage geändert', 'mail_test' => 'Testmail', 'kg_run' => 'Schritt ausgelöst',
-    'system_update' => 'Update angestoßen', 'dl_resend' => 'Download-Link erneut gesendet', 'child_card' => 'Karte nachträglich erstellt', 'child_absent' => '„War nicht da“ geändert', 'dl_extend' => 'Download-Link verlängert', 'calc_save' => 'Preiskalkulation geändert', 'final_done' => 'Fertige Dateien im Browser hochgeladen',
+    'system_update' => 'Update angestoßen', 'dl_resend' => 'Download-Link erneut gesendet', 'child_card' => 'Karte nachträglich erstellt', 'child_absent' => '„War nicht da“ geändert', 'dl_extend' => 'Download-Link verlängert', 'calc_save' => 'Preiskalkulation geändert', 'calc_exp' => 'Erfahrungswerte geändert', 'final_done' => 'Fertige Dateien im Browser hochgeladen',
     'job_new' => 'Auftrag angelegt', 'job_save' => 'Auftrag geändert', 'job_client_save' => 'Auftragskunde geändert', 'job_client_delete' => 'Auftragskunde gelöscht',
     'job_set_save' => 'Set geändert', 'job_set_delete' => 'Set gelöscht', 'job_photo' => 'Auftragsbild geändert', 'job_focus' => 'Titelbild-Ausschnitt geändert', 'job_mail' => 'Mail an Auftragskunde',
     'job_reopen' => 'Auswahl wieder geöffnet', 'job_lock' => 'Auswahl abgeschlossen', 'job_final_delete' => 'Fertige Datei gelöscht', 'job_finals_until' => 'Download-Frist geändert',
@@ -285,6 +285,10 @@ case 'kg_save':
     if (($sid = (int)($_POST['set_id'] ?? 0)) && val('SELECT 1 FROM template_sets WHERE id = ?', [$sid])) {
         q('UPDATE kindergartens SET set_id = ? WHERE id = ?', [$sid, $id]);
     }
+    q('UPDATE kindergartens SET is_test = ? WHERE id = ?', [isset($_POST['is_test']) ? 1 : 0, $id]);
+    if (isset($_POST['is_test'])) {
+        q('DELETE FROM calc_experience WHERE source_kg = ?', [$id]); // Testkunde: keine Erfahrung
+    }
     q('UPDATE kindergartens SET name = ?, kind = ?, shoot_date = ?, shoot_date_to = ?, order_deadline = ?, active = ?, notes = ? WHERE id = ?', [
         trim($_POST['name'] ?? '') ?: 'Ohne Namen',
         in_array($_POST['kind'] ?? '', CUSTOMER_KINDS, true) ? $_POST['kind'] : 'Kindergarten',
@@ -307,6 +311,10 @@ case 'kg_delete':
         flash('Zum Löschen bitte LÖSCHEN eintippen.', 'err');
         redirect('admin.php?a=kg&id=' . $id);
     }
+    if (!empty(($kgDel = kg_or_404($id))['closed_at'])) {
+        calc_experience_record($kgDel); // 2.13: Erfahrung (nur Quoten und Preise) bleibt, auch wenn der Kunde gelöscht wird
+    }
+    q('UPDATE calc_experience SET source_kg = NULL WHERE source_kg = ?', [$id]);
     foreach (rows('SELECT * FROM photos WHERE kg_id = ?', [$id]) as $p) {
         delete_photo_files($p);
     }
@@ -1546,23 +1554,36 @@ case 'calc':
     view_calc();
     break;
 
-case 'calc_save':
-    if (isset($_POST['reset'])) {
-        set_setting('calc_params', '');
-        flash('Standardwerte gesetzt.');
-    } elseif (isset($_POST['calibrate']) && ($cal = calc_calibrated(calc_actuals()))) {
-        unset($cal['n']);
-        set_setting('calc_params', json_encode($cal));
-        flash('Annahmen aus den abgeschlossenen Kunden übernommen.');
+case 'calc_save': // 2.13: Annahmen je Vorlagen-Set
+    $setId = (int)($_GET['set'] ?? 0) ?: default_set_id();
+    if (isset($_POST['reset']) || isset($_POST['learned'])) {
+        set_setting('calc2_' . $setId, '');
+        flash(isset($_POST['learned']) ? 'Gelernte Werte übernommen.' : 'Annahmen zurückgesetzt.');
     } else {
-        $par = [];
-        foreach (CALC_DEFAULTS as $k => $d) {
-            $par[$k] = max(0, min($k === 'extra' ? 500 : 100, (float)str_replace(',', '.', (string)($_POST[$k] ?? $d))));
+        $par = ['part' => max(0, min(100, (float)str_replace(',', '.', (string)($_POST['part'] ?? 80)))),
+            'extra' => max(0, min(20, (float)str_replace(',', '.', (string)($_POST['extra'] ?? 0)))), 'share' => [], 'dig' => []];
+        foreach (calc_set_packages($setId) as $p) {
+            $par['share'][$p['key']] = max(0, min(100, (float)str_replace(',', '.', (string)($_POST['share'][$p['key']] ?? 0))));
+            if ($p['dig'] > 0) {
+                $par['dig'][$p['key']] = max(0, min(100, (float)str_replace(',', '.', (string)($_POST['dig'][$p['key']] ?? 0))));
+            }
         }
-        set_setting('calc_params', json_encode($par));
+        set_setting('calc2_' . $setId, json_encode($par, JSON_UNESCAPED_UNICODE));
         flash('Annahmen gespeichert.');
     }
-    redirect('admin.php?a=calc');
+    redirect('admin.php?a=calc&set=' . $setId);
+
+case 'calc_exp': // Erfahrung ausschließen, wieder einbeziehen oder ganz zurücksetzen
+    $setId = (int)($_GET['set'] ?? 0);
+    $do = (string)($_POST['do'] ?? '');
+    if ($do === 'reset') {
+        q('DELETE FROM calc_experience');
+        flash('Erfahrung zurückgesetzt. Die Prognose rechnet wieder mit Schätzwerten.');
+    } elseif (in_array($do, ['exclude', 'include'], true)) {
+        q('UPDATE calc_experience SET excluded = ? WHERE id = ?', [$do === 'exclude' ? 1 : 0, (int)($_POST['exp'] ?? 0)]);
+        flash($do === 'exclude' ? 'Eintrag ausgeschlossen.' : 'Eintrag wird wieder einbezogen.');
+    }
+    redirect('admin.php?a=calc' . ($setId ? '&set=' . $setId : '') . '#erfahrung');
 
 case 'system_update': // Update anstoßen: der Host (picselect-update.path) sieht die Datei und startet das Update
     if (!$post) {

@@ -521,3 +521,48 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
 .wmprev img{border:1px solid var(--line);border-radius:4px;max-width:100%}
 .wmprev img:first-child{width:200px}
 .wmprev img:last-child{width:300px}
+
+/* 2.13: Preiskalkulation – Annahmen je Paket und „Preise durchspielen“ */
+.calctab input[type=number]{width:80px;text-align:right}
+.calctab tr.sub td{font-size:.86rem;color:var(--muted);border-top:0}
+.sim-controls{display:flex;gap:12px 20px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 12px}
+.sim-lab{display:block;font-size:.78rem;color:var(--muted);margin-bottom:3px;font-weight:400}
+.sim-seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.sim-seg button{border:0;background:var(--card);padding:7px 12px;font:inherit;font-weight:600;font-size:.88rem;cursor:pointer;color:var(--muted)}
+.sim-seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.sim-kpis{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.sim-hero{flex:2 1 240px;border:1px solid var(--line);border-radius:4px;padding:12px}
+.sim-tile{flex:1 1 130px;border:1px solid var(--line);border-radius:4px;padding:12px}
+.sim-v{font-size:2.2rem;font-weight:700;line-height:1.1;letter-spacing:-.02em}
+.sim-v2{font-size:1.3rem;font-weight:700}
+.sim-panel{border:1px solid var(--line);border-radius:4px;padding:12px;min-width:0}
+.sim-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.sim-link{border:0;background:none;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit;font-size:.86rem}
+.sim-prices{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:8px 0}
+.sim-prices label{margin:0;display:flex;flex-direction:column;justify-content:flex-end}
+.sim-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.sim-chips button{border:1px solid var(--line);background:var(--card);border-radius:4px;padding:4px 10px;font:inherit;font-size:.82rem;cursor:pointer}
+.sim-chips button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.sim-legend{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);margin:6px 0}
+.sim-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.sim-heat{display:grid;gap:2px;margin-top:10px}
+.sim-heat .hc{aspect-ratio:1.5/1;min-height:14px;border:0;padding:0;border-radius:2px;cursor:pointer;position:relative}
+.sim-heat .hc.cur{outline:2px solid var(--ink);outline-offset:1px;z-index:1}
+.sim-heat .hc i{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:2px;background:#fff}
+.sim-heat .hl{font-size:.72rem;color:var(--muted);display:flex;align-items:center}
+.sim-heat .hl.r{justify-content:flex-end;padding-right:4px;white-space:nowrap}
+.sim-heat .hl.c{justify-content:center}
+.sim-rr{display:grid;grid-template-columns:100px minmax(0,1fr);gap:10px;align-items:center;padding:6px 0;cursor:pointer;font-size:.86rem;color:var(--muted)}
+.sim-rr.on{color:var(--ink);font-weight:650}
+.sim-plot{position:relative;height:22px}
+.sim-plot .ln{position:absolute;top:10px;height:2px;background:#b5b3ab}
+.sim-plot .dt{position:absolute;top:5px;width:12px;height:12px;margin-left:-6px;border-radius:2px;background:#b5b3ab}
+.sim-rr.on .ln,.sim-rr.on .dt{background:#2a78d6}
+.sim-plot em{position:absolute;top:2px;font-style:normal;padding-left:10px;white-space:nowrap}
+.sim-stackrow{display:grid;grid-template-columns:100px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px;font-size:.84rem;color:var(--muted)}
+.sim-stack{display:flex;gap:2px;height:22px}
+.sim-stack i{min-width:0;display:flex;align-items:center;justify-content:center;font-size:.76rem;font-weight:600;font-style:normal;color:#111}
+.sim-bar{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px;font-size:.86rem}
+.sim-bar>div{display:flex;align-items:center;gap:8px;min-width:0}
+.sim-bar i{display:block;height:16px;border-radius:0 3px 3px 0;min-width:2px}
+.sim-bar b{font-weight:600;white-space:nowrap}

@@ -990,6 +990,9 @@ function worker_tick(bool $force = false): void
     if ($due('jobs', 3600)) { // 2.12: geplante Löschungen im Bereich Aufträge
         jobs_tick();
     }
+    if ($due('calc', 21600)) { // 2.13: Erfahrungswerte aus Kunden nach Ende der Bestellphase
+        calc_tick();
+    }
     if (tr_key() !== '' && $due('translate', setting('tr_last_error') !== '' ? 1800 : 60)) { // neue Pakete/Produkte übersetzen
         tr_run(5);
     }

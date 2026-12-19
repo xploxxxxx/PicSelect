@@ -666,10 +666,32 @@ SQL);
         $pdo->exec('PRAGMA user_version = 21');
         $pdo->commit();
     }
+    if ($v < 22) {
+        // 2.13: Preiskalkulation – Testkunden kennzeichnen, Erfahrungswerte (nur Quoten und damalige Preise, keine Umsätze, keine Namen)
+        $pdo->beginTransaction();
+        $pdo->exec('ALTER TABLE kindergartens ADD COLUMN is_test INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec(<<<SQL
+CREATE TABLE IF NOT EXISTS calc_experience (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_kg INTEGER,
+  kind TEXT NOT NULL DEFAULT '',
+  year INTEGER,
+  kids INTEGER NOT NULL DEFAULT 0,
+  set_name TEXT NOT NULL DEFAULT '',
+  data TEXT NOT NULL DEFAULT '{}',
+  excluded INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+SQL);
+        $pdo->exec("UPDATE kindergartens SET is_test = 1 WHERE upper(name) LIKE '%TEST%'");
+        $pdo->exec('PRAGMA user_version = 22');
+        $pdo->commit();
+    }
 }
 
-/** Datenbank-Stände, die nur Tabellen/Einstellungen HINZUFÜGEN (2.12). Eine ältere Version läuft damit unverändert weiter. */
-const SCHEMA_ADDITIVE = [21];
+/** Datenbank-Stände, die nur Tabellen/Spalten/Einstellungen HINZUFÜGEN (2.12). Eine ältere Version läuft damit unverändert weiter. */
+const SCHEMA_ADDITIVE = [21, 22];
 
 function q(string $sql, array $params = []): PDOStatement
 {
